@@ -18,52 +18,73 @@ export function numberedName(base, runs) {
  * CRC32 (the files are 1–4 GB, never read whole – its `base.crc` is null): the same game by its catalog id, else by its
  * game code – never just any 3DS file (every one of them has the CRC null).
  * With `rootOf` (joining a run) a plain run also takes another release of the game and then the other title of its
- * pair (shared/pair-titles.mjs) – in that order, the exact release first.
+ * pair (shared/pair-titles.mjs) – in that order, the exact release first. A randomized original (pairRandoOk) takes
+ * the exact release and then any release of the pair's other title: that player's game is built from their own
+ * edition with the host's randomizer settings and their seat's seed – a world of their own.
  */
 export function baseRomsFor(m, roms, rootOf = null) {
   const crc = String(m?.base?.crc || '').toUpperCase();
   const plainJoin = !!(rootOf && m?.game?.id && !needsIdenticalRom(m));
-  const host = plainJoin ? rootOf(m.game.id) : null;
+  const randomJoin = !!(rootOf && m?.game?.id && pairRandoOk(m));
+  const host = plainJoin || randomJoin ? rootOf(m.game.id) : null;
   const mate = host ? pairMate(host) : null;
   // (not a hack: neither recognised by its checksum nor marked in the library – r.hackId / r.customHack)
   const unpatched = (r) => !r.hackId && !r.customHack && r.gameId;
+  const ofMate = (exclude) => (mate ? (roms || []).filter((r) => !exclude.includes(r) && unpatched(r) && rootOf(r.gameId) === mate) : []);
   if (crc) {
     const exact = (roms || []).filter((r) => String(r.crc || '').toUpperCase() === crc);
     // Everybody plays their own game, so a plain run (no randomizer, no patch) works with any release of it: Rev 0 or
-    // Rev 1, another region or language – and with the other title of a pair (HeartGold for a SoulSilver run). Only
-    // randomized or patched runs need byte-identical ROMs. rootOf maps a library ROM's catalog id to its main game
-    // (variants → their base).
+    // Rev 1, another region or language – and with the other title of a pair (HeartGold for a SoulSilver run). A
+    // randomized run needs the exact release of the host's title (every player's game of that title is the same bytes
+    // for the same seed) or the pair's other title (built from that player's own copy). Patched runs need
+    // byte-identical ROMs. rootOf maps a library ROM's catalog id to its main game (variants → their base).
+    if (randomJoin) return [...exact, ...ofMate(exact)];
     if (!plainJoin) return exact;
     const same = (roms || []).filter((r) => !exact.includes(r) && unpatched(r) && rootOf(r.gameId) === host);
-    const paired = mate ? (roms || []).filter((r) => !exact.includes(r) && unpatched(r) && rootOf(r.gameId) === mate) : [];
-    return [...exact, ...same, ...paired];
+    return [...exact, ...same, ...ofMate([...exact, ...same])];
   }
   if (m?.game?.system !== '3ds') return [];
   const id = m.game.id;
   const code = String(m.game.code || '').toUpperCase();
   const fits = (roms || []).filter((r) => r.system === '3ds' && (id ? r.gameId === id : !!code && String(r.code || '').toUpperCase() === code));
   if (!mate) return fits;
-  return [...fits, ...(roms || []).filter((r) => r.system === '3ds' && !fits.includes(r) && unpatched(r) && rootOf(r.gameId) === mate)];
+  return [...fits, ...ofMate(fits).filter((r) => r.system === '3ds')];
 }
 
 /**
  * Randomized or patched runs: every player must build the same bytes, so only the exact base release fits. That
  * includes a ROM hack played from an already-patched ROM – no patch file, only the catalog hack (game.hackId) or the
  * name of a hack the catalog doesn't know (game.hackName, library "This is a ROM hack…").
+ * (A randomized original may still be joined with the pair's other title – pairRandoOk.)
  */
 export function needsIdenticalRom(m) {
   return !!(m?.randomizer?.enabled || m?.patch || m?.game?.hackId || m?.game?.hackName);
 }
 
+/** A ROM hack or patch file: only the very same patched game fits – never another edition, randomized or not. */
+export function isHackRun(m) {
+  return !!(m?.patch || m?.game?.hackId || m?.game?.hackName);
+}
+
 /**
- * Joining with the other title of the run's pair (SoulSilver for the host's HeartGold): { host, yours } as catalog
- * ids of the main games, else null – the same title (any release) or a randomized/patched run is no pair join.
+ * A randomized original (no patch, no ROM hack): the pair's other title may join it. That player's game is their own
+ * edition built with the run's randomizer settings and their seat's seed (`randomizer.seeds[slot]`, stored in every
+ * player's run) – the seat can always be rebuilt from that edition, the seed and the settings.
+ */
+export function pairRandoOk(m) {
+  return !!(m?.randomizer?.enabled && !isHackRun(m));
+}
+
+/**
+ * Joining with the other title of the run's pair (SoulSilver for the host's HeartGold): { host, yours, randomized } as
+ * catalog ids of the main games, else null – the same title (any release) or a patched / ROM hack run is no pair join.
+ * randomized: the run is randomized – the joining player gets the host's settings in a world of their own.
  */
 export function pairJoin(m, rom, rootOf) {
-  if (!rom?.gameId || rom.hackId || rom.customHack || !m?.game?.id || needsIdenticalRom(m)) return null;
+  if (!rom?.gameId || rom.hackId || rom.customHack || !m?.game?.id || isHackRun(m)) return null;
   const host = rootOf(m.game.id);
   const yours = rootOf(rom.gameId);
-  return yours !== host && pairMate(host) === yours ? { host, yours } : null;
+  return yours !== host && pairMate(host) === yours ? { host, yours, randomized: !!m.randomizer?.enabled } : null;
 }
 
 /**
@@ -72,6 +93,26 @@ export function pairJoin(m, rom, rootOf) {
  */
 export function joinGameId(m, rom, rootOf) {
   return pairJoin(m, rom, rootOf)?.yours || m?.game?.id || null;
+}
+
+/**
+ * Does a run give every player the same randomized world (one seed for all)? The flag the run was built with; a run
+ * without the flag (built before it existed) by its seeds: one seed for every player is the same world.
+ */
+export function sharedSeedOf(m) {
+  const r = m?.randomizer;
+  if (!r) return false;
+  if (typeof r.sharedSeed === 'boolean') return r.sharedSeed;
+  const seeds = Object.values(r.seeds && typeof r.seeds === 'object' ? r.seeds : {}).filter((x) => x != null).map(String);
+  return seeds.length > 0 && seeds.every((x) => x === seeds[0]);
+}
+
+/**
+ * The game a slot's file in this run was built from (the catalog id): a partner's seat built here from the pair's
+ * other title says so in its output (`outputs[slot].gameId`), every other one is the run's game.
+ */
+export function builtGameOf(m, slot) {
+  return m?.outputs?.[slot]?.gameId || m?.game?.id || null;
 }
 
 /** The old run's base name without a "#n" suffix. */
@@ -97,13 +138,16 @@ export function restartRequest(old, { library, runs, rules, mySlot = 'p1', gameT
     if (!patch) throw Object.assign(new Error('The ROM hack of this run is not in your library anymore'), { code: 'no-patch' });
   }
   const randomizer = old.randomizer || {};
-  const shared = !!randomizer.sharedSeed;
+  // (the run's own seed model – a run from before the flag existed keeps the one its seeds show)
+  const shared = sharedSeedOf(old);
   const mode = runMode(old);
   const slots = slotsOf(old);
   const s1 = seed();
   const seeds = Object.fromEntries(slots.map((s, i) => [s, shared || i === 0 ? s1 : seed()]));
   const players = Object.fromEntries(slots.map((s) => [s, { name: old.players?.[s]?.name || s.toUpperCase() }]));
-  const built = Object.keys(old.outputs || {}).filter((s) => slots.includes(s));
+  // (a partner's game built here from the pair's other title isn't rebuilt from ours – their own new game comes with
+  // their join, and a link builds it again when needed)
+  const built = Object.keys(old.outputs || {}).filter((s) => slots.includes(s) && builtGameOf(old, s) === (old.game?.id || null));
   const hackId = old.game?.hackId || old.patch?.hackId || null;
   return {
     romId: rom.id,

@@ -38,7 +38,7 @@ import { NativeSessions, nativeTools, NATIVE_CORES, linkTool, MAX_SAVE, MAX_STAT
 import { LINK_SYSTEMS, MAX_LINK_SEATS, sameLinkSystem, linkUnavailable } from '../shared/link.mjs';
 import { cleanFavourites } from '../shared/favourites.mjs';
 import { cleanHandheld, cleanLaunchLook, cleanLaunchPace, cleanClearTint } from '../shared/handheld.mjs';
-import { ownSeat, resolveSeat, pickSeat, extractTarget, partnerBuildRequest } from './lib/linkroms.mjs';
+import { ownSeat, resolveSeat, pickSeat, extractTarget, partnerBuildRequest, cleanSeatBase, seatRomFor } from './lib/linkroms.mjs';
 import { linkIceServers } from './lib/linkice.mjs';
 import { needsIdenticalRom, baseRomsFor } from '../shared/restart.mjs';
 import { moveToGraveyard, parseHgssSave } from '../shared/gen4save.mjs';
@@ -1919,6 +1919,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       lib,
     };
   };
+  // a catalog id → its main game (language variants → their base) / its title (a partner's game file's name)
+  const catalogRoot = (id) => (catalog().games || []).find((g) => g.id === id)?.variantOf || id;
+  const catalogTitle = (id) => (catalog().games || []).find((g) => g.id === id)?.title || null;
   const linkManifest = (runId) => {
     const manifest = readManifest(String(runId || ''));
     if (!manifest) throw httpError(404, 'Run not found', 'runNotFound');
@@ -1931,14 +1934,16 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     const system = manifest.game?.system || null;
     const slots = Object.fromEntries(slotsOf(manifest).map((s) => {
       const r = ownSeat(manifest, s, runPath);
-      return [s, { rom: !!r.path, sha1: r.sha1, crc: r.crc }];
+      // base: what a randomized seat is built from – a partner on the pair's other title rebuilds it from that
+      return [s, { rom: !!r.path, sha1: r.sha1, crc: r.crc, ...(r.base ? { base: r.base } : {}) }];
     }));
     // model: this player's console for a Game Boy game that boots for the link (Settings › "Game Boy look")
     return { tool: !!linkTool(), system, supported: !linkUnavailable(manifest.game), game: manifest.game?.id || null, slots,
       randomized: needsIdenticalRom(manifest), model: gbModel(system, loadConfig().gbLook) };
   });
-  // Which seats' games are here: { seats: { slot: { ok, how } }, missing: [{ slot, canBuild }] }. `seats`: { slot:
-  // { sha1, crc } } as each player announced their own.
+  // Which seats' games are here: { seats: { slot: { ok, how } }, missing: [{ slot, canBuild, base? }] }. `seats`: { slot:
+  // { sha1, crc, base? } } as each player announced their own (base: a randomized seat's game and release – the pair's
+  // other title is built from a copy of exactly that; a missing one that can't be built names it for the message).
   route('POST', /^\/api\/link\/resolve$/, async (req) => {
     const { runId, seats } = await readBody(req);
     const manifest = linkManifest(runId);
@@ -1951,7 +1956,11 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       if (!runSlots.includes(slot)) throw httpError(400, 'Invalid seats', 'linkSeats');
       const r = resolveSeat(manifest, slot, v?.sha1, v?.crc, deps);
       out[slot] = { ok: !!r, how: r?.how || null };
-      if (!r) missing.push({ slot, canBuild: needsIdenticalRom(manifest) && !!(baseRomsFor(manifest, deps.lib.roms).length) });
+      if (r) continue;
+      const base = cleanSeatBase(manifest, v?.base, catalogRoot);
+      const other = !!(base && catalogRoot(base.game) !== catalogRoot(manifest.game?.id || ''));
+      const canBuild = needsIdenticalRom(manifest) && !!(base ? seatRomFor(manifest, deps.lib.roms, base, catalogRoot) : baseRomsFor(manifest, deps.lib.roms).length);
+      missing.push({ slot, canBuild, ...(other ? { base } : {}) });
     }
     return { seats: out, missing };
   });
@@ -1968,14 +1977,15 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     return { ok: true };
   });
   // "Build Tim's game": a randomized / patched run joined before every player's game was built here – that slot only,
-  // from the run's own base ROM, patch, settings and seed.
+  // from the run's own base ROM, patch, settings and seed; a randomized seat whose player plays the pair's other title
+  // (`base`, as they announced it) from this computer's copy of that release.
   route('POST', /^\/api\/link\/build$/, async (req) => {
-    const { runId, slot } = await readBody(req);
+    const { runId, slot, base } = await readBody(req);
     const manifest = linkManifest(runId);
     if (!slotsOf(manifest).includes(slot)) throw httpError(400, 'Invalid seat', 'linkSeats');
     let body;
     try {
-      body = partnerBuildRequest(manifest, slot, scanLibrary(loadConfig()));
+      body = partnerBuildRequest(manifest, slot, scanLibrary(loadConfig()), { seatBase: cleanSeatBase(manifest, base, catalogRoot), rootOf: catalogRoot, titleOf: catalogTitle });
     } catch (e) {
       if (e.code !== 'no-rom' && e.code !== 'no-patch') throw e;
       throw httpError(409, 'The base game of this run is missing from the library', e.code === 'no-patch' ? 'linkBuildNoPatch' : 'linkBuildNoRom');

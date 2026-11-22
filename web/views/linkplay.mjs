@@ -9,7 +9,7 @@ import { api } from '../lib/api.mjs';
 import { serverErrorText } from '../lib/errors.mjs';
 import { players as getPlayers, rules as getRules, slotsOf, isTogether, togetherGames } from '../lib/run.mjs';
 import { inviteBlock } from '/shared/playtogether.mjs';
-import { gameById, gameTitle } from '../lib/data.mjs';
+import { gameById, gameTitle, releaseOfCrc } from '../lib/data.mjs';
 import { sameLinkSystem, LINK_SYSTEMS, linkUnavailable } from '/shared/link.mjs';
 import { wagerGame, wagerNeedsEnglish, battleFormats, moneyText, MONEY_MAX } from '/shared/linkbattle.mjs';
 import { useTogether } from '../lib/together.mjs';
@@ -275,8 +275,9 @@ function NeedRoms({ st, names }) {
     }
     loadLib().catch(() => {});
     await linkSessions.recheck();
-    // (still missing: the added file isn't that game – name the first seat still missing)
-    if (linkSessions.state.phase === 'need') throw Object.assign(new Error('differs'), { code: 'linkPickDiffers', slot: linkSessions.state.missing?.[0]?.slot });
+    // (still missing: the added file isn't that game – name the first seat still missing; one that can be built from
+    // it now offers the build)
+    if (linkSessions.state.phase === 'need' && !linkSessions.state.missing?.some((m) => m.canBuild)) throw Object.assign(new Error('differs'), { code: 'linkPickDiffers', slot: linkSessions.state.missing?.[0]?.slot });
   };
   const run = async (fn) => {
     setBusy(true);
@@ -292,8 +293,19 @@ function NeedRoms({ st, names }) {
   return html`<div class="stack small">
     ${(st.missing || []).map((m) => {
       const name = names[m.slot]?.name || m.slot;
+      // (a randomized seat on the pair's other title: built from this computer's copy of exactly that release)
+      const edition = m.base?.game ? (gameById(m.base.game) ? gameTitle(gameById(m.base.game)) : m.base.game) : null;
+      if (edition && !m.canBuild) {
+        return html`<div class="stack-s" key=${m.slot}>
+          <span>${t('linkplay.needEdition', '{name} plays {game} with this run’s randomizer settings. To link, add your own copy of {release} – souldew then builds {name}’s game from it.',
+            { name, game: edition, release: releaseOfCrc(m.base.crc) || edition })}</span>
+          <div class="row"><label class="btn small ghost">${t('linkplay.pickAdd', 'Add a file …')}<input type="file" hidden accept=".gb,.gbc,.gba,.nds,.zip"
+            onChange=${(e) => { const f = e.target.files?.[0]; if (f) run(() => addFile(f).catch((x) => { x.slot = m.slot; throw x; })); e.target.value = ''; }} /></label></div>
+        </div>`;
+      }
       if (m.canBuild) {
-        return html`<div class="row" key=${m.slot}><span class="grow">${t('linkplay.needBuild', '{name}’s game isn’t built on this computer yet (your run was joined before linking existed).', { name })}</span>
+        return html`<div class="row" key=${m.slot}><span class="grow">${edition ? t('linkplay.needBuildEdition', '{name} plays {game} – souldew builds their game from your copy of it.', { name, game: edition })
+          : t('linkplay.needBuild', '{name}’s game isn’t built on this computer yet (your run was joined before linking existed).', { name })}</span>
           <button class="btn small primary" disabled=${busy || st.building} onClick=${() => run(() => linkSessions.buildPartner(m.slot))}>
             ${st.building === m.slot ? t('linkplay.building', 'Building …') : t('linkplay.build', 'Build {name}’s game', { name })}</button></div>`;
       }

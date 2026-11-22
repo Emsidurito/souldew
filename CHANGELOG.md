@@ -2,6 +2,21 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## Unreleased
+
+- **Randomized SoulLinks with both editions.** A player with White can now join a randomized Black run (likewise
+  HeartGold/SoulSilver, FireRed/LeafGreen, Ruby/Sapphire, Diamond/Pearl, Black 2/White 2, X/Y and the other pairs):
+  they get the host's randomizer settings in a world of their own – the join says so in one line. Trades and battles
+  (Game Boy to DS) work too: each computer builds the partner's game from its own copy of that edition, exactly as the
+  partner plays it; if that copy is missing, the link says which edition and release to add. ROM hacks and patch files still need
+  the very same game for everyone.
+- **Your own world, or one world for everyone – now said in the creation assistant.** Every player has always had
+  their own randomized world by default (same settings, own seed); the assistant now says so under the choice, and
+  that “Same world for everyone” gives everyone the very same game – for fair races. Older runs and new attempts keep
+  the choice they were made with.
+- **Spoilers of a partner on the other edition** say that their world is their own instead of showing your edition's
+  Pokémon for their routes.
+
 ## 3.0.1
 
 - **DS trades and battles: no more black screen for one of you.** When two players linked their running DS games

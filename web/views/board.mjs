@@ -14,6 +14,7 @@ import { writeHostRules } from '../lib/hostrules.mjs';
 import { PartyPanel, PartyGrid, TeamColumns, unhatched } from './party.mjs';
 import { MonDetail } from './mondetail.mjs';
 import { RunFriendInvites } from './friends.mjs';
+import { builtGameOf } from '/shared/restart.mjs';
 import { HostCode, PackVersionNote } from './invitecode.mjs';
 import { RestartModal } from './restart.mjs';
 import { KeepIntroItem } from './introsave.mjs';
@@ -1040,14 +1041,23 @@ function SpoilerTab() {
     <button class="btn danger" onClick=${() => setShown(true)}>${t('spoiler.show', 'Show spoilers')}</button></div>`;
   // (the randomizer numbers alternate forms its own way: runData.uprMon)
   const up = (id) => runData.uprMon(id, slot);
-  const tables = runData.encounterTables(slot).filter((tb) => !q || tb.area.toLowerCase().includes(q.toLowerCase()) || tb.sets.some((s) => s.slots.some(([id]) => up(id).name.toLowerCase().includes(q.toLowerCase()))));
+  // A partner who plays the pair's other title (their join put it into the doc: player:<slot>.game) has a world of their
+  // own – a build of their seat here from our edition isn't their game, so its spoilers would be wrong.
+  const rootOf = (id) => gameById(id)?.variantOf || id;
+  const plays = names[slot]?.game;
+  const built = builtGameOf(manifest, slot);
+  const elsewhere = slot !== me && typeof plays === 'string' && !!built && rootOf(plays) !== rootOf(built);
+  const data = elsewhere ? null : runData.romData[slot];
+  const tables = (elsewhere ? [] : runData.encounterTables(slot)).filter((tb) => !q || tb.area.toLowerCase().includes(q.toLowerCase()) || tb.sets.some((s) => s.slots.some(([id]) => up(id).name.toLowerCase().includes(q.toLowerCase()))));
   return html`<div class="stack">
     <div class="row">${slots.length > 1 && html`<div class="seg">${slots.map((s) => html`<button class=${slot === s ? 'on' : ''} aria-pressed=${slot === s} onClick=${() => setSlot(s)}>${names[s].name}</button>`)}</div>`}
       <span class="spacer"></span><input type="search" value=${q} placeholder=${t('routes.search', 'Search route or Pokémon')} aria-label=${t('routes.search', 'Search route or Pokémon')} onInput=${(e) => setQ(e.target.value)} /></div>
-    ${!runData.romData[slot] && html`<p class="warning info">${slots.length > 2 && slot !== me
+    ${elsewhere ? html`<p class="warning info">${t('spoiler.otherEdition', '{name} plays {game} – a world of their own. Its spoilers are on their computer.',
+      { name: names[slot]?.name || '', game: gameById(rootOf(plays)) ? gameTitle(gameById(rootOf(plays))) : plays })}</p>`
+    : !data && html`<p class="warning info">${slots.length > 2 && slot !== me
       ? t('spoiler.otherDeviceName', 'This game was built on {name}’s computer – no spoiler data here.', { name: names[slot]?.name || '' })
       : t('spoiler.otherDevice', 'This game was built on the other computer – no spoiler data here.')}</p>`}
-    ${runData.romData[slot] && html`<section class="panel"><div class="panel-head"><h3>${t('spoiler.starters', 'Starters')}</h3></div>
+    ${data && html`<section class="panel"><div class="panel-head"><h3>${t('spoiler.starters', 'Starters')}</h3></div>
       <div class="row">${runData.starters(slot).map(up).map((m) => html`<div class="row" style="gap:6px"><${Sprite} id=${m.species} form=${m.form} size=${56} gen=${runData.gen} /><div><b>${m.name}</b><br /><${Types} types=${runData.types(m.species, slot, m.form)} /></div></div>`)}</div></section>`}
     <section class="panel"><table class="data"><tbody>
       ${tables.map((tb) => html`<tr><td class="spoiler-area"><b>${tb.area}</b></td><td>${tb.sets.map((s) => {
