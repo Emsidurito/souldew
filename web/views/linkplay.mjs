@@ -40,6 +40,7 @@ export const reasonText = (code, name) => ({
   linkDesync: t('linkplay.desync2', 'The games fell out of step, so the link was stopped. To keep it fair, both of you are back at your saves from before the link – the session’s last save is kept as a backup in the run folder.'),
   linkStart: t('linkplay.startFailed', 'The linked games didn’t start.'),
   linkRejoinGone: t('linkplay.rejoinGone', 'Nobody answered – the others have left the link.'),
+  linkUpdatePair: t('linkplay.updatePair', '{name} needs to update souldew – with your own world in this run (another release or edition), trades and battles need the newest souldew on every computer.', { name }),
   linkOlder: t('linkplay.older', '{name} has an older souldew – DS trades and battles need the newest souldew on every computer. Update souldew on both computers and try again.', { name }),
   linkStalled: t('linkplay.stalled', 'The link stood still for a minute – the games stopped hearing each other, so the link was stopped. Your game goes on from where it was.'),
   linkStuck: t('linkplay.stuck', 'One of the linked games stopped running, so the link was stopped. Your game goes on from where it was. If it happens again, please send “Save diagnostics” (in the sound menu) from both computers.'),
@@ -448,7 +449,7 @@ export function LinkBar({ inline = false, stage = false } = {}) {
   } else if (st.phase === 'ended') {
     const r = st.ended?.restored;
     body = html`<div class="grow stack-s"><${BattleResult} st=${st} names=${names} />
-        <span>${reasonText(st.ended?.reason || st.error, others || host)}${r?.backup ? html` <span class="small muted">(${r.backup})</span>` : ''}</span></div>
+        <span>${reasonText(st.ended?.reason || st.error, (st.ended?.who && names[st.ended.who]?.name) || others || host)}${r?.backup ? html` <span class="small muted">(${r.backup})</span>` : ''}</span></div>
       <button class="btn small ghost" onClick=${() => linkSessions.dismiss()}>${t('common.close', 'Close')}</button>`;
   }
   return html`<div class=${`link-bar panel row ${inline ? 'inline' : stage ? 'stage' : ''}`} data-phase=${st.phase} role="status" aria-live="polite"><${Icon} name="link" size=${16} />${body}</div>`;

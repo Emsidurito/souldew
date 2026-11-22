@@ -364,6 +364,9 @@ export class LinkSessions {
       return this._fail(e.code || 'linkStart');
     }
     if (this.state.sid !== st.sid) return;
+    // a partner's souldew too old to say what its seat is built from, while we play our own world (another release or
+    // edition): it would build our game from the host's – the link can't work until they update
+    if (r.outdated?.length) return this._fail('linkUpdatePair', { who: r.outdated[0] });
     if (r.missing.length) return this._set({ phase: 'need', missing: r.missing });
     this._set({ phase: 'preparing', missing: null });
     if (st.ready[this.me]) return;
@@ -492,13 +495,13 @@ export class LinkSessions {
     this._end(reason, true);
   }
 
-  _fail(code) {
+  _fail(code, extra = null) {
     this._send({ t: 'bye', reason: code }, { relayToo: true });
-    this._end(code, true);
+    this._end(code, true, extra);
   }
 
   /** The session is over. A desync puts the run's save back to what it was before (on every computer). */
-  async _end(reason, mine = false) {
+  async _end(reason, mine = false, extra = null) {
     const was = this.state.phase;
     const st = this.state;
     // once per session: both sides see a desync at the same time, and the other's bye arrives while this one ends
@@ -531,7 +534,7 @@ export class LinkSessions {
       if (back !== undefined) resumed = !!(await emu?.resumeSolo?.(back).catch(() => false));
       if (resumed) this.stats.resume = { ms: Math.round(performance.now() - t0) };
     } else if (this.own?.state) await emu?.linkSnapshotCancel?.(this.own.state).catch(() => false);
-    this._set({ phase: 'ended', ended: { reason, mine, at: Date.now(), restored, resumed } });
+    this._set({ phase: 'ended', ended: { reason, mine, at: Date.now(), restored, resumed, ...(extra || {}) } });
     if (was === 'running' || was === 'rejoining') this.closeSession(this.state);
   }
 

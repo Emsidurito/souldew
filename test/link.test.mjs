@@ -327,7 +327,7 @@ function browserGlobals() {
 }
 
 /** Two pages of one run (p1 = Sam, p2 = Tim): their channel, their servers (fetch), what reached the link hosts. */
-async function pair({ missingOnB = false, bases = null, seamless = false, binary = false, saveStatus = 200, consoles = null, oldB = false, rules = {}, third = null, beforeRestore = undefined, system = 'gba' } = {}) {
+async function pair({ missingOnB = false, bases = null, outdatedOnB = false, seamless = false, binary = false, saveStatus = 200, consoles = null, oldB = false, rules = {}, third = null, beforeRestore = undefined, system = 'gba' } = {}) {
   const g = browserGlobals();
   const { LinkSessions } = await import('../web/lib/linksession.mjs');
   const roms = { p1: 'a'.repeat(40), p2: 'b'.repeat(40), p3: 'c'.repeat(40) };
@@ -365,7 +365,7 @@ async function pair({ missingOnB = false, bases = null, seamless = false, binary
     const json = (v) => ({ ok: true, status: 200, json: async () => v });
     if (url.startsWith('/api/link/check')) return json({ tool: true, supported: true, system, slots: { [who]: { rom: true, sha1: roms[who], crc: null, ...(bases?.[who] ? { base: bases[who] } : {}) } } });
     if (url === '/api/link/build') { s.builds.push(body); s.missing = []; return json({ ok: true }); }
-    if (url === '/api/link/resolve') return json({ seats: {}, missing: s.missing });
+    if (url === '/api/link/resolve') return json({ seats: {}, missing: s.missing, ...(who === 'p2' && outdatedOnB ? { outdated: ['p1'] } : {}) });
     if (url === '/api/link/pick') { s.missing = []; return json({ ok: true }); }
     if (url.startsWith('/api/runs/')) return { ok: saveStatus === 200, status: saveStatus, arrayBuffer: async () => new TextEncoder().encode(`save of ${who}`).buffer };
     if (url === '/api/link/start') { s.starts.push(body); return json({ id: `host-${who}`, local: body.seats.findIndex((x) => x.slot === who), seats: 2 }); }
@@ -596,6 +596,20 @@ test('linksession: a partner on the pair\'s other title – their base travels w
   assert.equal(A.state.phase, 'running');
   assert.equal(B.state.phase, 'running');
   assert.ok(net.log.some((m) => m.t === 'invite'));
+  A.stop(), B.stop();
+});
+
+test('linksession: a partner too old to say what its seat is built from, while we play our own world → "needs to update", for both', async () => {
+  const { A, B, server, as, settle } = await pair({ outdatedOnB: true });
+  await as('p1', () => A.invite('trade', ['p2']))();
+  await settle(100);
+  await as('p2', () => B.accept())();
+  await settle(1500);
+  assert.equal(B.state.phase, 'ended');
+  assert.equal(B.state.ended.reason, 'linkUpdatePair');
+  assert.equal(B.state.ended.who, 'p1', 'names the player who needs to update');
+  assert.equal(A.state.phase, 'ended', 'the session ends for the partner too');
+  assert.equal(server.p1.starts.length + server.p2.starts.length, 0, 'nothing was built or started');
   A.stop(), B.stop();
 });
 

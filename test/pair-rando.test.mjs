@@ -41,6 +41,11 @@ const SAPPHIRE = join(LIB, 'Sapphire.gba');
 writeFileSync(RUBY, ruby);
 writeFileSync(SAPPHIRE, sapphire);
 const RUBY_CRC = crc32Hex(new Uint8Array(ruby));
+// another release of Ruby (same game code, other bytes – as a Rev 1 or another language would be)
+const rubyOther = fakeGba('POKEMON RUBY', 'AXVE', 0x35);
+const RUBY_OTHER = join(LIB, 'Ruby (Other).gba');
+writeFileSync(RUBY_OTHER, rubyOther);
+const RUBY_OTHER_CRC = crc32Hex(new Uint8Array(rubyOther));
 const SAPPHIRE_CRC = crc32Hex(new Uint8Array(sapphire));
 
 /** The randomizer stand-in: the game as it is, its seed written at the end; a spoiler log and data file per player. */
@@ -132,6 +137,15 @@ test('a randomized Ruby run joined with Sapphire: the joiner\'s own world, a par
     // a base that isn't the run's pair: the run's own base (Ruby) – which is in the library
     const odd = await call('POST', '/api/link/resolve', { runId: host.id, seats: { p2: { sha1: joined.outputs.p2.sha1, base: { game: 'pokemon-emerald', crc: SAPPHIRE_CRC } } } });
     assert.deepEqual(odd.body.missing, [{ slot: 'p2', canBuild: true }]);
+    assert.equal(odd.body.outdated, undefined, 'the host plays the run\'s own base: an older partner is fine');
+
+    // Ben plays his own world (Sapphire): a partner whose souldew announces no base would build his seat from Ruby
+    assert.deepEqual(readManifest(joinId).hostBase, { game: 'pokemon-ruby', crc: RUBY_CRC });
+    const old = await call('POST', '/api/link/resolve', { runId: joinId, seats: { p1: { sha1: host.outputs.p1.sha1 }, p2: { sha1: joined.outputs.p2.sha1, base: check.slots.p2.base } } });
+    assert.deepEqual(old.body.outdated, ['p1'], 'Ana\'s app said nothing about her seat: she needs to update');
+    const current = await call('POST', '/api/link/resolve', { runId: joinId, seats: { p1: { sha1: host.outputs.p1.sha1, base: { game: 'pokemon-ruby', crc: RUBY_CRC } }, p2: { sha1: joined.outputs.p2.sha1, base: check.slots.p2.base } } });
+    assert.equal(current.body.outdated, undefined);
+    assert.deepEqual(current.body.seats.p1, { ok: true, how: 'build' });
   } finally {
     s.server.closeAllConnections();
     s.server.close();
@@ -151,4 +165,57 @@ test('a patched run is never joined with the other title, randomized or not', as
   assert.deepEqual(baseRomsFor(m, [sapph], rootOf), []);
   assert.equal(pairJoin(m, sapph, rootOf), null);
   assert.equal(cleanSeatBase(m, { game: 'pokemon-sapphire', crc: SAPPHIRE_CRC }, rootOf), null);
+});
+
+test('a world per player: another release of the host\'s game joins too (its own world); one world for everyone needs the exact release', async () => {
+  const host = await buildRun({ romId: RUBY, randomize: true, values: { x: 2 }, seeds: { p1: '31', p2: '32' }, sharedSeed: false, players: PLAYERS, mode: 'soullink', host: 'p1',
+    buildFor: ['p1', 'p2'], gameId: 'pokemon-ruby', gameTitle: 'Ruby', config: {} }, () => {}, () => {}, { bridge: fakeBridge() });
+  const pack = runPack(host);
+  const lib = [{ id: RUBY_OTHER, crc: RUBY_OTHER_CRC, gameId: 'pokemon-ruby', system: 'gba' }, { id: SAPPHIRE, crc: SAPPHIRE_CRC, gameId: 'pokemon-sapphire', system: 'gba' }];
+  assert.deepEqual(baseRomsFor(pack, lib, rootOf).map((r) => r.id), [RUBY_OTHER, SAPPHIRE]);
+  assert.equal(pairJoin(pack, lib[0], rootOf), null, 'the same title: no pair join');
+  // "Same world for everyone": only the host's exact release
+  const samePack = { ...pack, randomizer: { ...pack.randomizer, sharedSeed: true, seeds: { p1: '31', p2: '31' } } };
+  assert.deepEqual(baseRomsFor(samePack, lib, rootOf), []);
+  assert.equal(pairJoin(samePack, lib[1], rootOf), null);
+
+  const joinId = 'beefcaf2';
+  writeManifest({ ...pack, id: joinId, expectedOutputs: pack.outputs, outputs: {}, imported: true });
+  const log = [];
+  const joined = await buildRun({ identity: { id: joinId, room: pack.room, secret: pack.secret }, romId: RUBY_OTHER, values: pack.randomizer.values, randomize: true,
+    seeds: pack.randomizer.seeds, sharedSeed: false, players: PLAYERS, mode: 'soullink', buildFor: ['p2'], expectedOutputs: pack.outputs, gameId: 'pokemon-ruby', config: {} },
+  (l) => log.push(l), () => {}, { bridge: fakeBridge() });
+  const codes = log.map((l) => l.code);
+  assert.ok(codes.includes('romOwnWorld'), codes.join());
+  assert.ok(!codes.includes('romDiffers'), codes.join());
+  assert.equal(joined.base.crc, RUBY_OTHER_CRC);
+  assert.equal(joined.outputs.p2.baseCrc, RUBY_OTHER_CRC);
+  assert.deepEqual(joined.hostBase, { game: 'pokemon-ruby', crc: RUBY_CRC });
+
+  // a joiner on the host's exact release in a shared-world run: no own world, a mismatch still warns
+  const sameId = 'beefcaf3';
+  writeManifest({ ...runPack(host), id: sameId, randomizer: { ...host.randomizer, sharedSeed: true, seeds: { p1: '31', p2: '31' } }, expectedOutputs: { p2: { sha1: 'f'.repeat(40) } }, outputs: {}, imported: true });
+  const sameLog = [];
+  await buildRun({ identity: { id: sameId, room: host.room, secret: host.secret }, romId: RUBY, values: { x: 2 }, randomize: true, seeds: { p1: '31', p2: '31' }, sharedSeed: true,
+    players: PLAYERS, mode: 'soullink', buildFor: ['p2'], expectedOutputs: { p2: { sha1: 'f'.repeat(40) } }, gameId: 'pokemon-ruby', config: {} }, (l) => sameLog.push(l), () => {}, { bridge: fakeBridge() });
+  assert.ok(sameLog.some((l) => l.code === 'romDiffers'), sameLog.map((l) => l.code).join());
+
+  const s = await startServer({ port: 0, background: false });
+  try {
+    const call = async (method, path, b) => {
+      const r = await fetch(`${s.url}${path}`, { method, headers: { 'content-type': 'application/json', 'x-soullink': '1' }, body: b ? JSON.stringify(b) : undefined });
+      return { status: r.status, body: await r.json() };
+    };
+    const check = (await call('GET', `/api/link/check?runId=${joinId}`)).body;
+    assert.deepEqual(check.slots.p2.base, { game: 'pokemon-ruby', crc: RUBY_OTHER_CRC });
+    // the host: Ben's seat is from another release of Ruby – named, and buildable from the copy in the library
+    const res = await call('POST', '/api/link/resolve', { runId: host.id, seats: { p2: { sha1: joined.outputs.p2.sha1, base: check.slots.p2.base } } });
+    assert.deepEqual(res.body.missing, [{ slot: 'p2', canBuild: true, base: { game: 'pokemon-ruby', crc: RUBY_OTHER_CRC } }]);
+    // Ben: an older partner can't link with his own world
+    const old = await call('POST', '/api/link/resolve', { runId: joinId, seats: { p1: { sha1: host.outputs.p1.sha1 } } });
+    assert.deepEqual(old.body.outdated, ['p1']);
+  } finally {
+    s.server.closeAllConnections();
+    s.server.close();
+  }
 });

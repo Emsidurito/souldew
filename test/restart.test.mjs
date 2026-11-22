@@ -82,7 +82,7 @@ test('run names count up from the base name', () => {
   assert.equal(numberedName('A (b)', [{ name: 'A (b)' }]), 'A (b) #2');
 });
 
-test('joining a plain run: any release of the same game fits, the exact one first; randomized/patched runs need the exact one', async () => {
+test('joining a plain run: any release of the same game fits, the exact one first; patched runs and one world for everyone need the exact one', async () => {
   const { needsIdenticalRom } = await import('../shared/restart.mjs');
   const rootOf = (id) => ({ 'pokemon-platinum-eu': 'pokemon-platinum', 'pokemon-platinum-de': 'pokemon-platinum' }[id] || id);
   const roms = [
@@ -96,10 +96,15 @@ test('joining a plain run: any release of the same game fits, the exact one firs
   assert.equal(needsIdenticalRom(plain), false);
   assert.deepEqual(baseRomsFor(plain, roms, rootOf).map((r) => r.id), ['rev0', 'rev1', 'eu']);
   assert.deepEqual(baseRomsFor({ ...plain, base: { crc: '00000000' } }, roms, rootOf).map((r) => r.id), ['rev1', 'eu', 'rev0'], 'host’s release missing: the other ones');
-  const randomized = { ...plain, randomizer: { enabled: true } };
+  // randomized with one world for everyone: the exact release; with a world per player (the default): any release
+  const randomized = { ...plain, randomizer: { enabled: true, sharedSeed: true } };
   assert.equal(needsIdenticalRom(randomized), true);
   assert.deepEqual(baseRomsFor(randomized, roms, rootOf).map((r) => r.id), ['rev0']);
   assert.deepEqual(baseRomsFor({ ...randomized, base: { crc: '00000000' } }, roms, rootOf), []);
+  const ownWorlds = { ...plain, randomizer: { enabled: true, sharedSeed: false } };
+  assert.deepEqual(baseRomsFor(ownWorlds, roms, rootOf).map((r) => r.id), ['rev0', 'rev1', 'eu']);
+  assert.deepEqual(baseRomsFor({ ...ownWorlds, base: { crc: '00000000' } }, roms, rootOf).map((r) => r.id), ['rev1', 'eu', 'rev0']);
+  assert.deepEqual(baseRomsFor(ownWorlds, roms).map((r) => r.id), ['rev0'], 'a restart: exact');
   const patched = { ...plain, patch: { name: 'Hack', sha1: 'x' } };
   assert.equal(needsIdenticalRom(patched), true);
   assert.deepEqual(baseRomsFor(patched, roms, rootOf).map((r) => r.id), ['rev0']);

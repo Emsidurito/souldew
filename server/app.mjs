@@ -38,7 +38,7 @@ import { NativeSessions, nativeTools, NATIVE_CORES, linkTool, MAX_SAVE, MAX_STAT
 import { LINK_SYSTEMS, MAX_LINK_SEATS, sameLinkSystem, linkUnavailable } from '../shared/link.mjs';
 import { cleanFavourites } from '../shared/favourites.mjs';
 import { cleanHandheld, cleanLaunchLook, cleanLaunchPace, cleanClearTint } from '../shared/handheld.mjs';
-import { ownSeat, resolveSeat, pickSeat, extractTarget, partnerBuildRequest, cleanSeatBase, seatRomFor } from './lib/linkroms.mjs';
+import { ownSeat, resolveSeat, pickSeat, extractTarget, partnerBuildRequest, cleanSeatBase, seatRomFor, offHostBase } from './lib/linkroms.mjs';
 import { linkIceServers } from './lib/linkice.mjs';
 import { needsIdenticalRom, baseRomsFor } from '../shared/restart.mjs';
 import { moveToGraveyard, parseHgssSave } from '../shared/gen4save.mjs';
@@ -1941,7 +1941,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     return { tool: !!linkTool(), system, supported: !linkUnavailable(manifest.game), game: manifest.game?.id || null, slots,
       randomized: needsIdenticalRom(manifest), model: gbModel(system, loadConfig().gbLook) };
   });
-  // Which seats' games are here: { seats: { slot: { ok, how } }, missing: [{ slot, canBuild, base? }] }. `seats`: { slot:
+  // Which seats' games are here: { seats: { slot: { ok, how } }, missing: [{ slot, canBuild, base? }], outdated?: [slot] }. `seats`: { slot:
   // { sha1, crc, base? } } as each player announced their own (base: a randomized seat's game and release – the pair's
   // other title is built from a copy of exactly that; a missing one that can't be built names it for the message).
   route('POST', /^\/api\/link\/resolve$/, async (req) => {
@@ -1952,17 +1952,23 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     const deps = linkDeps(manifest);
     const out = {};
     const missing = [];
+    // a partner whose souldew doesn't say what its seat is built from, while this computer plays its own world off the
+    // host's base ROM: their app would build our seat from the host's game – they need to update first
+    const off = offHostBase(manifest);
+    const outdated = [];
     for (const [slot, v] of Object.entries(seats)) {
       if (!runSlots.includes(slot)) throw httpError(400, 'Invalid seats', 'linkSeats');
+      if (off && !(v?.base && typeof v.base === 'object' && typeof v.base.game === 'string')) outdated.push(slot);
       const r = resolveSeat(manifest, slot, v?.sha1, v?.crc, deps);
       out[slot] = { ok: !!r, how: r?.how || null };
       if (r) continue;
       const base = cleanSeatBase(manifest, v?.base, catalogRoot);
-      const other = !!(base && catalogRoot(base.game) !== catalogRoot(manifest.game?.id || ''));
+      // (another title, or another release of it: the bar names what to add)
+      const other = !!(base && (catalogRoot(base.game) !== catalogRoot(manifest.game?.id || '') || (base.crc && base.crc !== String(manifest.base?.crc || '').toUpperCase())));
       const canBuild = needsIdenticalRom(manifest) && !!(base ? seatRomFor(manifest, deps.lib.roms, base, catalogRoot) : baseRomsFor(manifest, deps.lib.roms).length);
       missing.push({ slot, canBuild, ...(other ? { base } : {}) });
     }
-    return { seats: out, missing };
+    return { seats: out, missing, ...(outdated.length ? { outdated } : {}) };
   });
   // "Pick your copy of FireRed": a library ROM for a partner's seat – taken only when its SHA-1 is the partner's.
   route('POST', /^\/api\/link\/pick$/, async (req) => {

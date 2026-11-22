@@ -61,6 +61,18 @@ export function seatBaseOf(manifest, slot) {
 }
 
 /**
+ * Does this computer play its own world off the host's base ROM (a randomized own-world run joined with another
+ * release or the pair's other title – build.mjs `hostBase`)? Then a partner's souldew that doesn't announce what its
+ * seat is built from (before this version) would build this computer's seat from the host's game – the link can't work.
+ */
+export function offHostBase(manifest) {
+  const h = manifest?.hostBase;
+  if (!h || !pairRandoOk(manifest)) return false;
+  const crc = String(manifest.base?.crc || '').toUpperCase();
+  return (manifest.game?.id || null) !== (h.game || null) || crc !== String(h.crc || '').toUpperCase();
+}
+
+/**
  * A partner's announced `base` ({ game, crc }) as far as this run takes it: the run's own title or the other title of
  * its pair (a randomized original only), a CRC32 of 8 hex digits or none (a 3DS game) – else null (the run's own base).
  * `rootOf` maps a catalog id to its main game.

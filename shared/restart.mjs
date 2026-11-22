@@ -18,14 +18,14 @@ export function numberedName(base, runs) {
  * CRC32 (the files are 1–4 GB, never read whole – its `base.crc` is null): the same game by its catalog id, else by its
  * game code – never just any 3DS file (every one of them has the CRC null).
  * With `rootOf` (joining a run) a plain run also takes another release of the game and then the other title of its
- * pair (shared/pair-titles.mjs) – in that order, the exact release first. A randomized original (pairRandoOk) takes
- * the exact release and then any release of the pair's other title: that player's game is built from their own
- * edition with the host's randomizer settings and their seat's seed – a world of their own.
+ * pair (shared/pair-titles.mjs) – in that order, the exact release first. A randomized original where every player
+ * has their own world (ownWorldJoin) takes the same: that player's game is built from their own copy with the host's
+ * randomizer settings and their seat's seed. "Same world for everyone" needs the exact release.
  */
 export function baseRomsFor(m, roms, rootOf = null) {
   const crc = String(m?.base?.crc || '').toUpperCase();
   const plainJoin = !!(rootOf && m?.game?.id && !needsIdenticalRom(m));
-  const randomJoin = !!(rootOf && m?.game?.id && pairRandoOk(m));
+  const randomJoin = !!(rootOf && m?.game?.id && ownWorldJoin(m));
   const host = plainJoin || randomJoin ? rootOf(m.game.id) : null;
   const mate = host ? pairMate(host) : null;
   // (not a hack: neither recognised by its checksum nor marked in the library – r.hackId / r.customHack)
@@ -34,12 +34,11 @@ export function baseRomsFor(m, roms, rootOf = null) {
   if (crc) {
     const exact = (roms || []).filter((r) => String(r.crc || '').toUpperCase() === crc);
     // Everybody plays their own game, so a plain run (no randomizer, no patch) works with any release of it: Rev 0 or
-    // Rev 1, another region or language – and with the other title of a pair (HeartGold for a SoulSilver run). A
-    // randomized run needs the exact release of the host's title (every player's game of that title is the same bytes
-    // for the same seed) or the pair's other title (built from that player's own copy). Patched runs need
-    // byte-identical ROMs. rootOf maps a library ROM's catalog id to its main game (variants → their base).
-    if (randomJoin) return [...exact, ...ofMate(exact)];
-    if (!plainJoin) return exact;
+    // Rev 1, another region or language – and with the other title of a pair (HeartGold for a SoulSilver run). So does
+    // a randomized run where every player has their own world (built from that player's own copy, the host's settings
+    // and their seat's seed). "Same world for everyone" and patched runs need byte-identical ROMs. rootOf maps a
+    // library ROM's catalog id to its main game (variants → their base).
+    if (!plainJoin && !randomJoin) return exact;
     const same = (roms || []).filter((r) => !exact.includes(r) && unpatched(r) && rootOf(r.gameId) === host);
     return [...exact, ...same, ...ofMate([...exact, ...same])];
   }
@@ -67,12 +66,22 @@ export function isHackRun(m) {
 }
 
 /**
- * A randomized original (no patch, no ROM hack): the pair's other title may join it. That player's game is their own
- * edition built with the run's randomizer settings and their seat's seed (`randomizer.seeds[slot]`, stored in every
- * player's run) – the seat can always be rebuilt from that edition, the seed and the settings.
+ * A randomized original (no patch, no ROM hack). Every seat is built from a base ROM, the run's randomizer settings and
+ * its seed (`randomizer.seeds[slot]`, stored in every player's run) – so it can always be rebuilt from exactly that
+ * release. With every player in their own world (ownWorldJoin), a player may join with another release or the pair's
+ * other title.
  */
 export function pairRandoOk(m) {
   return !!(m?.randomizer?.enabled && !isHackRun(m));
+}
+
+/**
+ * A randomized original where every player has their own world (not "Same world for everyone"): a player may join it
+ * with another release of the game or the pair's other title – their game is their own copy with the run's settings
+ * and their seat's seed (rebuildable from exactly that release: linkroms.mjs seatBaseOf).
+ */
+export function ownWorldJoin(m) {
+  return pairRandoOk(m) && !sharedSeedOf(m);
 }
 
 /**
@@ -81,7 +90,7 @@ export function pairRandoOk(m) {
  * randomized: the run is randomized – the joining player gets the host's settings in a world of their own.
  */
 export function pairJoin(m, rom, rootOf) {
-  if (!rom?.gameId || rom.hackId || rom.customHack || !m?.game?.id || isHackRun(m)) return null;
+  if (!rom?.gameId || rom.hackId || rom.customHack || !m?.game?.id || isHackRun(m) || (m.randomizer?.enabled && !ownWorldJoin(m))) return null;
   const host = rootOf(m.game.id);
   const yours = rootOf(rom.gameId);
   return yours !== host && pairMate(host) === yours ? { host, yours, randomized: !!m.randomizer?.enabled } : null;

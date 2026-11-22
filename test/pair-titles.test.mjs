@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PAIR_TITLES, pairMate } from '../shared/pair-titles.mjs';
-import { baseRomsFor, needsIdenticalRom, pairJoin, joinGameId, restartRequest, pairRandoOk, isHackRun, sharedSeedOf, builtGameOf } from '../shared/restart.mjs';
+import { baseRomsFor, needsIdenticalRom, pairJoin, joinGameId, restartRequest, pairRandoOk, isHackRun, sharedSeedOf, builtGameOf, ownWorldJoin } from '../shared/restart.mjs';
 import { findEntry } from '../shared/live/parse.mjs';
 import { gymCapsFamily } from '../shared/routes.mjs';
 
@@ -94,13 +94,21 @@ test('patched, pre-patched and randomized hack runs still need the exact release
   assert.deepEqual(baseRomsFor(plainHg, roms).map((r) => r.id), ['hg-rev0']);
 });
 
-test('a randomized original: the exact release of the host\'s title or any release of the other title – never another release of the same title', () => {
+test('a randomized original, a world per player: any release of either title; one world for everyone: the exact release', () => {
   const randomized = { ...plainHg, randomizer: { enabled: true, values: {}, seeds: { p1: '11', p2: '22' }, sharedSeed: false } };
-  assert.equal(needsIdenticalRom(randomized), true, 'the same title still needs the exact bytes per seed');
+  assert.equal(needsIdenticalRom(randomized), true, 'every seat is still exact bytes per seed');
   assert.equal(pairRandoOk(randomized), true);
-  assert.deepEqual(baseRomsFor(randomized, roms, rootOf).map((r) => r.id), ['hg-rev0', 'ss', 'ss-de']);
-  // the host's release missing: only the other title (a German HeartGold would be a world nobody else can rebuild)
-  assert.deepEqual(baseRomsFor({ ...randomized, base: { crc: '00000000' } }, roms, rootOf).map((r) => r.id), ['ss', 'ss-de']);
+  assert.equal(ownWorldJoin(randomized), true);
+  assert.deepEqual(baseRomsFor(randomized, roms, rootOf).map((r) => r.id), ['hg-rev0', 'hg-de', 'ss', 'ss-de']);
+  assert.deepEqual(baseRomsFor({ ...randomized, base: { crc: '00000000' } }, roms, rootOf).map((r) => r.id), ['hg-rev0', 'hg-de', 'ss', 'ss-de'], 'the host\'s release missing: any other');
+  // "Same world for everyone": the exact release only – never another release or the other title
+  const same = { ...randomized, randomizer: { ...randomized.randomizer, sharedSeed: true, seeds: { p1: '11', p2: '11' } } };
+  assert.equal(ownWorldJoin(same), false);
+  assert.deepEqual(baseRomsFor(same, roms, rootOf).map((r) => r.id), ['hg-rev0']);
+  assert.equal(pairJoin(same, roms[3], rootOf), null);
+  assert.equal(joinGameId(same, roms[3], rootOf), 'pokemon-heartgold');
+  // an old run without the flag and one seed for all: the same world
+  assert.deepEqual(baseRomsFor({ ...same, randomizer: { enabled: true, seeds: { p1: '5', p2: '5' } } }, roms, rootOf).map((r) => r.id), ['hg-rev0']);
   assert.deepEqual(pairJoin(randomized, roms[3], rootOf), { host: 'pokemon-heartgold', yours: 'pokemon-soulsilver', randomized: true });
   assert.equal(joinGameId(randomized, roms[4], rootOf), 'pokemon-soulsilver');
   assert.equal(pairJoin(randomized, roms[0], rootOf), null, 'the host\'s own title');

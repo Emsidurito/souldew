@@ -8,8 +8,10 @@
   HeartGold/SoulSilver, FireRed/LeafGreen, Ruby/Sapphire, Diamond/Pearl, Black 2/White 2, X/Y and the other pairs):
   they get the host's randomizer settings in a world of their own – the join says so in one line. Trades and battles
   (Game Boy to DS) work too: each computer builds the partner's game from its own copy of that edition, exactly as the
-  partner plays it; if that copy is missing, the link says which edition and release to add. ROM hacks and patch files still need
-  the very same game for everyone.
+  partner plays it; if that copy is missing, the link says which edition and release to add. Another release of the
+  host's game (another language or revision) joins the same way. With “Same world for everyone”, and for ROM hacks
+  and patch files, everyone still needs the very same game. A link with a partner whose souldew is older says they
+  need to update, instead of building a game that can't match.
 - **Your own world, or one world for everyone – now said in the creation assistant.** Every player has always had
   their own randomized world by default (same settings, own seed); the assistant now says so under the choice, and
   that “Same world for everyone” gives everyone the very same game – for fair races. Older runs and new attempts keep
