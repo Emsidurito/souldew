@@ -1416,6 +1416,42 @@ export function applyTogether(doc, manifest, slot, snap) {
   return NOTHING();
 }
 
+/**
+ * A "Caught" entered by hand has no key – live tracking never followed its Pokémon: on the board it stood "unassigned",
+ * next to an empty slot, and the play view's pairs said "in the box" while it was in the team (ticket #51 – entries made
+ * in 3.0.0, which never linked them, or while the game wasn't read). → `link(mon, writes)`: the encounter of an untracked
+ * Pokémon of this game, now with its key (written to `writes`, added to `known`), or undefined. Linked only when it is
+ * clear: the same species or evolution line, met at that encounter's place (the starter: the only Pokémon of its line
+ * in the game), and no other untracked Pokémon of the game fits that encounter as well.
+ */
+function looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, extras, fromIntro, imp }) {
+  const loose = [];
+  for (const a of prog) {
+    if (a.kind && a.kind !== 'area') continue;
+    const e = encounter(doc, a.key, slot);
+    if (e?.outcome === 'caught' && !e.key && e.species) loose.push({ area: a.key, enc: e });
+  }
+  if (!loose.length || imp) return () => undefined;
+  const family = (id) => (rd?.familyRoot ? rd.familyRoot(id, slot) : id);
+  const untracked = all.filter((m) => m?.key && m.species && !m.isEgg && !known.has(m.key) && !ignored[m.key] && !extras[m.key] && !fromIntro.has(m.key));
+  const fits = (l, m) => {
+    if (m.species !== l.enc.species && family(m.species) !== family(l.enc.species)) return false;
+    if (l.area === 'starter') return untracked.filter((x) => family(x.species) === family(l.enc.species)).length === 1;
+    return m.metLocation != null && areaForCatch(doc, manifest, gen, m.metLocation, { create: false }) === l.area;
+  };
+  return (m, writes) => {
+    if (!untracked.includes(m)) return undefined;
+    const i = loose.findIndex((l) => fits(l, m) && untracked.filter((x) => fits(l, x)).length === 1);
+    if (i < 0) return undefined;
+    const [l] = loose.splice(i, 1);
+    const enc = { ...l.enc, key: m.key, ...(m.metLocation != null && l.enc.metLocation == null ? { metLocation: m.metLocation } : {}) };
+    writes[`enc:${l.area}:${slot}`] = enc;
+    const k = { area: l.area, enc };
+    known.set(m.key, k);
+    return k;
+  };
+}
+
 export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd = null, battle = null, held = null } = {}) {
   if (isTogether(manifest)) return applyTogether(doc, manifest, slot, snap);
   // The party is never empty once the game has started – an empty live party is the title screen, a reset or a
@@ -1521,6 +1557,7 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
   let caughtNew = false; // a new Pokémon that is no starter, egg or gift – it took a Poké Ball (the bag can't always be read)
   const autoDeath = auto && r.autoDeath && snap.source === 'live';
   const fellOnCatch = []; // new catches already at 0 HP: they die once their encounter is written
+  const linkLoose = looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, extras, fromIntro, imp });
 
   for (const m of all) {
     if (m.isEgg || !m.species) continue;
@@ -1528,7 +1565,8 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
     // party copy (first) is the one that counts – the second would land in the inbox a second time.
     if (seen.has(m.key)) continue;
     seen.add(m.key);
-    const k = known.get(m.key);
+    // (a "Caught" entered by hand – no key – for the place this Pokémon was met at: it is that encounter's Pokémon)
+    const k = known.get(m.key) || linkLoose(m, writes);
     if (k && imp) {
       // (a tracked Pokémon in the imported save: brought up to date quietly – no evolution in the log, no death; the
       // trophies don't take a level or a species it may have reached elsewhere – shared/trophies.mjs)

@@ -12,6 +12,16 @@
   start. While it is still reading, the game panel says so instead of showing a wrong place, and a hack is never read
   as the game it was built from.
 - **Diagnostics show the game file reading** – how long it took and why it failed, if it did.
+- **Unbound / Radical Red: the right team after loading a save.** If souldew looked for your team in the moment the
+  game was still loading the save, it could latch onto a leftover copy of a single Pokémon and keep reading that for
+  the whole session – one Pokémon instead of six, no catches, no deaths, partners “in the box”. Now it checks the
+  game's real team every few seconds and switches to it.
+- **Catches entered by hand are linked to your game.** A “Caught” entered by hand in the Routes tab (in 3.0.0 always,
+  later when the Pokémon wasn't waiting in “From your game” at that moment) had no link to the Pokémon in the game:
+  on the Live tab it stood “unassigned” next to an empty slot, the game panel said “in the box” while it was in your
+  team, and its death didn't count. Now souldew links it by itself as soon as it reads your game – when it is clear
+  which Pokémon it is: the same species or evolution line, caught at that place (the starter: the only one of its
+  line), and no other Pokémon fitting.
 
 ## 3.0.1
 
