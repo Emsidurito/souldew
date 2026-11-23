@@ -9,6 +9,7 @@
 // badges: the leaders' battle scripts set them (8 consecutive flags), which gives their order and lets the live reader
 // count badges (shared/live/parse.mjs).
 import { listNdsFiles, ndsFile, parseNarc } from '../nds.mjs';
+import { byteTable } from './charmap.mjs';
 import { gen4Messages, gen5Messages } from './romloc.mjs';
 
 const u16 = (b, o) => b[o] | (b[o + 1] << 8);
@@ -72,11 +73,12 @@ export function capsFrom(bosses, { expect = 8 } = {}) {
 
 /** Gen 3 text of at most `n` bytes → string, null when a byte isn't a character (or, with `end`, no terminator). */
 function text3(rom, o, n, table, end = true) {
+  const tb = byteTable(table);
   let s = '';
   for (let k = 0; k < n && o + k < rom.length; k++) {
     const c = rom[o + k];
     if (c === 0xff) return s;
-    const ch = table[c.toString(16).toUpperCase().padStart(2, '0')];
+    const ch = tb[c];
     if (ch === undefined) return null;
     s += ch.length === 1 ? ch : '';
   }

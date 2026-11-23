@@ -19,6 +19,7 @@
 // the battle helper's catch chance (shared/catchrate.mjs): the game's own, so a hack or the randomizer's "minimum catch
 // rate" shows what the game really uses.
 import { listNdsFiles, ndsFile, parseNarc, ndsArm9, blzDecompress } from '../nds.mjs';
+import { byteTable } from './charmap.mjs';
 import { retailSingle } from '../typechart.mjs';
 import { nameKey } from './romspecies.mjs';
 
@@ -43,11 +44,12 @@ function codes(table) {
 
 /** Gen 3 text of at most `n` bytes that ends with its terminator → string; null when a byte isn't a character. */
 function text3(rom, o, n, table) {
+  const tb = byteTable(table);
   let s = '';
   for (let k = 0; k < n && o + k < rom.length; k++) {
     const c = rom[o + k];
     if (c === 0xff) return s;
-    const ch = table[c.toString(16).toUpperCase().padStart(2, '0')];
+    const ch = tb[c];
     if (ch === undefined || ch.length !== 1) return null;
     s += ch;
   }
@@ -297,9 +299,10 @@ function tripleCharts(rom, { gb = false, maxId = 0x40, min = 60 } = {}) {
   const out = [];
   const ok = (a, b, m) => a < maxId && b < maxId && (m === 0 || m === 5 || m === 20) && !(a === 0 && b === 0);
   const dead = [0, 0, 0]; // per alignment: a run that came to nothing ends here – a start inside it would too
-  for (let o = 0; o + 3 < rom.length; o++) {
-    if (o < dead[o % 3] || !ok(rom[o], rom[o + 1], rom[o + 2])) continue;
-    const cells = new Float32Array(64 * 64).fill(-1);
+  // one pass over the run from `o`: where it ends and how many triples it holds – the cells are filled in only for a
+  // run that is a chart (a 64 × 64 table made for every candidate start took most of a 32 MB ROM's scan: seconds on a
+  // slow PC, ticket #52)
+  const walk = (o, cells = null) => {
     let p = o;
     let n = 0;
     while (p + 2 < rom.length) {
@@ -314,12 +317,21 @@ function tripleCharts(rom, { gb = false, maxId = 0x40, min = 60 } = {}) {
         continue;
       }
       if (!ok(a, rom[p + 1], rom[p + 2])) break;
-      const k = a * 64 + rom[p + 1];
-      if (cells[k] < 0) cells[k] = rom[p + 2] / 10;
+      if (cells) {
+        const k = a * 64 + rom[p + 1];
+        if (cells[k] < 0) cells[k] = rom[p + 2] / 10;
+      }
       n++;
       p += 3;
     }
+    return { p, n };
+  };
+  for (let o = 0; o + 3 < rom.length; o++) {
+    if (o < dead[o % 3] || !ok(rom[o], rom[o + 1], rom[o + 2])) continue;
+    const { p, n } = walk(o);
     if (rom[p] === 0xff && n >= min) {
+      const cells = new Float32Array(64 * 64).fill(-1);
+      walk(o, cells);
       out.push({ offset: o, cells, n });
       o = p;
     } else dead[o % 3] = p;

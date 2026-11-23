@@ -15,6 +15,7 @@
 // pairs with catches exactly like the table-based one (shared/live/location.mjs). Tables are found by their
 // structure (signature scans), not by fixed offsets; anything that doesn't validate gives null, never a guess.
 import { ndsHeader, listNdsFiles, parseNarc, ndsArm9, ndsFile } from '../nds.mjs';
+import { byteTable } from './charmap.mjs';
 
 const u16 = (b, o) => b[o] | (b[o + 1] << 8);
 const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -207,6 +208,7 @@ const FC_ARGS = [1, 1, 1, 1, 3, 1, 1, 0, 1, 0, 0, 2, 1, 1, 1, 0, 2, 1, 1, 1, 1, 
 function gen3String(rom, ptr, table, max = 40, ph = null) {
   if (ptr < 0x08000000 || ptr >= 0x08000000 + rom.length) return null;
   const o = ptr - 0x08000000;
+  const tb = byteTable(table);
   let s = '';
   for (let k = 0; k < max && o + k < rom.length; k++) {
     const c = rom[o + k];
@@ -227,7 +229,7 @@ function gen3String(rom, ptr, table, max = 40, ph = null) {
       s += ' ';
       continue;
     }
-    const ch = table[c.toString(16).toUpperCase().padStart(2, '0')];
+    const ch = tb[c];
     if (ch === undefined) return null;
     s += ch;
   }

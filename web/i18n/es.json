@@ -1300,6 +1300,8 @@
   "play.layoutTb": "Pantallas una sobre otra",
   "play.liveNoneSolo": "El seguimiento en vivo lee juegos de Pokémon; este funciona sin él.",
   "play.liveOn": "Seguimiento en directo",
+  "play.liveRomData": "souldew aún no ha terminado de leer este archivo de juego (un ROM hack grande puede tardar unos minutos en un PC más lento), así que tu equipo no se sigue por ahora. Lo sigue intentando solo; reiniciar el juego también lo vuelve a empezar.",
+  "play.liveRomDataShort": "Leyendo el archivo del juego …",
   "play.liveSearching": "Buscando tu equipo …",
   "play.liveUnsupported": "No hay datos en directo para este juego",
   "play.liveUnsupportedRun": "Esta ROM no está en la tabla de memoria (otro idioma o un hack con otra estructura). El run funciona igual – introduce las capturas a mano.",

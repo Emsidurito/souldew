@@ -135,7 +135,8 @@ export function LiveStatus({ status, phase, names, me, others, extra = null }) {
   const { onlineSlots, doc } = useApp();
   const text = status === 'live' ? (names ? t('play.liveOn', 'Live tracking') : t('board.liveNow', 'live'))
     : status === 'unsupported' ? t('play.liveUnsupported', 'No live data for this game')
-      : status === 'hack' ? t('play.liveHack', 'Not supported for this hack yet') : t('play.liveSearching', 'Looking for your team …');
+      : status === 'hack' ? t('play.liveHack', 'Not supported for this hack yet')
+        : status === 'romdata' ? t('play.liveRomDataShort', 'Still reading the game file …') : t('play.liveSearching', 'Looking for your team …');
   return html`<div class="live-status" data-hook="link-status">
     <div class="live-me"><${Led} on=${status === 'live'} color="green" blink=${status === 'searching' && phase === 'running'} />
       <b class="px">${names ? names[me]?.name : t('play.liveOn', 'Live tracking')}</b><span class="tiny faint grow">${text}</span></div>

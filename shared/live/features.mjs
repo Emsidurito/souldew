@@ -24,6 +24,9 @@ export function romFeatures(rom, addresses, { curatedCaps = false } = {}) {
   const expanded = rom.species?.engine === 'expanded';
   // the team: a memory table entry, and for an expanded GBA engine its species table (else "not supported")
   if (!entry || (expanded && !rom.species?.map)) return out;
+  // a scan of a modified ROM that failed (too slow on a weak PC, ticket #52): nothing is known of what it changed – it
+  // isn't read as the game it was built from
+  if (rom.failed && !rom.vanilla) return out;
   out.party = 'yes';
   out.catch = 'yes';
   // held items, by name: none in Gen 1, Gen 2's aren't named (the app has no names for them); an expanded engine numbers

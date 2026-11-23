@@ -1140,6 +1140,13 @@ export function GameSession({ session, mode }) {
           if (entry.gen <= 3 && !romDataReady()) {
             // (GB and GBA games are read once the ROM's own data is known – a moment after the start: a hack may keep
             // its variables elsewhere or other Pokémon in the slots)
+          } else if (entry.gen === 3 && romOwnNow()?.failed && !romOwnNow()?.vanilla) {
+            // the server's scan of this ROM gave up (too slow on a weak PC – ticket #52) and the file isn't a retail one:
+            // a hack read as the game it was built from shows no team and a wrong place ("Pallet Town" in Unbound) –
+            // nothing is read until the scan worked (web/lib/romdata.mjs asks again)
+            setLiveState({ status: 'romdata', entry: entry.name });
+            setHere(null);
+            setCheatGame('');
           } else if (sp?.engine === 'expanded' && !romSpeciesNow()?.map) {
             // an expanded engine whose species table can't be read: say so
             setLiveState({ status: 'hack', entry: entry.name });
@@ -2025,6 +2032,7 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
     ${liveState.status === 'unsupported' && html`<span class="small muted">${isRun
       ? t('play.liveUnsupportedRun', 'This ROM isn’t in the memory table (other language or a hack with a changed layout). The run still works – enter catches by hand.')
       : t('play.liveNoneSolo', 'Live tracking reads Pokémon games – this one plays without it.')}</span>`}
+    ${liveState.status === 'romdata' && html`<span class="small muted">${t('play.liveRomData', 'souldew couldn’t finish reading this game file yet (a big ROM hack can take a few minutes on a slower PC), so your team isn’t tracked for now. It keeps trying by itself – restarting the game also starts it again.')}</span>`}
     ${liveState.status === 'hack' && html`<span class="small muted">${isRun
       ? t('play.liveHackRun', 'This ROM hack runs on an expanded engine (new Pokémon numbers and a different memory layout) that souldew can’t read reliably yet – so it shows nothing rather than wrong Pokémon. The run still works: enter catches by hand.')
       : t('play.liveHackSolo', 'This ROM hack runs on an expanded engine (new Pokémon numbers and a different memory layout) that souldew can’t read reliably yet – so it shows nothing rather than wrong Pokémon.')}</span>`}
@@ -2035,7 +2043,7 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
       ? html`<${GroupTrack} mine=${myParty} gen=${gameGen} here=${hereArea} />`
       : isRun && names
         ? html`<${LinkedPairs} mine=${myParty} gen=${gameGen} compact=${!!battle?.enemy} />`
-        : liveState.status !== 'unsupported' && liveState.status !== 'hack' && html`<${PartyGrid} party=${myParty} gen=${gameGen} compact layout=${side === 'bottom' ? 'row' : 'grid'}
+        : liveState.status !== 'unsupported' && liveState.status !== 'hack' && liveState.status !== 'romdata' && html`<${PartyGrid} party=${myParty} gen=${gameGen} compact layout=${side === 'bottom' ? 'row' : 'grid'}
           accent="var(--p1)" label=${t('play.yourTeam', 'Your team')} noItems=${features?.items === 'no'} />`}`;
   // the link session (trades and battles, views/linkplay.mjs): its bar lives in the dock while the game is big – first on
   // the right, next to the place at the bottom; the folded strip shows its dot (and a question waits over the game)

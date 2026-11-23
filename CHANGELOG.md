@@ -2,6 +2,17 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## Unreleased
+
+- **Big ROM hacks are tracked on slower PCs too (Unbound, Radical Red).** Before live tracking starts, souldew reads
+  the game file once (its Pokémon, places, items and types). For a 32 MB hack that took a few seconds on a fast PC but
+  could take minutes on a weak laptop while the game was running – and after 3 minutes souldew gave up and read the
+  hack as plain FireRed: no team, no deaths counted, “Pallet Town” as the place. Now it only gives up when the reading
+  stops making progress, the reading itself is about twice as fast, and once it worked the result is kept for the next
+  start. While it is still reading, the game panel says so instead of showing a wrong place, and a hack is never read
+  as the game it was built from.
+- **Diagnostics show the game file reading** – how long it took and why it failed, if it did.
+
 ## 3.0.1
 
 - **DS trades and battles: no more black screen for one of you.** When two players linked their running DS games
