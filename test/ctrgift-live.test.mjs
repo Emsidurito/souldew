@@ -275,3 +275,24 @@ test('Ultra Moon gift end to end: Sam gives Tim his only Nugget – out of Sam�
   assert.equal(slotAt(tim.heap, 'items', 2), g7(92, 1, 0, true), 'into Tim’s first free Items slot, marked NEW');
   assert.equal(bagRoom(UM, tim.read, state.tim, 92, 1, { pocket: 'items' }), true);
 });
+
+test('a gift’s bag write that is refused: the real answer goes into the diagnostics, the card says it in words', async () => {
+  const { diagDump } = await import('../web/lib/diag.mjs');
+  const { giftWhyText } = await import('../web/views/together.mjs');
+  const h = usumHeap({ items: [g7(4, 3)] });
+  const tim = { ...modelPlayer(h), write: () => Promise.resolve({ ok: false, why: 'range' }) };
+  const bag = makeBag(() => ({ entry: UM, state: { g67: 0 }, mem: tim, why: null }));
+  assert.deepEqual(await bag.remove(4, 1, 'items'), { error: 'write', why: 'range' });
+  assert.deepEqual(await bag.add(2, 1, 'items'), { error: 'write', why: 'range' });
+  const log = (diagDump().logs.gift || []).slice(-2).map(({ t: _t, ...x }) => x);
+  assert.deepEqual(log, [
+    { type: 'remove', game: 'usum', item: 4, n: 1, pocket: 'items', ok: false, error: 'write', why: 'range' },
+    { type: 'add', game: 'usum', item: 2, n: 1, pocket: 'items', ok: false, error: 'write', why: 'range' },
+  ]);
+  // the codes a gift can end with that had no words of their own in 3.0.1
+  assert.match(giftWhyText('changed', 'Tim'), /changed the bag just then/);
+  assert.match(giftWhyText('notFound', 'Tim'), /couldn’t find the bag/);
+  assert.equal(giftWhyText('missing', 'Tim'), giftWhyText('short', 'Tim'));
+  assert.equal(giftWhyText('max', 'Tim'), giftWhyText('full', 'Tim'));
+  assert.equal(giftWhyText('range', 'Tim'), giftWhyText('write', 'Tim'), 'anything else: the memory couldn’t be changed');
+});
