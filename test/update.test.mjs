@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { parseVersion, compareVersions, isNewer, isAllowedUrl, validateFeed, updateAction, digestsMatch, feedUrlFrom, dmgAssetName, winAssetName, assetFor, platformKey, actionFor } from '../shared/update.mjs';
 import { fetchChecked, nsisInstallDir, installerArgs, launchInstaller, windowsInstallPlan, cleanupWorkDir } from '../electron/update-core.mjs';
 import { sha256File, verifyFile, fetchFeed, downloadFile, bundleFromExe, isTranslocated, stagingDirFor, canReplace, swapBundle, cleanupStaging } from '../electron/update-core.mjs';
-import { changelogSection, buildFeed } from '../scripts/release.mjs';
+import { changelogSection, buildFeed, args as releaseArgs } from '../scripts/release.mjs';
 
 const TMP = mkdtempSync(join(tmpdir(), 'sls-update-'));
 test.after(() => rmSync(TMP, { recursive: true, force: true }));
@@ -570,4 +570,55 @@ test('Intel Mac: a malformed darwin-x64 entry makes the feed invalid', () => {
     { 'darwin-x64': x64Asset({ sha256: 'xyz' }) }, { 'darwin-x64': x64Asset({ size: 0 }) },
   ];
   for (const assets of bad) assert.throws(() => validateFeed(feed({ assets })), (e) => e.code === 'BAD_FEED', JSON.stringify(assets));
+});
+
+test('release: the Intel DMG goes into the feed as assets[\'darwin-x64\'], the arm64 DMG stays the top level', () => {
+  const dmg = { sha256: 'a'.repeat(64), size: 111 };
+  const macX64 = { sha256: 'E'.repeat(64), size: 333 };
+  const f = buildFeed({ version: '3.0.1', notes: 'Intel', repo: 'o/r', dmg, macX64, pubDate: '2026-11-28T00:00:00.000Z' });
+  assert.equal(f.url, 'https://github.com/o/r/releases/download/v3.0.1/souldew-3.0.1-arm64.dmg');
+  assert.equal(f.sha256, 'a'.repeat(64));
+  assert.deepEqual(f.assets, { 'darwin-x64': { name: 'souldew-3.0.1-x64.dmg', url: 'https://github.com/o/r/releases/download/v3.0.1/souldew-3.0.1-x64.dmg', sha256: 'e'.repeat(64), size: 333 } });
+  assert.deepEqual(assetFor(validateFeed(f), 'darwin', 'x64'), f.assets['darwin-x64']);
+  assert.equal(assetFor(validateFeed(f), 'darwin', 'arm64').url, f.url);
+  // with every platform: each its own entry
+  const all = buildFeed({ version: '3.0.1', notes: 'x', repo: 'o/r', dmg, macX64, win: { sha256: 'b'.repeat(64), size: 222 }, linux: { sha256: 'c'.repeat(64), size: 444 } });
+  assert.deepEqual(Object.keys(all.assets).sort(), ['darwin-x64', 'linux-x64', 'win32-x64']);
+  // without it: exactly as before (no darwin-x64 key)
+  assert.equal('assets' in buildFeed({ version: '3.0.1', notes: 'x', repo: 'o/r', dmg }), false);
+});
+
+test('backward compatible: an installed arm64 souldew 3.0.1 reads a signed feed with the Intel entry as before', async () => {
+  // test/fixtures/update-3.0.1 is shared/update.mjs of the released 3.0.1 (tag v3.0.1), byte for byte.
+  const v301 = await import('./fixtures/update-3.0.1/shared/update.mjs');
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { signFeed, publicKeyBase64, verifyFeedSignature } = await import('../electron/update-core.mjs');
+  const { privateKey } = generateKeyPairSync('ed25519');
+  const pub = publicKeyBase64(privateKey);
+  const built = buildFeed({ version: '3.0.2', notes: 'x', repo: 'souldewapp/souldew', dmg: { sha256: 'a'.repeat(64), size: 123 }, macX64: { sha256: 'd'.repeat(64), size: 456 },
+    win: { sha256: 'b'.repeat(64), size: 789 } });
+  const published = JSON.parse(JSON.stringify(signFeed(built, privateKey), null, 2));
+  // the signature covers the new entry for the old code's canonical form too …
+  assert.equal(v301.canonicalFeed(published), (await import('../shared/update.mjs')).canonicalFeed(published));
+  assert.ok(verifyFeedSignature(published, pub));
+  // … 3.0.1 drops the key it doesn't know and keeps offering the arm64 DMG to Apple Silicon Macs
+  const seen = v301.validateFeed(published);
+  assert.equal('darwin-x64' in seen.assets, false);
+  assert.equal(v301.assetFor(seen, 'darwin', 'arm64').url, 'https://github.com/souldewapp/souldew/releases/download/v3.0.2/souldew-3.0.2-arm64.dmg');
+  assert.equal(v301.actionFor(seen, '3.0.1', { platform: 'darwin', arch: 'arm64' }), 'install');
+  assert.equal(v301.assetFor(seen, 'win32', 'x64').name, 'souldew-3.0.2-win-x64-setup.exe');
+  // the new code: arm64 the same, Intel its own DMG
+  const now = validateFeed(published);
+  assert.deepEqual(assetFor(now, 'darwin', 'arm64'), v301.assetFor(seen, 'darwin', 'arm64'));
+  assert.equal(assetFor(now, 'darwin', 'x64').url, 'https://github.com/souldewapp/souldew/releases/download/v3.0.2/souldew-3.0.2-x64.dmg');
+  // a changed Intel hash breaks the signature
+  const tampered = { ...published, assets: { ...published.assets, 'darwin-x64': { ...published.assets['darwin-x64'], sha256: 'f'.repeat(64) } } };
+  assert.throws(() => verifyFeedSignature(tampered, pub), (e) => e.code === 'BAD_SIGNATURE');
+});
+
+test('release: the command line takes --dmg-x64 path and --no-mac-x64', () => {
+  assert.deepEqual(releaseArgs(['--dmg', 'a.dmg', '--dmg-x64', 'b.dmg']), { dmg: 'a.dmg', 'dmg-x64': 'b.dmg' });
+  assert.deepEqual(releaseArgs(['--dmg-x64=b.dmg', '--no-mac-x64', '--no-win']), { 'dmg-x64': 'b.dmg', 'no-mac-x64': true, 'no-win': true });
+  assert.throws(() => releaseArgs(['--dmg-x64']), /needs a value/);
+  assert.throws(() => releaseArgs(['dmg']), /Unknown argument/);
 });
