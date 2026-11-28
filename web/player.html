@@ -534,7 +534,9 @@
     return null;
   }
   function drawScaled(src, sx, sy, sw, sh, maxW) {
-    const scale = Math.min(1, maxW / sw);
+    // maxW is the width of a 4:3 picture; a wider one may be as tall as that one (a width cap alone shrank wide
+    // pictures to a strip)
+    const scale = Math.min(1, maxW / Math.min(sw, (sh * 4) / 3));
     const w = Math.max(1, Math.round(sw * scale));
     const h = Math.max(1, Math.round(sh * scale));
     const ctx = shotCtx(w, h);
