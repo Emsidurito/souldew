@@ -536,3 +536,38 @@ test('Windows: cleaning up old downloads never removes the current one and skips
   cleanupWorkDir(dir);
   assert.deepEqual(readdirSync(dir), []);
 });
+
+// ---- the Intel Mac build (3.0.1): its own DMG under assets['darwin-x64'], never the arm64 one -------------------------
+const X64_URL = 'https://github.com/o/r/releases/download/v2.1.0/souldew-2.1.0-x64.dmg';
+const x64Asset = (over = {}) => ({ name: 'souldew-2.1.0-x64.dmg', url: X64_URL, sha256: 'd'.repeat(64), size: 4321, ...over });
+
+test('Intel Mac: assetFor gives the darwin-x64 DMG – and nothing when the release has none (no arm64 fallback)', () => {
+  const withX64 = validateFeed(feed({ assets: { 'win32-x64': winAsset(), 'darwin-x64': x64Asset() } }));
+  const armOnly = validateFeed(feed({ assets: { 'win32-x64': winAsset() } }));
+  assert.deepEqual(withX64.assets['darwin-x64'], x64Asset());
+  assert.deepEqual(assetFor(withX64, 'darwin', 'x64'), x64Asset());
+  assert.equal(assetFor(armOnly, 'darwin', 'x64'), null, 'an Intel app never gets the top-level (arm64) DMG');
+  assert.equal(assetFor(validateFeed(feed()), 'darwin', 'x64'), null, 'nor from a 2.0-style feed');
+  // Apple Silicon: unchanged – the top level, whatever else the feed carries
+  assert.deepEqual(assetFor(withX64, 'darwin', 'arm64'), { url: feed().url, sha256: SHA, size: 1234, name: 'souldew-2.1.0-arm64.dmg' });
+  assert.deepEqual(assetFor(armOnly, 'darwin', 'arm64'), assetFor(withX64, 'darwin', 'arm64'));
+  // so a release without the Intel DMG is no update for Intel Macs, one with it is
+  assert.equal(updateAction(armOnly, '2.0.0', { platform: 'darwin', arch: 'x64' }), 'none');
+  assert.equal(updateAction(withX64, '2.0.0', { platform: 'darwin', arch: 'x64' }), 'install');
+  assert.equal(updateAction(withX64, '2.1.0', { platform: 'darwin', arch: 'x64' }), 'none');
+  assert.equal(updateAction(armOnly, '2.0.0', { platform: 'darwin', arch: 'arm64' }), 'install');
+  // minVersion means "by hand" on every Mac (the bundle swap), Intel included
+  const old = validateFeed(feed({ minVersion: '2.0.5', assets: { 'darwin-x64': x64Asset() } }));
+  assert.equal(actionFor(old, '2.0.0', { platform: 'darwin', arch: 'x64' }), 'manual');
+  assert.equal(dmgAssetName('2.1.0', 'x64'), 'souldew-2.1.0-x64.dmg');
+  assert.equal(dmgAssetName('2.1.0'), 'souldew-2.1.0-arm64.dmg');
+});
+
+test('Intel Mac: a malformed darwin-x64 entry makes the feed invalid', () => {
+  const bad = [
+    { 'darwin-x64': null }, { 'darwin-x64': x64Asset({ name: 'souldew-2.1.0-win-x64-setup.exe', url: WIN_URL }) },
+    { 'darwin-x64': x64Asset({ url: X64_URL.replace('https:', 'http:') }) }, { 'darwin-x64': x64Asset({ url: 'https://github.com/o/r/souldew-2.1.0-arm64.dmg' }) },
+    { 'darwin-x64': x64Asset({ sha256: 'xyz' }) }, { 'darwin-x64': x64Asset({ size: 0 }) },
+  ];
+  for (const assets of bad) assert.throws(() => validateFeed(feed({ assets })), (e) => e.code === 'BAD_FEED', JSON.stringify(assets));
+});
