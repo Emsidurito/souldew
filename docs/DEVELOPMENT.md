@@ -289,6 +289,11 @@ front of the keychain search list for the build and deleted afterwards – the l
 comes up; the certificate's name never appears in the output. `--out <dir>` builds
 elsewhere (a dry run), `--no-notarize` only signs, `--verify <souldew.app> [--dmg file] [--roms dir]` only checks. If
 `native/` changed since the parts in `tools/` were built, rebuild them first (`npm run native`, `npm run ctr`).
+**Intel Macs** (`--arch x64` → `dist/souldew-<version>-x64.dmg`): the same build from the parts in `tools/*/darwin-x64`,
+cross-built on the Apple Silicon Mac – `node scripts/fetch-jre.mjs x64`, `node scripts/build-native.mjs --platform
+darwin-x64`, `node scripts/build-ctr.mjs --platform darwin-x64` (Azahar's core like its own CI; MoltenVK thinned to
+x86_64). The checks run the app under Rosetta and refuse any Mach-O file with arm64 code in it; `npm run dist:x64` is the
+unsigned variant. `package.json` bundles `tools/*/darwin-${arch}`, so one config serves both.
 
 **By hand** (same result, no workflow): build the DMG (`npm run dist`) on the Mac, the installer (`npm run dist:win`) on Windows and the AppImage + .deb (`npm run dist:linux`) on Linux – or download them from a run of the [Windows](../.github/workflows/windows.yml) / [Linux workflow](../.github/workflows/linux.yml) – and put them into `dist/`. Then `npm run release` (or `npm run release -- --notes "…"`; `--dmg path` / `--win-exe path` / `--appimage path` / `--deb path` for other locations) hashes them, writes and signs `latest.json` and prints the `gh release create …` command with all files. Without a Windows installer or an AppImage in `dist/` it warns and leaves that platform out of the feed (those apps then don't see that version; `--no-win` / `--no-linux` silence the warning). The release must not be a draft or prerelease, otherwise "latest" doesn't point to it.
 
