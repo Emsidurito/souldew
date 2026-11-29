@@ -133,7 +133,10 @@ test('Gen 1: anything that is not a bag is left alone', () => {
   for (const [name, fill] of Object.entries(cases)) {
     const m = memory();
     fill(m);
-    assert.deepEqual(addRareCandies(e, m, {}), { error: 'notFound' }, name);
+    // (why not, for the report line: what didn't fit at the known address, and that nothing else fit either)
+    const r = addRareCandies(e, m, {});
+    assert.equal(r.error, 'notFound', name);
+    assert.match(r.why, /search none$/, name);
     assert.equal(m.writes, 0, name);
   }
   const full = memory();
@@ -161,7 +164,7 @@ test('Gen 2 (Crystal, Gold): items pocket, key items checked too', () => {
   const bad = memory();
   bad.poke(0xd5b7, [0, 0xff]);
   bad.poke(0xd5e1, [2, 0x07, 0x08, 0x00]);
-  assert.deepEqual(addRareCandies(g, bad, {}), { error: 'notFound' });
+  assert.deepEqual(addRareCandies(g, bad, {}), { error: 'notFound', why: 'keyItems · search none' });
 });
 
 test('Gen 3 Ruby/Sapphire (US + German): fixed SaveBlock1, plain quantities', () => {

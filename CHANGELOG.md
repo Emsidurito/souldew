@@ -22,6 +22,13 @@
   team, and its death didn't count. Now souldew links it by itself as soon as it reads your game – when it is clear
   which Pokémon it is: the same species or evolution line, caught at that place (the starter: the only one of its
   line), and no other Pokémon fitting.
+- **Cheats in Yellow and Gen 2 ROM hacks: the bag is found (#94).** Rare Candies, balls and the other cheats said
+  “Your bag wasn't found” in games whose bag isn't exactly where and as big as in the English retail games – Yellow
+  Legacy keeps 59 items instead of 20, Crystal Legacy 84, so everything behind the bag moved. souldew now finds the
+  bag by what lies around it (Gen 1: your money, your rival's name and your trainer ID, which has to be one of your
+  team's; Gen 2: money, TMs, key items and Poké Balls) – first where it should be, then anywhere in the game's player
+  memory – and writes only where exactly one place fits. If it still can't find it, the message's details line says
+  why, for a report.
 
 ## 3.0.1
 
