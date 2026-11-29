@@ -438,6 +438,8 @@ const monName = (m) => (m ? m.nickname || speciesName(m.species) : '');
 export function BattlePanel({ battle, mine, gen, game = '', isRun, collapsed = false, hitsOpen = false, onPrefs, noMoves = false }) {
   const { doc, manifest, me, runData } = useApp();
   const moves = useMoves();
+  // the one the player tapped as out while the reader only guesses (#90): { key, at } – `at` the reader's guess then
+  const [mark, setMark] = useState(null);
   const foe = battle?.enemy;
   if (!foe) return null;
   const slot = me || 'p1';
@@ -464,7 +466,14 @@ export function BattlePanel({ battle, mine, gen, game = '', isRun, collapsed = f
   // can fight, as the game sends it out
   const outIdx = [...new Set(actives.map((a) => a?.index).filter((i) => Number.isInteger(i) && team[i]))];
   const lead = team.find((m) => !m.isEgg && !fainted(m)) || team[0];
-  const outs = outIdx.length ? outIdx.map((i) => team[i]) : lead ? [lead] : [];
+  // The reader only guesses who is out (a 3DS battle that doesn't say it – shared/live/gen67.mjs): a tap on a Pokémon of
+  // "Your team against …" marks it as out. It holds until the reader's guess moves (it saw that one take a hit or use a
+  // move) or the battle ends (the panel goes with it).
+  const unsure = !battle.actives?.length && !!battle.active?.guess;
+  const markKey = (m) => m.key || `${m.species}:${m.level}`;
+  const marked = unsure && mark && mark.at === battle.active.index ? team.find((m) => markKey(m) === mark.key && !fainted(m)) : null;
+  const onMark = unsure ? (m) => setMark({ key: markKey(m), at: battle.active.index }) : null;
+  const outs = marked ? [marked] : outIdx.length ? outIdx.map((i) => team[i]) : lead ? [lead] : [];
   // (noMoves: this game's moves can't be named with confidence – shared/live/features.mjs)
   const movesOf = (list, damaging) => (noMoves || (rt?.own && !rt.moves) ? [] : (list || []).map((id) => {
     const info = moveInfo(moves, id, moveGen);
@@ -549,7 +558,7 @@ export function BattlePanel({ battle, mine, gen, game = '', isRun, collapsed = f
     ${help && !matchups && html`<p class="tiny faint bt-nohelp">${t('battle.noChart', 'souldew couldn’t read this ROM hack’s type chart – it shows the types, but no matchups rather than wrong ones.')}</p>`}
     ${help && matchups && outs.map((m) => html`<${OutHelp} key=${m.key || m.species} mon=${m} foes=${foeData} typesOf=${typesOf} movesOf=${movesOf} gen=${gen}
       hits=${onPrefs ? { open: hitsOpen, toggle: () => onPrefs({ hits: !hitsOpen }) } : null} />`)}
-    ${help && matchups && html`<${TeamCheck} team=${team} out=${new Set(outs)} foe=${foeData.find(({ f }) => !(f.maxHp > 0 && f.hp === 0)) || foeData[0]} typesOf=${typesOf} movesOf=${movesOf} gen=${gen} hideFoeMoves=${!!onPrefs && !hitsOpen} />`}
+    ${help && matchups && html`<${TeamCheck} team=${team} out=${new Set(outs)} foe=${foeData.find(({ f }) => !(f.maxHp > 0 && f.hp === 0)) || foeData[0]} typesOf=${typesOf} movesOf=${movesOf} gen=${gen} hideFoeMoves=${!!onPrefs && !hitsOpen} onMark=${onMark} />`}
     ${help && matchups && foeData.map(({ f, types }) => types.length > 0 && html`<${TypeChart} key=${`c${f.species}`} title=${t('battle.chart', '{mon} against types', { mon: speciesName(f.species) })} chart=${defenseChart(types, gen, { fairy })} />`)}
     ${help && matchups && outs.map((m) => typesOf(m.species, m).length > 0 && html`<${TypeChart} key=${`m${m.key || m.species}`} title=${t('battle.myChart', 'Your {mon} against types', { mon: monName(m) })} chart=${defenseChart(typesOf(m.species, m), gen, { fairy })} mine />`)}
   </section>`;
@@ -636,13 +645,14 @@ function OutHelp({ mon, foes, typesOf, movesOf, gen, hits = null }) {
  * Switch-in check: every Pokémon of your team against the opponent – its best hit and the opponent's worst for it –
  * so you see at a glance who to send in. Shown from two Pokémon on.
  */
-function TeamCheck({ team, out, foe, typesOf, movesOf, gen, hideFoeMoves = false }) {
+function TeamCheck({ team, out, foe, typesOf, movesOf, gen, hideFoeMoves = false, onMark = null }) {
   const list = team.filter((m) => m && !m.isEgg && m.species);
   if (list.length < 2 || !foe?.types?.length) return null;
   const foeSide = { types: foe.types, moves: foe.moves.map(({ id, info }) => ({ id, ...info })) };
   const label = (by) => (by == null ? '' : typeof by === 'number' ? moveName(by) : t('battle.stab', '{type} attacks', { type: typeLabel(by) }));
   return html`<div class="bt-block bt-team">
     <h4>${t('battle.teamCheck', 'Your team against {mon}', { mon: speciesName(foe.f.species) })}</h4>
+    ${onMark && html`<p class="tiny faint bt-mark-hint">${t('battle.markHint', 'souldew can’t tell for sure who is out – tap the one in battle.')}</p>`}
     <div class="bt-team-head" aria-hidden="true"><span></span><span>${t('battle.deals', 'deals')}</span><span>${t('battle.takes', 'takes')}</span></div>
     <ul>${list.map((m) => {
       const mu = matchup({ types: typesOf(m.species, m), moves: movesOf(m.moves, false).map(({ id, info }) => ({ id, ...info })) }, foeSide, gen);
@@ -655,8 +665,14 @@ function TeamCheck({ team, out, foe, typesOf, movesOf, gen, hideFoeMoves = false
           : t('battle.takesTip', 'Hits it hardest: {move} ({mult})', { move: label(mu.takesBy), mult: multText(mu.takes) });
       // the one that is out: highlighted like the selected slot of a party menu (named for screen readers)
       return html`<li key=${m.key || m.species} class=${`${isOut ? 'out' : ''} ${down ? 'down' : ''}`} title=${isOut ? t('battle.out', 'in battle') : undefined}>
-        <span class="bt-team-mon"><${Sprite} id=${m.species} shiny=${m.shiny} size=${30} gen=${gen} /><span class="bt-team-name">${monName(m)}</span>
-          ${isOut ? html`<span class="sr-only">(${t('battle.out', 'in battle')})</span>` : down ? html`<span class="bt-team-tag down">${t('battle.fainted', 'fainted')}</span>` : ''}</span>
+        ${(() => {
+          const inner = html`<${Sprite} id=${m.species} shiny=${m.shiny} size=${30} gen=${gen} /><span class="bt-team-name">${monName(m)}</span>
+          ${isOut ? html`<span class="sr-only">(${t('battle.out', 'in battle')})</span>` : down ? html`<span class="bt-team-tag down">${t('battle.fainted', 'fainted')}</span>` : ''}`;
+          // (while the reader only guesses: a button – tap the one that is out)
+          return onMark && !down
+            ? html`<button type="button" class="bt-team-mon bt-mark" aria-pressed=${isOut} title=${t('battle.markOut', 'Mark {mon} as the one in battle', { mon: monName(m) })} onClick=${() => onMark(m)}>${inner}</button>`
+            : html`<span class="bt-team-mon">${inner}</span>`;
+        })()}
         ${mu.deals == null ? html`<span class="mult x1">–</span>` : html`<span class=${`mult ${multClass(mu.deals)}`} title=${dealsTip} aria-label=${dealsTip}>${multText(mu.deals)}</span>`}
         ${mu.takes == null ? html`<span class="mult x1">–</span>` : html`<span class=${`mult ${multClass(mu.takes)} foe`} title=${takesTip} aria-label=${takesTip}>${multText(mu.takes)}</span>`}
       </li>`;

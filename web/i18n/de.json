@@ -7,6 +7,8 @@
   "battle.dupeSolo": "Dupe – such weiter. Es zählt nicht, flieh ruhig ({area}).",
   "battle.firstSolo": "Erste Begegnung – fang es. (Ist das Gebiet schon verbraucht, zählt es nicht.)",
   "battle.legendary": "Legendär",
+  "battle.markHint": "souldew weiß nicht sicher, wer gerade kämpft – tippe auf das Pokémon im Kampf.",
+  "battle.markOut": "{mon} als das Pokémon im Kampf markieren",
   "battle.myChart": "Dein {mon} gegen Typen",
   "battle.noItems": "Keine Items aus dem Beutel",
   "battle.overCap": "Über dem Level-Cap ({cap}): {names} – wenn das ein Boss ist, pack sie vorher in die Box.",

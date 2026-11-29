@@ -60,3 +60,23 @@ test('"What hits …" (the opponent\'s moves) folds in – folded by default, re
   assert.match(panel, /hideFoeMoves=\$\{!!onPrefs && !hitsOpen\}/);
   assert.match(panel, /hideFoeMoves && typeof mu\.takesBy === 'number' \? t\('battle\.takesTipHidden'/);
 });
+
+test('who is out, when the reader only guesses (#90): a tap in "Your team against …" marks it – until the guess moves or the battle ends', () => {
+  const panel = src('session-info.mjs');
+  // only while the reader says it guesses (shared/live/gen67.mjs active.guess) – a battle that says who is out stays as it was
+  assert.match(panel, /const unsure = !battle\.actives\?\.length && !!battle\.active\?\.guess;/);
+  // the mark holds while the reader's guess is the one it was made against, never on a Pokémon that is down
+  assert.match(panel, /mark\.at === battle\.active\.index \? team\.find\(\(m\) => markKey\(m\) === mark\.key && !fainted\(m\)\) : null/);
+  assert.match(panel, /const outs = marked \? \[marked\] : outIdx\.length/);
+  // the state lives in the panel, which goes when the battle does (play.mjs renders it only with an opponent)
+  assert.match(panel, /const \[mark, setMark\] = useState\(null\);\n\s+const foe = battle\?\.enemy;\n\s+if \(!foe\) return null;/);
+  assert.match(src('play.mjs'), /const battleEl = battle\?\.enemy && html`<\$\{BattlePanel\}/);
+  // a real button with its state for screen readers, and one quiet line saying why
+  assert.match(panel, /<button type="button" class="bt-team-mon bt-mark" aria-pressed=\$\{isOut\} title=\$\{t\('battle\.markOut'/);
+  assert.match(panel, /onMark && html`<p class="tiny faint bt-mark-hint">\$\{t\('battle\.markHint'/);
+  const en = JSON.parse(readFileSync(new URL('../web/i18n/en.json', import.meta.url), 'utf8'));
+  for (const lang of ['de', 'fr', 'es', 'it']) {
+    const d = JSON.parse(readFileSync(new URL(`../web/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    for (const k of ['battle.markHint', 'battle.markOut']) assert.ok(d[k] && en[k], `${lang} ${k}`);
+  }
+});

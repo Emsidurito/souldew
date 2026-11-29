@@ -165,7 +165,7 @@ test('addresses: the four 3DS entries, found by title ID or game code, every upd
   const oras = ctr[1].partyAddrs;
   assert.equal(parseInt(oras[0].addr, 16) - parseInt(oras[1].addr, 16), parseInt(oras[0].badges, 16) - parseInt(oras[1].badges, 16));
   const regions = regionsFor(ctr[0]);
-  assert.deepEqual(regions.map((r) => [r.name, r.len]), [['party', PARTY_BYTES], ['party', PARTY_BYTES], ['badges', 1], ['badges', 1], ['battle', 580 * 12], ['battle', 580 * 12], ['zone', 2]]);
+  assert.deepEqual(regions.map((r) => [r.name, r.len]), [['party', PARTY_BYTES], ['party', PARTY_BYTES], ['badges', 1], ['badges', 1], ['battle', 580 * 24], ['battle', 580 * 24], ['zone', 2]]); // (Gen 6: both copies of the battlers, #90)
   assert.ok(regions.every((r) => r.len <= 32 * 1024), 'each region is one RPC request');
   assert.ok(regions.length <= 16, 'the 3DS host watches at most 16 regions');
   // Gen 7: one battle base and the two flags
@@ -322,6 +322,133 @@ test('battles (Gen 7): the opponents after the player\'s 12 battlers, the in-bat
   // Sun/Moon: the same layout at their flags
   const sm = addresses.games.find((g) => g.id === 'sm');
   assert.equal(readGen67Battle(sm, memory({ 0x30002770: blocks, 0x341c8ccd: Uint8Array.of(1), 0x341c8cac: Uint8Array.of(0) }), null).kind, 'wild');
+});
+
+// ---- who is out (#90) ------------------------------------------------------------------------------------------------
+// Pokémon Y 1.0 as souldew saw it live (Shauna's battle, a team of three: Fennekin, Pikachu, Bunnelby): blocks 0–2 the
+// player's in party order, 3 Chespin, 4–7 the battle's own copy, which changes first. +0x152 the turn a battler was last
+// sent out on (10000: not yet), the moves' PP from +0x110 every 14 bytes.
+function battler6(b, at, { species, maxHp, hp = maxHp, level, slot, sent = 10000, pp = [35, 30, 25, 0], exp = 0x87 }) {
+  battleBlock(b, at, { species, maxHp, hp, level, slot });
+  b[at] = exp & 0xff;
+  w16(b, at + 0x152, sent);
+  pp.forEach((v, k) => { b[at + 0x110 + k * 14] = v; });
+}
+const Y_TEAM = [{ species: 653, maxHp: 19, level: 5, slot: 0 }, { species: 25, maxHp: 22, level: 7, slot: 1 }, { species: 659, maxHp: 17, level: 4, slot: 2 }];
+const Y_FOE = { species: 650, maxHp: 21, level: 5, slot: 12, sent: 0 };
+const Y_PARTY = Y_TEAM.map((m) => ({ species: m.species, level: m.level, maxHp: m.maxHp, hp: m.maxHp }));
+/** The trainer base of Pokémon Y: the first copy, then the battle's own (`copy` overrides per slot), 24 blocks read. */
+function yBattle(first, copy = first) {
+  const b = new Uint8Array(580 * 24);
+  [...first, Y_FOE].forEach((m, i) => battler6(b, i * 580, m));
+  [...copy, Y_FOE].forEach((m, i) => battler6(b, (first.length + 1 + i) * 580, m));
+  return b;
+}
+const at = (team, patch) => team.map((m, i) => ({ ...m, ...(patch[i] || {}) }));
+
+test('who is out (Gen 6, #90): the one sent out last – a switch, back again, a knockout and the one sent after it', () => {
+  const xy = addresses.games.find((g) => g.id === 'xy');
+  const read = (b) => memory({ 0x082059e0: b });
+  const state = {};
+  const out = (b, party = Y_PARTY) => readGen67Battle(xy, read(b), party, state).active;
+  // the lead
+  assert.deepEqual(out(yBattle(at(Y_TEAM, { 0: { sent: 0 } }))), { index: 0, hp: 19, maxHp: 19 });
+  // Pikachu sent in on turn 1: the battle's own copy says it ~4 s before the first one – followed at once
+  const lead = at(Y_TEAM, { 0: { sent: 0, hp: 13 } });
+  assert.deepEqual(out(yBattle(lead, at(lead, { 1: { sent: 1 } }))), { index: 1, hp: 22, maxHp: 22 });
+  // Bunnelby on turn 2, Fennekin back on turn 3 (its turn set anew)
+  assert.equal(out(yBattle(at(lead, { 1: { sent: 1 }, 2: { sent: 2, hp: 8 } }))).index, 2);
+  assert.equal(out(yBattle(at(lead, { 0: { sent: 3 }, 1: { sent: 1 }, 2: { sent: 2, hp: 8 } }))).index, 0);
+  // Bunnelby out again and knocked out: the next one is still to be chosen – a guess, the first of the party standing
+  const ko = at(lead, { 0: { sent: 3 }, 1: { sent: 1 }, 2: { sent: 4, hp: 0 } });
+  assert.deepEqual(out(yBattle(ko)), { index: 0, hp: 13, maxHp: 19, guess: true });
+  // Pikachu sent after it (the next turn's number)
+  assert.deepEqual(out(yBattle(at(ko, { 1: { sent: 8 } }))), { index: 1, hp: 22, maxHp: 22 });
+  // the blocks keep their order whatever the party's – the party slot comes from species, level and max HP
+  const reordered = [Y_PARTY[1], Y_PARTY[2], Y_PARTY[0]];
+  assert.equal(out(yBattle(at(ko, { 1: { sent: 8 } })), reordered).index, 0);
+  // a battle with nobody that can be told apart (two alike) still maps them in slot order
+  const twins = [{ ...Y_TEAM[0] }, { ...Y_TEAM[0], slot: 1 }];
+  const tb = new Uint8Array(580 * 24);
+  [{ ...twins[0], sent: 0 }, { ...twins[1], sent: 1 }, Y_FOE].forEach((m, i) => battler6(tb, i * 580, m));
+  assert.equal(readGen67Battle(xy, read(tb), [Y_PARTY[0], Y_PARTY[0]], {}).active.index, 1);
+});
+
+test('who is out (Gen 6, #90): a switch on the very first turn shares the lead\'s 0 – the change seen decides', () => {
+  const oras = addresses.games.find((g) => g.id === 'oras');
+  const party = [{ species: 255, level: 5, maxHp: 21 }, { species: 25, level: 7, maxHp: 22 }, { species: 659, level: 4, maxHp: 17 }];
+  const team = [{ species: 255, maxHp: 21, level: 5, slot: 0, sent: 0 }, { species: 25, maxHp: 22, level: 7, slot: 1 }, { species: 659, maxHp: 17, level: 4, slot: 2 }];
+  const foe = { species: 265, maxHp: 14, level: 2, slot: 12, sent: 0 };
+  const wild = (t) => {
+    const b = new Uint8Array(580 * 24);
+    [...t, foe, ...t, foe].forEach((m, i) => battler6(b, i * 580, m));
+    return memory({ 0x082041fc: b });
+  };
+  // what Omega Ruby showed live: Torchic out, then Pikachu sent in before either moved – both at 0, Torchic's block unchanged
+  const state = {};
+  assert.equal(readGen67Battle(oras, wild(team), party, state).active.index, 0);
+  const sw = at(team, { 1: { sent: 0 } });
+  assert.deepEqual(readGen67Battle(oras, wild(sw), party, state).active, { index: 1, hp: 22, maxHp: 22 });
+  assert.equal(readGen67Battle(oras, wild(sw), party, state).active.index, 1, 'it holds');
+  // a reader that didn't see it change (souldew opened mid-battle) can't tell: the lead, as a guess
+  assert.deepEqual(readGen67Battle(oras, wild(sw), party, {}).active, { index: 0, hp: 21, maxHp: 21, guess: true });
+  // the battle over: what was seen goes with it
+  assert.equal(readGen67Battle(oras, memory({ 0x082041fc: new Uint8Array(580 * 24) }), party, state), null);
+  assert.equal(state.g67Sent, null);
+});
+
+test('who is out (Gen 6): the copy is found where it starts – a 6-on-6 battle\'s from block 12, nothing read behind it', () => {
+  const xy = addresses.games.find((g) => g.id === 'xy');
+  const team = Array.from({ length: 6 }, (_, i) => ({ species: 10 + i, maxHp: 30 + i, level: 20 + i, slot: i }));
+  const foes = Array.from({ length: 6 }, (_, i) => ({ species: 100 + i, maxHp: 40, level: 20, slot: 12 + i, sent: i ? 10000 : 0 }));
+  const party = team.map((m) => ({ species: m.species, level: m.level, maxHp: m.maxHp }));
+  const b = new Uint8Array(580 * 24);
+  const first = at(team, { 0: { sent: 0 } });
+  [...first, ...foes].forEach((m, i) => battler6(b, i * 580, m));
+  // the copy (blocks 12–23): the fifth Pokémon sent in on turn 2 – only there yet
+  [...at(first, { 4: { sent: 2 } }), ...foes].forEach((m, i) => battler6(b, (12 + i) * 580, m));
+  assert.equal(readGen67Battle(xy, memory({ 0x082059e0: b }), party, {}).active.index, 4);
+  // a 1-on-1 wild battle: the copy at 2–3; what lies behind it (another battler-looking block that says "sent on turn
+  // 50") is no part of this battle
+  const w = new Uint8Array(580 * 24);
+  [{ ...team[0], sent: 0 }, { ...foes[0] }, { ...team[0], sent: 0 }, { ...foes[0] }, { ...team[1], slot: 1, sent: 50 }].forEach((m, i) => battler6(w, i * 580, m));
+  assert.deepEqual(readGen67Battle(xy, memory({ 0x08203ed0: w }), party, {}).active, { index: 0, hp: 30, maxHp: 30 });
+});
+
+test('who is out where the battle doesn\'t say (Gen 7, a Gen 6 double battle): the lead, then whoever takes a hit or uses PP', () => {
+  const usum = addresses.games.find((g) => g.id === 'usum');
+  const party = [{ species: 722, level: 12, maxHp: 37 }, { species: 734, level: 10, maxHp: 30 }, { species: 731, level: 9, maxHp: 28 }];
+  const mem = (hps, foe = 10) => {
+    const b = new Uint8Array(816 * 24);
+    party.forEach((p, i) => battleBlock(b, i * 816, { species: p.species, maxHp: p.maxHp, hp: hps[i], level: p.level, slot: i }));
+    battleBlock(b, 816 * 12, { species: 19, maxHp: 20, hp: 20, level: foe, slot: 12 });
+    return memory({ 0x30002770: b, 0x33fc1f65: Uint8Array.of(1), 0x33fc1f44: Uint8Array.of(0) });
+  };
+  const state = {};
+  // the start: the first of the party that can fight – a guess
+  assert.deepEqual(readGen67Battle(usum, mem([0, 30, 28]), party, state).active, { index: 1, hp: 30, maxHp: 30, guess: true });
+  // the third one takes a hit: it is out (still a guess – a switch shows only with the next hit)
+  assert.equal(readGen67Battle(usum, mem([0, 30, 28]), party, state).active.index, 1);
+  assert.deepEqual(readGen67Battle(usum, mem([0, 30, 20]), party, state).active, { index: 2, hp: 20, maxHp: 28, guess: true });
+  // healed on the bench (a Potion on the second): no switch
+  assert.equal(readGen67Battle(usum, mem([0, 30, 20]), party, state).active.index, 2);
+  // down: the first one still standing
+  assert.equal(readGen67Battle(usum, mem([0, 30, 0]), party, state).active.index, 1);
+  // only one left that can fight: that one, no guess
+  assert.deepEqual(readGen67Battle(usum, mem([0, 30, 0]), party, state).active, { index: 1, hp: 30, maxHp: 30 });
+  // a new battle starts anew from the lead
+  assert.equal(readGen67Battle(usum, mem([37, 30, 28], 11), party, state).active.index, 0);
+  // Gen 6, a double battle's two leads (both sent out on turn 0): the one using PP is followed
+  const xy = addresses.games.find((g) => g.id === 'xy');
+  const two = (pp1) => {
+    const b = new Uint8Array(580 * 24);
+    const t = at(Y_TEAM, { 0: { sent: 0 }, 1: { sent: 0, pp: [pp1, 30, 25, 0] } });
+    [...t, Y_FOE, ...t, Y_FOE].forEach((m, i) => battler6(b, i * 580, m));
+    return memory({ 0x082059e0: b });
+  };
+  const s2 = {};
+  assert.deepEqual(readGen67Battle(xy, two(35), Y_PARTY, s2).active, { index: 0, hp: 19, maxHp: 19, guess: true });
+  assert.equal(readGen67Battle(xy, two(34), Y_PARTY, s2).active.index, 1);
 });
 
 test('the place sign (Gen 7): the zone in the player\'s position, both game pairs', () => {

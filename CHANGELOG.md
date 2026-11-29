@@ -2,6 +2,16 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## Unreleased
+
+- **3DS battle helper: the Pokémon that's out, and it follows switches (#90).** In X / Y and Omega Ruby / Alpha
+  Sapphire the battle helper could show the wrong one of your team as “out” – its moves, what hits it, its type
+  chart – and never followed a switch. souldew now reads which of your Pokémon was sent out last, so it follows a
+  switch as it happens, also when you send one back in or send the next after one is knocked out. Checked in
+  Pokémon Y (a trainer battle) and Omega Ruby (a wild battle). Where the game doesn't say it (Sun / Moon, Ultra Sun /
+  Ultra Moon, and right after a knockout until you pick the next one), souldew follows whoever takes a hit – and when it
+  isn't sure, you can tap the right one in “Your team against …” to mark it as out until the battle ends.
+
 ## 3.0.1
 
 - **DS trades and battles: no more black screen for one of you.** When two players linked their running DS games

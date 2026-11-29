@@ -119,6 +119,11 @@
 .bt-team-mon .sprite { display: block; line-height: 0; }
 .bt-team-mon .sprite img { width: 30px; height: 30px; margin: -3px -2px -3px -3px; }
 .bt-team-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (the reader only guesses who is out: a name is a button that marks it – it looks like the row it was) */
+.bt-mark-hint { margin: 0 0 6px; }
+.bt-team .bt-mark { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 28px; cursor: pointer; border-radius: var(--r-s); }
+.bt-team .bt-mark:hover .bt-team-name { text-decoration: underline; text-underline-offset: 2px; }
+.bt-team .bt-mark:focus-visible { outline: 2px solid var(--p1); outline-offset: 1px; }
 .bt-team li.out .bt-team-name { color: var(--ink); font-weight: 500; }
 .bt-team-tag { flex: none; font-size: 10px; padding: 0 5px; border-radius: 99px; }
 .bt-team-tag.down { background: color-mix(in srgb, var(--cir) 15%, transparent); color: var(--bad-ink); }
