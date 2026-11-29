@@ -310,7 +310,8 @@ async function pair({ missingOnB = false, seamless = false, binary = false, save
       const old = (m) => Object.fromEntries(Object.entries(m).filter(([k]) => !['caps', 'wager', 'format'].includes(k)));
       for (const t of to) {
         if (net.drop && msg.t === 'in') continue;
-        if (oldB && (slot === 'p2' || t === 'p2')) msg = old(msg);
+        // (oldB as a list: B's build sends these caps – an older 3.x)
+        if (oldB && (slot === 'p2' || t === 'p2')) msg = Array.isArray(oldB) ? (msg.caps ? { ...msg, caps: oldB } : msg) : old(msg);
         net.log.push({ from: slot, to: t, t: msg.t });
         queueMicrotask(() => peers[t]?.({ ...msg, from: slot }));
       }
@@ -650,6 +651,17 @@ test('linksession: a link that stands still is never silent – waiting at one f
   assert.deepEqual([run?.done, run?.have], [[600, 600], [604, 603]]);
   assert.ok(log.some((e) => e.type === 'end' && e.reason === 'linkStalled'));
   assert.ok(log.some((e) => e.type === 'start' && e.fromState.length === 2), 'both seats from the running games');
+  A.stop(), B.stop();
+});
+
+test('linksession, DS: a partner on souldew 3.0.1 (running games with one wireless address – ticket #76) – the link doesn\'t start, both are told to update', async () => {
+  const { A, B, settle } = await pair({ system: 'nds', oldB: ['wager1', 'dsclock1'] });
+  await A.invite('trade', ['p2']);
+  await settle(100);
+  await B.accept();
+  await settle(800);
+  assert.equal(B.state.ended?.reason, 'linkOlder');
+  assert.equal(A.state.ended?.reason, 'linkOlder');
   A.stop(), B.stop();
 });
 

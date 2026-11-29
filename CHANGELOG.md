@@ -23,6 +23,13 @@
   which Pokémon it is: the same species or evolution line, caught at that place (the starter: the only one of its
   line), and no other Pokémon fitting.
 
+- **DS Union Room: you see each other again (Black/White, from your running games).** When two players linked their
+  running DS games, each game showed the other's chat messages in the Union Room (“I've entered the Union Room”) but
+  not the other player – nobody to talk to, no trade, no battle. Every souldew gave its DS games the same wireless
+  address, and two consoles with one address can't see each other. Now every souldew has its own. A game that is still
+  running with the old address (started before this update) starts from its last save for the link instead, once;
+  restarting the game also does it. Both computers need this version for DS trades and battles.
+
 ## 3.0.1
 
 - **DS trades and battles: no more black screen for one of you.** When two players linked their running DS games

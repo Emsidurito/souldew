@@ -13,7 +13,7 @@ import { PassThrough } from 'node:stream';
 
 const DATA = mkdtempSync(join(tmpdir(), 'sls-native-'));
 process.env.SLS_DATA_DIR = DATA;
-const { NATIVE_CORES, NCMD, nativeTools, hostArgs, checkNativeCommands, NativeSessions, nativeSaveDir, nativeDirs, gbModel, nativeCoreId } = await import('../server/lib/native.mjs');
+const { NATIVE_CORES, NCMD, nativeTools, hostArgs, engineArgs, checkNativeCommands, NativeSessions, nativeSaveDir, nativeDirs, gbModel, nativeCoreId, dsMac, DS_MAC_FILE, DS_MAC_RE } = await import('../server/lib/native.mjs');
 const { command, splitMessages } = await import('../server/lib/ctr.mjs');
 test.after(() => rmSync(DATA, { recursive: true, force: true }));
 
@@ -36,6 +36,27 @@ test('the tools: the host and whichever cores are there', () => {
   assert.deepEqual(nativeTools({ dirs: ['/t/none'], exists: () => false }), { ok: false, missing: 'host', cores: {} });
   // a host without any core plays nothing
   assert.equal(nativeTools({ dirs: ['/t/a'], exists: (p) => p.endsWith(EXE) }).ok, false);
+});
+
+test('the DS games start with this computer\'s own wireless address, not melonDS\'s default (ticket #76)', () => {
+  // made once per installation, kept: two players' running games never share one (they couldn't see each other)
+  assert.equal(DS_MAC_FILE.startsWith(DATA), true);
+  const mac = dsMac();
+  assert.match(mac, DS_MAC_RE);
+  assert.notEqual(mac, '00:09:BF:11:22:33');
+  assert.equal(dsMac(), mac);
+  assert.equal(readFileSync(DS_MAC_FILE, 'utf8').trim(), mac);
+  const file = join(DATA, 'mac-test.txt');
+  assert.equal(dsMac({ file, random: () => Buffer.from([0x0a, 0xb0, 0x0c, 0xff]) }), '00:53:0A:B0:0C:FF');
+  writeFileSync(file, 'not an address\n'); // (a damaged file: a new one)
+  assert.equal(dsMac({ file, random: () => Buffer.from([1, 2, 3, 4]) }), '00:53:01:02:03:04');
+  // the fast player's melonDS DS and the souldew engine get it; other systems don't
+  const opts = (a) => Object.fromEntries(a.filter((x, i, l) => l[i - 1] === '--option').map((v) => v.split('=')));
+  assert.equal(opts(hostArgs({ system: 'nds', core: 'c', rom: 'r.nds', saveDir: 's', systemDir: 'y', mac })).melonds_mac_address_mode, mac);
+  assert.equal(opts(hostArgs({ system: 'gba', core: 'c', rom: 'r', saveDir: 's', systemDir: 'y', mac })).melonds_mac_address_mode, undefined);
+  const e = engineArgs({ system: 'nds', rom: 'r.nds', mac });
+  assert.equal(e[e.indexOf('--mac') + 1], mac);
+  assert.ok(!engineArgs({ system: 'gba', rom: 'r', mac }).includes('--mac'));
 });
 
 test('the host\'s arguments: the core, the RAM the live reader needs, souldew\'s core options', () => {
