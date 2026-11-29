@@ -29,6 +29,11 @@
   team's; Gen 2: money, TMs, key items and Poké Balls) – first where it should be, then anywhere in the game's player
   memory – and writes only where exactly one place fits. If it still can't find it, the message's details line says
   why, for a report.
+- **Yellow, Gold, Silver and Crystal: a catch sent to the PC is tracked.** With a full team, a Pokémon you catch goes
+  straight to the PC box – Red and Blue were tracked that way since 3.0.1, Yellow and Gen 2 weren't, so the catch
+  never showed and its route stayed open. Now souldew reads the box chosen in Bill's PC in these games too and files
+  the catch under its route (in Gen 2 from the game's battery save, which the game writes at once when it sends a
+  Pokémon to the PC).
 
 ## 3.0.1
 
