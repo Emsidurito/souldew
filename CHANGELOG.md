@@ -21,7 +21,11 @@
   on the Live tab it stood “unassigned” next to an empty slot, the game panel said “in the box” while it was in your
   team, and its death didn't count. Now souldew links it by itself as soon as it reads your game – when it is clear
   which Pokémon it is: the same species or evolution line, caught at that place (the starter: the only one of its
-  line), and no other Pokémon fitting.
+  line), and no other Pokémon fitting. If the game recorded the catch under another place than the one you entered it
+  on (common in the 3DS games, #92), it is linked too when it can only be that Pokémon: the only one of its line in
+  your game and the only one entered by hand, a level that fits, and a place the game recorded that already has its
+  own encounter (or where your dupes clause wouldn't count it). Without the whole PC read (3DS), the level you entered
+  must be the level the game says it was caught at – another one of its line could be waiting in a box.
 - **Cheats in Yellow and Gen 2 ROM hacks: the bag is found (#94).** Rare Candies, balls and the other cheats said
   “Your bag wasn't found” in games whose bag isn't exactly where and as big as in the English retail games – Yellow
   Legacy keeps 59 items instead of 20, Crystal Legacy 84, so everything behind the bag moved. souldew now finds the
