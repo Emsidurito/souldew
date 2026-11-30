@@ -308,8 +308,8 @@ test('probeGen67: what each update\'s party address holds (diagnostics) – unre
   const garbage = new Uint8Array(6 * 0x1e4).map((_, i) => (i * 13) & 0xff);
   const mem = { [0x08cfb26c]: garbage, [0x08cf727c]: party, [0x08187bd4]: new Uint8Array([0x22, 0x01]) };
   const read = (addr, len) => (mem[addr] ? mem[addr].subarray(0, len) : null);
-  assert.deepEqual(probeGen67(oras, read), { addrs: [{ version: '1.4', slot0: 'checksum' }, { version: '1.0', slot0: 'ok' }], zone: 0x122, chain: null }); // (chain: the party's pointers not read – gen67.mjs ctrChain)
-  assert.deepEqual(probeGen67(oras, () => null), { addrs: [{ version: '1.4', slot0: 'unread' }, { version: '1.0', slot0: 'unread' }], zone: null, chain: null });
+  assert.deepEqual(probeGen67(oras, read), { addrs: [{ version: '1.4', slot0: 'checksum' }, { version: '1.0', slot0: 'ok' }], zone: 0x122 });
+  assert.deepEqual(probeGen67(oras, () => null), { addrs: [{ version: '1.4', slot0: 'unread' }, { version: '1.0', slot0: 'unread' }], zone: null });
   mem[0x08cf727c] = new Uint8Array(6 * 0x1e4);
   assert.equal(probeGen67(oras, read).addrs[1].slot0, 'empty');
 });
