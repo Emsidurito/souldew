@@ -46,6 +46,7 @@ import { b64, unb64, deflate, inflate, sha1 } from './bytes.mjs';
 import { LinkResult } from './linkresult.mjs';
 import { WAGER_CAP, wagerRules, agreedWager, resultEntry } from './wager.mjs';
 import { diag } from './diag.mjs';
+import { linkRtc } from '/shared/clock.mjs';
 
 // Seamless (docs/MULTIPLAYER.md › "Seamless"): a player whose game runs here in the fast player doesn't restart it for
 // the link. Once every seat's game is found, that game stops for a moment ("Linking…"), its save state goes to every
@@ -678,7 +679,9 @@ export class LinkSessions {
     if (this.state.sid !== st.sid) return;
     if (!connected) return this._fail('linkNoDirect');
     const delay = linkDelay(rtt);
-    const rtc = Date.now();
+    // every console's clock in the session: the run's game clock (the host's rule – each player's game alone runs on it
+    // too, shared/clock.mjs), one value for all of them – the partners take this one, never their own
+    const rtc = linkRtc(Date.now(), this.rules()?.clock);
     this._send({ t: 'go', delay, rtc });
     this._step('go');
     this._set({ rtt: Math.round(rtt) });

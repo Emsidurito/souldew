@@ -13,7 +13,7 @@ import { PassThrough } from 'node:stream';
 
 const DATA = mkdtempSync(join(tmpdir(), 'sls-native-'));
 process.env.SLS_DATA_DIR = DATA;
-const { NATIVE_CORES, NCMD, nativeTools, hostArgs, engineArgs, checkNativeCommands, NativeSessions, nativeSaveDir, nativeDirs, gbModel, nativeCoreId, dsMac, DS_MAC_FILE, DS_MAC_RE } = await import('../server/lib/native.mjs');
+const { NATIVE_CORES, NCMD, nativeTools, hostArgs, engineArgs, checkNativeCommands, NativeSessions, nativeSaveDir, nativeDirs, gbModel, nativeCoreId, dsMac, DS_MAC_FILE, DS_MAC_RE, clockOptions, clockText } = await import('../server/lib/native.mjs');
 const { command, splitMessages } = await import('../server/lib/ctr.mjs');
 test.after(() => rmSync(DATA, { recursive: true, force: true }));
 
@@ -92,6 +92,62 @@ test('the host\'s arguments: the core, the RAM the live reader needs, souldew\'s
   assert.equal(nativeCoreId('gb', 'dmg'), 'sameboy-dmg-native');
   assert.equal(nativeCoreId('gb', 'cgb'), 'sameboy-native');
   assert.equal(nativeCoreId('gba', null), 'mgba-native');
+});
+
+test('the game clock: each core gets "computer time + offset" as its own options – nothing at all at 0', () => {
+  const opts = (a) => Object.fromEntries(a.filter((x, i, l) => l[i - 1] === '--option').map((v) => v.split('=')));
+  const args = (system, clock) => opts(hostArgs({ system, core: 'c', rom: 'r', saveDir: 's', systemDir: 'y', clock }));
+  // DS: melonDS DS keeps its synchronized clock (the 3.0.2 "where you left off" fix) – with its Relative offset on top
+  // (souldew's patch: native/melonds-ds-patch/souldew-clock.patch)
+  const ds = args('nds', 2 * 1440 + 5 * 60);
+  assert.equal(ds.melonds_start_time_mode, 'sync');
+  assert.equal(ds.melonds_start_time_relative_day_offset, '2');
+  assert.equal(ds.melonds_start_time_relative_hour_offset, '5');
+  assert.equal(ds.melonds_start_time_relative_minute_offset, '0');
+  // back: every part with the sign (-1 day -3 h, never -1 day +21 h)
+  assert.deepEqual(clockOptions('nds', -(1440 + 180)), { melonds_start_time_relative_day_offset: '-1', melonds_start_time_relative_hour_offset: '-3', melonds_start_time_relative_minute_offset: '0' });
+  // GBA / Game Boy: seconds, for souldew's mGBA and SameBoy options (native/mgba-libretro-patch, native/sameboy-patch)
+  assert.equal(args('gba', 90).mgba_souldew_clock, '5400');
+  assert.equal(args('gb', -60).sameboy_souldew_clock, '-3600');
+  assert.equal(args('gbc', 1440).sameboy_souldew_clock, '86400');
+  // the computer's time: exactly the options from before (a core without the patch never sees anything new)
+  for (const sys of ['nds', 'gba', 'gb']) {
+    const before = args(sys, 0);
+    assert.ok(!Object.keys(before).some((k) => /souldew_clock|relative/.test(k)), sys);
+    assert.deepEqual(args(sys, 'nonsense'), before);
+    assert.deepEqual(args(sys, 10 ** 9), before, 'past the limits: the computer\'s time');
+  }
+  // the souldew engine: --clock in seconds, only when it is moved (an engine from before has no --clock)
+  const e = engineArgs({ system: 'nds', rom: 'r.nds', clock: -90 });
+  assert.equal(e[e.indexOf('--clock') + 1], '-5400');
+  assert.ok(!engineArgs({ system: 'gba', rom: 'r', clock: 0 }).includes('--clock'));
+  assert.ok(!engineArgs({ system: 'gb', rom: 'r' }).includes('--clock'));
+  assert.equal(clockText(2 * 1440 + 180), '+2 days 3 h');
+  assert.equal(clockText(-60), '-1 h');
+});
+
+test('a session started with the game clock: the host gets it, the session keeps it and logs it', () => {
+  const calls = [];
+  const fake = (exe, args) => {
+    const child = new EventEmitter();
+    child.stdin = new PassThrough();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => child.emit('exit', null, 'SIGKILL');
+    calls.push({ exe, args, child });
+    return child;
+  };
+  const s = new NativeSessions({ spawn: fake });
+  s.startNative({ rom: '/r/w2.nds', key: 'k-clock', system: 'nds', tools: { host: '/t/retrohost', cores: { nds: '/t/melon' } }, clock: 1440 });
+  assert.ok(calls[0].args.includes('melonds_start_time_relative_day_offset=1'));
+  assert.equal(s.current.clock, 1440);
+  assert.ok(s.status().stderr.includes('game clock: computer time +1 day'), s.status().stderr);
+  s.startNative({ rom: '/r/em.gba', key: 'k-clock2', system: 'gba', tools: { cores: {} }, engine: '/t/linkhost', clock: -120 });
+  assert.equal(calls[1].args[calls[1].args.indexOf('--clock') + 1], '-7200');
+  s.startNative({ rom: '/r/em.gba', key: 'k-clock3', system: 'gba', tools: { host: '/t/retrohost', cores: { gba: '/t/mgba' } } });
+  assert.equal(s.current.clock, 0);
+  assert.ok(!calls[2].args.some((a) => /souldew_clock/.test(a)));
+  s.stop();
 });
 
 test('the commands a page may send: known types, sane sizes, nothing left over', () => {
@@ -208,10 +264,10 @@ function testRom() {
 }
 
 /** The host on the test ROM, spoken to like the page does. */
-function startHost(dir, { sram, romBytes, state } = {}) {
+function startHost(dir, { sram, romBytes, state, clock = 0 } = {}) {
   const rom = join(dir, 'test.gb');
   writeFileSync(rom, romBytes || testRom());
-  const args = hostArgs({ system: 'gb', core: join(toolsDir, `sameboy_libretro.${EXT}`), rom, saveDir: dir, systemDir: dir, sram, state });
+  const args = hostArgs({ system: 'gb', core: join(toolsDir, `sameboy_libretro.${EXT}`), rom, saveDir: dir, systemDir: dir, sram, state, clock });
   const p = spawn(join(toolsDir, EXE), args, { stdio: ['pipe', 'pipe', 'pipe'] });
   const h = { p, events: [], ram: new Map(), states: [], srams: [], logs: [], video: 0, waiters: [], exit: new Promise((res) => p.on('exit', (code) => res(code))) };
   let buf = Buffer.alloc(0);
@@ -437,6 +493,60 @@ test('the real host: a clock cartridge\'s save carries the clock (the 48-byte fo
     assert.equal(back.readUInt32LE(8192 + 12), 3, 'still day 3');
     assert.equal(back.readUInt32LE(8192 + 8), 4, '4 o\'clock');
     assert.ok(back.readUInt32LE(8192 + 4) >= 15 && back.readUInt32LE(8192 + 4) <= 17, 'ten minutes later');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The clock registers of a clock cartridge's save (souldew's footer): seconds from day 0, 00:00:00. */
+const clockOf = (save, n = 8192) => ((save.readUInt32LE(n + 12) | (save.readUInt32LE(n + 16) & 1) << 8) * 86400) + save.readUInt32LE(n + 8) * 3600 + save.readUInt32LE(n + 4) * 60 + save.readUInt32LE(n);
+const SAMEBOY_CLOCK = !!toolsDir && readFileSync(join(toolsDir, `sameboy_libretro.${EXT}`)).includes('sameboy_souldew_clock');
+
+test('the real host: the game clock moves a clock cartridge forward, back again, and a save state comes up at "now + offset"', { skip: (!toolsDir && 'native part not built (npm run native)') || (!SAMEBOY_CLOCK && 'SameBoy without souldew\'s clock patch (npm run native)') }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sls-native-gameclock-'));
+  const run = async (opts) => {
+    const h = startHost(dir, { romBytes: clockRom(), ...opts });
+    hosts.push(h.p);
+    await h.until(() => h.events.some((e) => e.event === 'loaded'));
+    h.send(NCMD.STEP, u32(BOOT_FRAMES));
+    await h.until(() => h.events.some((e) => e.event === 'stepped'));
+    if (opts.takeState) {
+      h.send(NCMD.SAVE);
+      await h.until(() => h.states.length === 1);
+    }
+    h.send(NCMD.QUIT);
+    assert.equal(await h.exit, 0);
+    return h;
+  };
+  try {
+    // a save whose clock read 3 days 04:05:06 when it was saved 10 minutes ago
+    const save = Buffer.alloc(8192 + 48);
+    [6, 5, 4, 3, 0].forEach((v, i) => { save.writeUInt32LE(v, 8192 + i * 4); save.writeUInt32LE(v, 8192 + 20 + i * 4); });
+    save.writeBigUInt64LE(BigInt(Math.floor(Date.now() / 1000) - 600), 8192 + 40);
+    const file = join(dir, 'clock.srm');
+    writeFileSync(file, save);
+    const was = clockOf(save);
+    // a day and two hours ahead: the clock runs on as a cartridge's does – plus the offset
+    let out = (await run({ sram: file, clock: 1440 + 120 })).srams.at(-1);
+    const ahead = clockOf(out) - was;
+    assert.ok(ahead >= 26 * 3600 + 590 && ahead <= 26 * 3600 + 720, `26 h 10 min later, got ${ahead} s`);
+    // the footer keeps the game's time (the computer's + the offset): the next start counts on from there
+    assert.ok(Math.abs(Number(out.readBigUInt64LE(8192 + 40)) - (Date.now() / 1000 + 26 * 3600)) < 120);
+    // back to the computer's time: that save's clock is ahead – turned back by the difference (not standing still for
+    // 26 hours, and not reset – the game would ask for the time)
+    writeFileSync(file, out);
+    const backH = await run({ sram: file, clock: 0, takeState: true });
+    out = backH.srams.at(-1);
+    const back = clockOf(out) - was;
+    assert.ok(back >= 590 && back <= 720, `10 minutes on from the old save, got ${back} s`);
+    assert.equal(out.readUInt32LE(8192 + 16) & 0x80, 0, 'no "the clock was reset" flag');
+    // "where you left off": the state from the computer's time, resumed with the clock 2 days ahead – the clock comes up
+    // at now + 2 days, not at the state's time
+    const st = join(dir, 'resume.state');
+    writeFileSync(st, backH.states[0]);
+    out = (await run({ sram: file, state: st, clock: 2 * 1440 })).srams.at(-1);
+    const resumed = clockOf(out) - was;
+    assert.ok(resumed >= 48 * 3600 + 590 && resumed <= 48 * 3600 + 720, `2 days on, got ${resumed} s`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

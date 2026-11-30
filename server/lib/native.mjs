@@ -25,6 +25,7 @@ import { httpError } from './fsutil.mjs';
 import { CtrSessions, MSG, splitMessages, PLATFORM_DIR, command } from './ctr.mjs';
 import { LINK_SYSTEMS, MAX_LINK_SEATS, LINK_CMD, LINK_MSG } from '../../shared/link.mjs';
 import { sha1OfFile } from './linkroms.mjs';
+import { clockMinutes, clockParts } from '../../shared/clock.mjs';
 
 const EXE = process.platform === 'win32' ? 'retrohost.exe' : 'retrohost';
 const LINK_EXE = process.platform === 'win32' ? 'linkhost.exe' : 'linkhost';
@@ -80,7 +81,8 @@ export const NATIVE_CORES = {
       // the console's clock follows the computer's all the time ("Synchronized"), not only at boot: a save state carries
       // the clock, so "where you left off" put it back to when the state was taken – White 2 said 8 PM in the morning,
       // time-based evolutions and events came at the wrong hour. (A link session's consoles get their shared clock from
-      // the link host – `--rtc`, native/link-host – not from this.)
+      // the link host – `--rtc`, native/link-host – not from this.) The game clock setting adds melonDS DS's "Relative"
+      // offset to it (clockOptions – souldew's patch makes the synchronized clock honour it, native/melonds-ds-patch).
       melonds_start_time_mode: 'sync',
     },
   },
@@ -102,6 +104,35 @@ export const NATIVE_CORES = {
   },
 };
 NATIVE_CORES.gbc = NATIVE_CORES.gb;
+
+/**
+ * The game clock setting (shared/clock.mjs: minutes on top of the computer's time) as core options of the fast player –
+ * none at 0, so a game on the computer's time starts exactly as before. Every core keeps the clock at "now + offset"
+ * the whole time, a loaded save state included (souldew's patches, scripts/build-native.mjs):
+ *   DS   melonDS DS: its synchronized clock (melonds_start_time_mode 'sync') plus its "Relative" offset options
+ *   GBA  mGBA: mgba_souldew_clock (seconds) – the cartridge clock at the computer's time plus that, put back after a state
+ *   GB   SameBoy: sameboy_souldew_clock (seconds) – the cartridge clock follows the computer's plus that (a clock found
+ *        ahead, after the setting went back, is turned back by the difference)
+ */
+/** The offset for the session's log: "+2 days 3 h", "-1 h". */
+export function clockText(minutes) {
+  const { days, hours, minutes: min } = clockParts(minutes);
+  const sign = clockMinutes(minutes) < 0 ? '-' : '+';
+  const parts = [days && `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'}`, hours && `${Math.abs(hours)} h`, min && `${Math.abs(min)} min`].filter(Boolean);
+  return parts.length ? `${sign}${parts.join(' ')}` : '+0';
+}
+
+export function clockOptions(system, minutes) {
+  const m = clockMinutes(minutes);
+  if (!m) return {};
+  if (system === 'nds') {
+    const { days, hours, minutes: min } = clockParts(m);
+    return { melonds_start_time_relative_day_offset: String(days), melonds_start_time_relative_hour_offset: String(hours), melonds_start_time_relative_minute_offset: String(min) };
+  }
+  if (system === 'gba') return { mgba_souldew_clock: String(m * 60) };
+  if (system === 'gb' || system === 'gbc') return { sameboy_souldew_clock: String(m * 60) };
+  return {};
+}
 
 /** Settings › "Game Boy look" (config.gbLook): Game Boy games as on the original Game Boy, or in a Game Boy Color's colours. */
 export const GB_LOOKS = ['original', 'color'];
@@ -243,7 +274,7 @@ export const engineWords = (args) => Buffer.from(args.map((a) => `${a}\0`).join(
  * The souldew engine alone (`linkhost --solo`): the game, its battery save, a state to go on from, the Game Boy model,
  * and the RAM the live reader needs – the fast player's settings are the engine's own (native/link-host).
  */
-export function engineArgs({ system, rom, sram = null, state = null, model = null, mac = null }) {
+export function engineArgs({ system, rom, sram = null, state = null, model = null, mac = null, clock = 0 }) {
   const c = NATIVE_CORES[system];
   if (!c || !ENGINE_SYSTEMS.includes(system)) throw httpError(400, 'The fast player doesn’t play this system', 'nativeSystem');
   const args = ['--solo', '--rom', rom];
@@ -251,12 +282,14 @@ export function engineArgs({ system, rom, sram = null, state = null, model = nul
   if (state) args.push('--state', state);
   if (system === 'gb' || system === 'gbc') args.push('--model', model === 'dmg' && system === 'gb' ? 'dmg' : 'cgb');
   if (system === 'nds' && mac) args.push('--mac', mac); // (this computer's DS address – dsMac)
+  // the game clock setting: seconds on top of the computer's time (never at 0 – an engine from before 3.0.2 has no --clock)
+  if (clockMinutes(clock)) args.push('--clock', String(clockMinutes(clock) * 60));
   for (const [addr, len] of c.ram) args.push('--ram', `0x${addr.toString(16)}:0x${len.toString(16)}`);
   return args;
 }
 
 /** The host's arguments for `system` (the paths are the server's own – nothing here comes from the page). */
-export function hostArgs({ system, core, rom, saveDir, systemDir, sram = null, state = null, model = null, mac = null }) {
+export function hostArgs({ system, core, rom, saveDir, systemDir, sram = null, state = null, model = null, mac = null, clock = 0 }) {
   const c = NATIVE_CORES[system];
   if (!c) throw httpError(400, 'The fast player doesn’t play this system', 'nativeSystem');
   const args = ['--core', core, '--rom', rom, '--system', systemDir, '--save', saveDir];
@@ -267,6 +300,7 @@ export function hostArgs({ system, core, rom, saveDir, systemDir, sram = null, s
   if (system === 'gb' || system === 'gbc') args.push('--option', `sameboy_model=${SAMEBOY_MODEL[model === 'dmg' && system === 'gb' ? 'dmg' : 'cgb']}`);
   // this computer's DS address instead of melonDS's default (dsMac – melonDS DS takes an address as the mode's value)
   if (system === 'nds' && mac) args.push('--option', `melonds_mac_address_mode=${mac}`);
+  for (const [k, v] of Object.entries(clockOptions(system, clock))) args.push('--option', `${k}=${v}`); // (the game clock setting)
   return args;
 }
 
@@ -351,8 +385,9 @@ export class NativeSessions extends CtrSessions {
    * with the system's libretro core). Coming back from a link session the engine already runs (`state` given, the same
    * game): the game goes on alone in that process (CMD_SOLO) – no new player; then a promise of the id.
    */
-  startNative({ rom, key, system, tools, save = null, saveFile = null, state = null, model = null, engine = null }) {
-    if (engine && state?.length && this.engineLinked(rom)) return this.soloInPlace({ key, system, save, saveFile, state, model });
+  startNative({ rom, key, system, tools, save = null, saveFile = null, state = null, model = null, engine = null, clock = 0 }) {
+    // (clock: the game clock setting, shared/clock.mjs – minutes on top of the computer's time)
+    if (engine && state?.length && this.engineLinked(rom)) return this.soloInPlace({ key, system, save, saveFile, state, model, clock });
     const core = engine ? engine : tools.cores?.[system];
     if (!core) throw httpError(409, 'The fast player is missing for this system', 'nativeMissing');
     this.stop();
@@ -363,9 +398,11 @@ export class NativeSessions extends CtrSessions {
     mkdirSync(systemDir, { recursive: true });
     const { sram, stateFile } = this.startFiles(saveDir, save, state);
     const mac = system === 'nds' ? dsMac() : null;
-    const args = engine ? engineArgs({ system, rom, sram, state: stateFile, model, mac }) : hostArgs({ system, core, rom, saveDir, systemDir, sram, state: stateFile, model, mac });
+    const min = clockMinutes(clock);
+    const args = engine ? engineArgs({ system, rom, sram, state: stateFile, model, mac, clock: min }) : hostArgs({ system, core, rom, saveDir, systemDir, sram, state: stateFile, model, mac, clock: min });
     const id = this.launch(engine || tools.host, args, saveDir);
-    Object.assign(this.current, { saveFile, rom, engine: !!engine, system, model, key });
+    Object.assign(this.current, { saveFile, rom, engine: !!engine, system, model, key, clock: min });
+    if (min) this.current.log.push(`[souldew] game clock: computer time ${clockText(min)}\n`); // (diagnostics: the session's log)
     return id;
   }
 
@@ -400,14 +437,15 @@ export class NativeSessions extends CtrSessions {
    * before the link – or, without them, from the local console as the session left it (its battery save first).
    * Resolves the session's id once the engine says it plays alone.
    */
-  async soloInPlace({ key, system, save = null, saveFile = null, state = null, model = null }) {
+  async soloInPlace({ key, system, save = null, saveFile = null, state = null, model = null, clock = undefined }) {
     const c = this.current;
     let words = [];
     if (state?.length) {
       const dir = nativeSaveDir(key);
       mkdirSync(dir, { recursive: true });
       const { sram, stateFile } = this.startFiles(dir, save, state);
-      words = engineArgs({ system, rom: c.rom, sram, state: stateFile, model: model || c.model, mac: system === 'nds' ? dsMac() : null }).filter((w, i, l) => w !== '--ram' && l[i - 1] !== '--ram' && w !== '--solo');
+      // (the clock: the one asked for, else the one the process has – it keeps it, like the DS address)
+      words = engineArgs({ system, rom: c.rom, sram, state: stateFile, model: model || c.model, mac: system === 'nds' ? dsMac() : null, clock: clock ?? c.clock ?? 0 }).filter((w, i, l) => w !== '--ram' && l[i - 1] !== '--ram' && w !== '--solo');
     }
     const loaded = this.awaitEvent(c, (e) => e.event === 'loaded' && e.mode === 'solo', 30000);
     c.child.stdin.write(command(ENGINE_CMD.SOLO, engineWords(words)));

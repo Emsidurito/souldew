@@ -159,7 +159,9 @@ function cmakeTarget() {
 /**
  * souldew's patches to a checkout (native/<dir>/*.patch, in name order), each applied once: one whose reverse applies is
  * in already. melonDS: the depth of the 3D frame on screen for Shared World (native/melonds-patch); melonDS DS: the
- * function that hands it out (native/melonds-ds-patch).
+ * function that hands it out, and the game clock setting in its synchronized clock (native/melonds-ds-patch); mGBA's
+ * libretro core and SameBoy: the game clock setting (native/mgba-libretro-patch, native/sameboy-patch – the clock at
+ * the computer's time plus an offset, server/lib/native.mjs clockOptions).
  */
 function applyPatches(src, dir) {
   const d = join(root, 'native', dir);
@@ -194,6 +196,7 @@ function buildNds() {
 
 function buildGba() {
   const src = source('gba');
+  applyPatches(src, 'mgba-libretro-patch'); // (libretro.c only: the link host's libmgba from this checkout stays as it is)
   const build = join(src, `build-libretro-${plat}`);
   const off = ['QT', 'SDL', 'GL', 'GLES2', 'GLES3', 'EPOXY'].map((x) => `-DBUILD_${x}=OFF`);
   const no = ['FFMPEG', 'ZLIB', 'LIBZIP', 'MINIZIP', 'PNG', 'SQLITE3', 'ELF', 'LUA', 'EDITLINE', 'DISCORD_RPC', 'EPOXY', 'JSON_C'].map((x) => `-DUSE_${x}=OFF`);
@@ -213,6 +216,7 @@ function buildGba() {
  */
 function buildGb() {
   const src = source('gb');
+  applyPatches(src, 'sameboy-patch');
   const platform = win ? 'win' : os === 'darwin' ? 'osx' : 'unix';
   const roms = ['agb', 'cgb', 'cgb0', 'dmg', 'mgb', 'sgb', 'sgb2'];
   const built = join(src, 'build', 'bin', 'BootROMs');
@@ -309,6 +313,7 @@ function buildMelonDS() {
  */
 function buildSameBoy(flags) {
   const src = source('sameboy');
+  applyPatches(src, 'sameboy-patch'); // (the same checkout as the fast player's core: the same clock code)
   const obj = join(src, `build-souldew-${plat}`);
   mkdirSync(obj, { recursive: true });
   // (pb12 is a build-time helper: host compiler)

@@ -34,6 +34,24 @@
   }
   const q = new URLSearchParams(location.search);
 
+  // ---- the game clock (shared/clock.mjs) ---------------------------------------------------------------------------
+  // ?clock=<minutes>: the game's clock at the computer's time plus that. The cores (melonDS, mGBA, Gambatte) ask the
+  // page's clock for the time (Emscripten: Date.now() / new Date()) whenever the game reads its clock – so this frame's
+  // clock runs that much ahead (or behind), and a loaded save state comes up at "now + offset" too. Only the time of day
+  // moves: every difference between two readings (the pacing uses performance.now() anyway) stays what it was.
+  {
+    const offset = (Number(q.get('clock')) || 0) * 60000;
+    if (offset && Math.abs(offset) <= 400 * 86400000) {
+      const RealDate = Date;
+      const now = () => RealDate.now() + offset;
+      window.Date = new Proxy(RealDate, {
+        construct: (T, args, nt) => Reflect.construct(T, args.length ? args : [now()], nt),
+        apply: () => new RealDate(now()).toString(),
+        get: (T, p, r) => (p === 'now' ? now : Reflect.get(T, p, r)),
+      });
+    }
+  }
+
   // ---- frame pacing (lib/pacer.mjs) -------------------------------------------------------------------
   // RetroArch's own timing sleeps on setTimeout, which a coarse system timer (Windows) stretches – fast-forward capped
   // near 2×, stalls at 1×. Its audio sync and fast-forward limit are off (raCfg below); the core's requests for its next

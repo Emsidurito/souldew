@@ -387,6 +387,32 @@ test('linksession: invite → join → every game here → saves → go: both li
   A.stop(), B.stop();
 });
 
+test('linksession: the run\'s game clock is the session\'s – one clock for every console, the host\'s offset on top of the time', async () => {
+  // a SoulLink whose host set the game clock a day and 2 hours ahead: each player's game alone runs on it, so the link
+  // session's consoles get exactly that clock too (the inviter's value goes to everybody – never each one's own)
+  const { A, B, server, settle } = await pair({ rules: { clock: 1440 + 120 } });
+  const t0 = Date.now();
+  await A.invite('trade', ['p2']);
+  await settle(100);
+  await B.accept();
+  await settle(3500);
+  assert.equal(A.state.phase, 'running', JSON.stringify(A.state.ended));
+  const [sa, sb] = [server.p1.starts[0], server.p2.starts[0]];
+  assert.equal(sa.rtc, sb.rtc, 'one clock for every console');
+  const ahead = sa.rtc - t0;
+  assert.ok(ahead >= 26 * 3600000 && ahead < 26 * 3600000 + 30000, `26 h ahead, got ${ahead} ms`);
+  A.stop(), B.stop();
+  // the computer's time: as before
+  const plain = await pair();
+  const t1 = Date.now();
+  await plain.A.invite('trade', ['p2']);
+  await plain.settle(100);
+  await plain.B.accept();
+  await plain.settle(3500);
+  assert.ok(Math.abs(plain.server.p1.starts[0].rtc - t1) < 30000);
+  plain.A.stop(), plain.B.stop();
+});
+
 test('linksession, seamless: the running games go into the session (every host the same states) and on alone after it', async () => {
   const { A, B, server, settle, emuLog, net } = await pair({ seamless: true });
   await A.invite('trade', ['p2']);

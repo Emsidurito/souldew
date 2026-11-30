@@ -13,6 +13,7 @@ import { moneyText } from '/shared/linkbattle.mjs';
 import { livesLeft, livesOf, deathsIn, poolOf } from '/shared/lives.mjs';
 import { hostSlotOf, canEditRules, SOULLINK_RULE_KEYS } from '/shared/hostrules.mjs';
 import { cleanSummary } from '/shared/monstats.mjs';
+import { clockMinutes, clockParts } from '/shared/clock.mjs';
 
 export { ALL_SLOTS, slotsOf, runMode, isNuzlocke, isTogether, othersOf, runSection, DEFAULT_RULES, RULE_PRESETS, NUZLOCKE_RULES, hostSlotOf, canEditRules };
 // Runs from before 1–4 players were always a pair – the default where no slots/manifest are passed.
@@ -608,6 +609,34 @@ export function logTypeHelpRule(doc, manifest, by, on) {
 }
 
 /**
+ * The game clock setting (shared/clock.mjs: minutes on top of the computer's time) as a message every player renders in
+ * their own language: "2 days 3 h ahead", "5 h behind" – null at 0 (the computer's time).
+ */
+export function clockMsg(v) {
+  const m = clockMinutes(v);
+  if (!m) return null;
+  const { days, hours, minutes } = clockParts(m);
+  const d = Math.abs(days);
+  const h = Math.abs(hours);
+  const parts = [d && msg('clock.days', '{n} day|{n} days', { n: d, count: d }), h && msg('clock.hours', '{n} h', { n: h }),
+    !d && !h && msg('clock.minutes', '{n} min', { n: Math.abs(minutes) })].filter(Boolean);
+  const amount = parts.length > 1 ? msg('clock.both', '{a} {b}', { a: parts[0], b: parts[1] }) : parts[0];
+  return m > 0 ? msg('clock.ahead', '{amount} ahead', { amount }) : msg('clock.behind', '{amount} behind', { amount });
+}
+
+/** The game clock setting changed (`v`: the minutes now) – logged for everyone, like the cheats rule. */
+export function logClockRule(doc, manifest, by, v) {
+  const solo = slotsOf(manifest).length === 1;
+  const offset = clockMsg(v);
+  feedMsg(doc, manifest, { type: 'rule', slot: by, msg: !offset
+    ? solo ? msg('feed.clockOffSolo', 'Game clock back to the computer’s time') : msg('feed.clockOff', 'set the game clock back to the computer’s time for everyone')
+    : solo ? msg('feed.clockSolo', 'Game clock: {offset}', { offset }) : msg('feed.clock', 'set the game clock to {offset} for everyone', { offset }) });
+}
+
+/** A message of this module in the player's language (clockMsg in the play menu). */
+export const msgText = (doc, manifest, m) => (m ? renderMsg(doc, manifest, m) : '');
+
+/**
  * The stored rules `next` after a change on the board: when the lives (how many, or whose) change, `livesAt` – the
  * doc's clock – marks when (settleLives: deaths from before still count, but don't end the run by themselves).
  */
@@ -670,6 +699,7 @@ export function logRulesChange(doc, manifest, by, before, after) {
   if (after.cheats && (before.cheats ? groups.join() !== cheatGroups(before).join() : some)) logCheatSet(doc, manifest, by, groups);
   if ((after.typeHelp !== false) !== (before.typeHelp !== false)) logTypeHelpRule(doc, manifest, by, after.typeHelp !== false);
   if ((after.lives || 0) !== (before.lives || 0) || (after.lives > 0 && after.livesPool !== before.livesPool)) logLivesRule(doc, manifest, by, after);
+  if (clockMinutes(after.clock) !== clockMinutes(before.clock)) logClockRule(doc, manifest, by, after.clock);
   if (isNuzlocke(manifest)) return;
   const n = slotsOf(manifest).length;
   const switches = switchLabels(n);

@@ -479,6 +479,14 @@ function App() {
       after?.();
     });
   }, []);
+  // The same game again, from where it is now ("where you left off" – no question about in-game saves: nothing is lost):
+  // a setting that only counts when a game starts (the game clock, views/clockmenu.mjs) takes effect.
+  const reopenSession = useCallback(() => {
+    const s = sessionRef.current;
+    if (!s || s.target.link) return;
+    // (as on quit: the last moment AND its uploads first – the new start loads exactly that state)
+    lastRef.current.quit().then(() => setSession({ target: s.target, at: Date.now() }));
+  }, []);
   const setMe = useCallback((slot, id = runIdRef.current) => {
     if (id === runIdRef.current) setMeState(slot);
     if (!id) return;
@@ -1088,7 +1096,7 @@ function App() {
     status, reloadStatus, library, reloadLibrary, runId, setRunId, manifest, missingRun, reloadManifest, doc: runDoc, docVersion, runData, me, setMe,
     navigate, route, link: linkRef.current, linkStatus, linkPlay, linkSessions: linkPlayRef.current, partnerOnline, onlineSlots, connect, disconnect, inbox, setInbox, applySnap, revealDeaths, ballsSeen, toast, liveInfo,
     externalRun, setExternalRun,
-    session, startSession, endSession, closeSession, offerRestart, wagerRef, lastMoment: lastRef.current,
+    session, startSession, endSession, closeSession, reopenSession, offerRestart, wagerRef, lastMoment: lastRef.current,
   };
 
   if (!ready) {

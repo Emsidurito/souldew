@@ -63,6 +63,9 @@ struct link_open {
   /** Alone: this computer's DS wireless address ("00:53:12:34:56:78", --mac), the one its fast player gives the games
    *  (two players' running games must not share one – docs/MULTIPLAYER-DS.md); NULL: melonDS's default. */
   const char *mac;
+  /** Alone: the game clock setting – the clocks run at the computer's time plus this many seconds (--clock; 0 in a link
+   *  session, whose clock is rtc_ms). */
+  int64_t clock_s;
 };
 
 struct link_backend {
