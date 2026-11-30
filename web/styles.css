@@ -252,6 +252,9 @@ label.check.locked input { cursor: default; }
 .seg button.on { background: var(--shell-4); color: var(--ink); box-shadow: var(--press); }
 /* "Who are you" with up to four long names: one pill row, names shortened (full name on hover) instead of a wrapped pill */
 .seg-who button { min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* "Which player are you?" (views/whoami.mjs): a run copied from another computer – one big button per player */
+.who-pick { margin: 14px 0 10px; gap: 12px; }
+.who-pick .btn { min-width: 8em; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; color: var(--ink-2); background: var(--sk-well, #15141a); border: 1px solid var(--sk-line, #0d0c10); }
 .chip.ok { color: var(--ok-ink); }

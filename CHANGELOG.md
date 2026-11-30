@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- **A run copied to another computer keeps your progress (#58).** Which player you are in a run was only remembered by
+  the app on that computer. Copy the run folder to a new computer and souldew guessed the first player – and showed
+  another player's game, as if all progress was gone. Now your player is kept in the run folder too (each computer its
+  own, so two computers sharing a folder don't mix up), and when souldew doesn't know it asks “Which player are you?” –
+  with the player the other computer played as offered first – instead of guessing. (“Where you left off” is not part
+  of the run folder yet: the game continues from your last in-game save there.)
 - **3DS on the keyboard: walk with the D-pad in X / Y and Omega Ruby / Alpha Sapphire (#69).** The arrow keys pressed
   the D-pad and tilted the Circle Pad all the way at the same time – made for Sun / Moon, which walk with the Circle
   Pad. In X / Y and Omega Ruby / Alpha Sapphire that meant running or roller skates all the time, never walking. Now the

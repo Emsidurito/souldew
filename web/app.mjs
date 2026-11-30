@@ -43,13 +43,14 @@ import { useStreamer } from './lib/streamer.mjs';
 import { UpdateBanner } from './views/update.mjs';
 import { DeathAlert } from './views/session-info.mjs';
 import { RestartOffer, RunOverNotice } from './views/restart.mjs';
+import { WhoAmI } from './views/whoami.mjs';
 import { FirstStepsPill } from './views/firststeps.mjs';
 import { useCoffeeFx, CoffeeFx } from './views/coffee.mjs';
 import { LicenseNag } from './views/nag.mjs';
 import { countLaunch, shouldNag } from './lib/nag.mjs';
 import { WhatsNew } from './views/whatsnew.mjs';
 import { mayShowWhatsNew, whatsNewPending, whatsNewSeenPatch, WHATS_NEW_EVENT } from './lib/whatsnew.mjs';
-import { mySlotIn } from './lib/restart.mjs';
+import { mySlotIn, knownSlotIn, likelySlotIn } from './lib/restart.mjs';
 import { initRules, setupHostRules } from './lib/hostrules.mjs';
 import { IS_MAC, IS_WIN, PLATFORM, shortcut } from './lib/platform.mjs';
 import { TrophiesView, TrophyToasts } from './views/trophies.mjs';
@@ -314,6 +315,7 @@ function App() {
   const [docVersion, setDocVersion] = useState(0);
   const [runData, setRunData] = useState(() => new RunData());
   const [me, setMeState] = useState('p1');
+  const [askMe, setAskMe] = useState(null); // the open run's manifest while this computer's player isn't known (#58)
   const [linkStatus, setLinkStatus] = useState(null);
   const [inbox, setInboxState] = useState(NO_INBOX);
   const [liveInfo, setLiveInfo] = useState(null);
@@ -478,8 +480,12 @@ function App() {
     });
   }, []);
   const setMe = useCallback((slot, id = runIdRef.current) => {
-    setMeState(slot);
-    if (id) pref.set(`sl-me-${id}`, slot);
+    if (id === runIdRef.current) setMeState(slot);
+    if (!id) return;
+    pref.set(`sl-me-${id}`, slot);
+    // …and in the run folder (server/lib/runme.mjs): a copy of it on another computer still knows who played here
+    api.put(`/api/runs/${id}/me`, { slot }).catch(() => {});
+    setAskMe((a) => (a?.id === id ? null : a));
   }, []);
 
   // ---- boot ----------------------------------------------------------------------
@@ -551,7 +557,15 @@ function App() {
       if (cancelled) return;
       // (an invite imported without a stored choice: the first player after the host, as before)
       // (a stored slot the run doesn't have – fewer players after a rebuild – would break every name lookup)
-      setMeState(mySlotIn(m));
+      // not known on this computer (a run folder copied from another one – #58): ask, with the likely player offered
+      const known = knownSlotIn(m);
+      setMeState(known || likelySlotIn(m));
+      setAskMe(known ? null : m);
+      if (known) {
+        // what only this page's storage knew (a run from before 3.0.2) goes into the run folder too, and back
+        if (m.me && m.me.slot !== known) api.put(`/api/runs/${runId}/me`, { slot: known }).catch(() => {});
+        if (m.me?.slot === known) pref.set(`sl-me-${runId}`, known);
+      }
       for (const s of slotsOf(m)) if (!d.get(`player:${s}`) && m.players?.[s]) d.set(`player:${s}`, m.players[s]);
       applyJoinName(d, m);
       initRules(d, m);
@@ -1225,6 +1239,7 @@ function App() {
         <button class="btn primary" onClick=${() => { setPendingClose(null); if (session) navigate('play', session.target.params); }}>${t('unsaved.back', 'Back to the game')}</button>`}>
       <p class="muted">${unsavedTexts(unsavedProgress()).text}</p>
     <//>
+    <${WhoAmI} manifest=${askMe && askMe.id === runId ? askMe : null} doc=${runDoc} onPick=${(slot) => setMe(slot, askMe.id)} onClose=${() => setAskMe(null)} />
     <${LicenseNag} open=${!!nag} launches=${nag?.launches} onClose=${() => setNag(null)} />
     <${WhatsNew} open=${whatsNew} onClose=${closeWhatsNew} />
     <${ThanksAsk} busy=${boot || playing || showOnboarding || whatsNew} />
