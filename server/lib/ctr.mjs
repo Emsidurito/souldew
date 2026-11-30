@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readdirSync, statSync, openSync, readSync, close
 import { join, extname } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
-import { BUNDLED_TOOLS, TOOLS_DIR, DATA_DIR, DEV, APP_ROOT } from './paths.mjs';
+import { BUNDLED_TOOLS, TOOLS_DIR, DATA_DIR, DEV, APP_ROOT, stableKey } from './paths.mjs';
 import { httpError } from './fsutil.mjs';
 import { identifyCtr } from '../../shared/ctr.mjs';
 import { nextRenderer, rendererFailure, withRenderer, withArg, scaleFor } from './ctrrenderer.mjs';
@@ -156,7 +156,8 @@ const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
 /** A save folder per game / run slot: the 3DS's SD card and system memory of that playthrough. */
 export function saveDirFor(key) {
-  const h = createHash('sha1').update(String(key)).digest('hex').slice(0, 16);
+  // (stableKey: a library game's key holds its path – the same folder after the data folder moved)
+  const h = createHash('sha1').update(String(stableKey(key))).digest('hex').slice(0, 16);
   return join(DATA_DIR, DEV ? 'runs/.ctr' : 'ctr', 'saves', h);
 }
 

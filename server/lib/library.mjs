@@ -6,7 +6,7 @@ import { join, extname, basename, resolve, dirname, isAbsolute, posix, win32 } f
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { listZip, readZipEntry, extractZipEntry, entryFileName, freeBytes, inflateRatioTooHigh } from './zip.mjs';
-import { APP_ROOT, DATA_DIR, DEV, LIBRARY_DIR, SHARED_DIR } from './paths.mjs';
+import { APP_ROOT, DATA_DIR, DEV, LIBRARY_DIR, SHARED_DIR, currentPath } from './paths.mjs';
 import { crc32Hex } from '../../shared/checksum.mjs';
 import { writeFileAtomic, httpError, safeFileName, isInside, samePath, renameRetry } from './fsutil.mjs';
 import { identifyRom, matchCatalog, matchHackHeader, ROM_EXTENSIONS, PATCH_EXTENSIONS, CTR_EXTENSIONS, isCtrExt } from '../../shared/romid.mjs';
@@ -35,7 +35,8 @@ export function catalog() {
 }
 
 export function libraryRoots(config = {}) {
-  const roots = [LIBRARY_DIR, ...(config.libraryFolders || [])];
+  // (currentPath: a folder noted before the data folder moved, where it is now)
+  const roots = [LIBRARY_DIR, ...(config.libraryFolders || []).map((f) => currentPath(f))];
   if (DEV) roots.push(APP_ROOT);
   return [...new Set(roots.map((r) => resolve(r)))];
 }
@@ -70,7 +71,8 @@ export function resolveId(id, config = {}) {
   const cut = s.indexOf('::');
   const file = cut < 0 ? s : s.slice(0, cut);
   const entry = cut < 0 ? undefined : s.slice(cut + 2);
-  const abs = resolve(file);
+  // (an id from before the data folder moved – a run's library game, the page's last choice – is the file in its new place)
+  const abs = resolve(currentPath(file));
   const roots = libraryRoots(config);
   if (!roots.some((r) => isInside(abs, r))) throw httpError(403, 'The file is not in a library folder', 'notInLibrary');
   if (!existsSync(abs)) throw httpError(404, `File not found: ${basename(abs)}`, 'fileNotFoundNamed', { name: basename(abs) });
