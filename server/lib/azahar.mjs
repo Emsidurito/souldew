@@ -19,8 +19,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname, posix, win32 } from 'node:path';
 import { homedir } from 'node:os';
-import { findEntry, regionsFor, regionReader } from '../../shared/live/parse.mjs';
-import { ctrChainRegions } from '../../shared/live/gen67.mjs';
+import { findEntry, regionsFor } from '../../shared/live/parse.mjs';
 import { titleKind } from '../../shared/ctr.mjs';
 
 export const RPC_PORT = 45987;
@@ -380,19 +379,6 @@ export class AzaharBridge {
       const b = await this.rpc.read(r.addr, r.len);
       if (!b) return POLL_IDLE; // Azahar busy (loading a state) or closed meanwhile
       regions.push({ ...r, hex: b.toString('hex') });
-    }
-    // the party is followed through the game's pointers (gen67.mjs ctrChain) – each step reads what the step before
-    // pointed at (four steps: the game data's pointer, the party object, the Pokémon objects, their data)
-    for (let step = 0, seen = ''; step < 4; step++) {
-      const need = ctrChainRegions(entry, regionReader(regions));
-      const sig = need.map((r) => `${r.addr}:${r.len}`).join();
-      if (!need.length || sig === seen) break;
-      seen = sig;
-      for (const r of need) {
-        if (regions.some((x) => x.addr === r.addr && x.len === r.len)) continue;
-        const b = await this.rpc.read(r.addr, r.len);
-        if (b) regions.push({ ...r, hex: b.toString('hex') }); // (not there: the fixed address is read)
-      }
     }
     const frame = { source: 'azahar', at: this.now(), game, regions };
     this.state.lastAt = frame.at;

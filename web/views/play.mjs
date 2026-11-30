@@ -1262,7 +1262,7 @@ export function GameSession({ session, mode }) {
                 if (!ctrNoTeam.told && Date.now() - ctrNoTeam.since > 60000) {
                   ctrNoTeam.told = true;
                   const rd = romDataNow();
-                  diag('live', { type: 'ctrNoTeam', title: e.title?.() || null, entry: entry.id, ...probeGen67(entry, e.read), runs: state.ctrVersion ?? null, places: rd?.data?.ctr?.places?.length ?? null, romHeader: !!rd?.header });
+                  diag('live', { type: 'ctrNoTeam', title: e.title?.() || null, entry: entry.id, ...probeGen67(entry, e.read, state.ctrVersion), runs: state.ctrVersion ?? null, places: rd?.data?.ctr?.places?.length ?? null, romHeader: !!rd?.header });
                 }
               }
             }
