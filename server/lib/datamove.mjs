@@ -18,13 +18,14 @@
 //   3. The app starts from the new folder. Settings offers to remove the old copy (removeOldCopy): only the files that
 //      were copied, and only those still the same size – nothing else in that folder is touched.
 // A move can be called off while it copies (discardCopy: the copied files go again, the old folder stays in use).
-import { existsSync, readFileSync, statfsSync, mkdirSync, readdirSync, rmdirSync, unlinkSync, lstatSync, chmodSync, writeFileSync, rmSync, statSync } from 'node:fs';
-import { copyFile, link, lstat, mkdir, readdir, readlink, symlink, unlink, utimes, chmod, stat, rm, rmdir } from 'node:fs/promises';
+import { existsSync, readFileSync, statfsSync, mkdirSync, readdirSync, rmdirSync, unlinkSync, lstatSync, chmodSync, writeFileSync, rmSync, statSync, openSync, writeSync, fsyncSync, closeSync } from 'node:fs';
+import { copyFile, link, lstat, mkdir, readdir, readlink, symlink, unlink, utimes, chmod, stat, rm, rmdir, open } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { dirname, join, resolve, isAbsolute, parse, sep } from 'node:path';
-import { writeFileAtomic, samePath, isInside, safeJoin } from './fsutil.mjs';
+import { samePath, isInside, safeJoin, realPathOf, renameRetry } from './fsutil.mjs';
 
 /** The pointer, next to the default data folder. */
 export const POINTER_FILE = 'souldew-data-folder.json';
@@ -38,6 +39,8 @@ export const MOVED_AWAY_FILE = 'data-folder-moved-away.json';
 export const MOVE_MARK = '.souldew-move.json';
 /** The folder made inside a picked folder that isn't empty (or is a drive's root). */
 export const SUBFOLDER = 'souldew';
+/** Files up to this size are kept with their SHA-1 in the list of copied files (removeOldCopy checks it again). */
+const SMALL = 64 * 1024 * 1024;
 /** Free space a move always leaves on the target drive. */
 export const HEADROOM = 512 * 1024 * 1024;
 
@@ -58,24 +61,102 @@ const JUNK = new Set(['.DS_Store', '.localized', 'Thumbs.db', 'desktop.ini', '$R
 const abs = (p) => typeof p === 'string' && p.length > 0 && p.length < 4096 && isAbsolute(p) && !p.includes('\0');
 const sleepTick = () => new Promise((r) => setImmediate(r));
 
+/** Flush a folder's entries to the disk (POSIX – a rename or a new file survives a power cut); Windows can't, skipped. */
+function syncDir(dir) {
+  if (process.platform === 'win32') return;
+  let fd;
+  try {
+    fd = openSync(dir, 'r');
+    fsyncSync(fd);
+  } catch {
+    // a file system that can't (some network / FUSE ones): as good as it gets
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+/**
+ * Write a file so that it is whole after a power cut: a temporary file, flushed to the disk, renamed over the target,
+ * and the folder flushed too – a crash leaves the old version or the new one, never a short or empty file.
+ */
+export function writeFileDurable(path, data) {
+  const tmp = `${path}.${process.pid}.tmp`;
+  try {
+    const fd = openSync(tmp, 'w');
+    try {
+      writeSync(fd, typeof data === 'string' ? Buffer.from(data) : data);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameRetry(tmp, path);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+  syncDir(dirname(path));
+}
+const writeFileAtomic = writeFileDurable;
+
+/** Flush one copied file's bytes to the disk (Windows needs a handle that may write). */
+async function syncFile(path) {
+  let h = null;
+  try {
+    h = await open(path, 'r+').catch(() => open(path, 'r'));
+    await h.sync();
+  } catch {
+    // (a file system that can't: as good as it gets)
+  } finally {
+    await h?.close().catch(() => {});
+  }
+}
+
 // ---- the pointer -------------------------------------------------------------------------------------------------------
 
-/** The pointer as it is: { dir, previous, move } – each null when unset or not a sane absolute path. */
+/**
+ * The pointer as it is: { dir, previous, move, broken }. `broken`: there is a pointer file, but it can't be read or names
+ * no sane folder (cut off by a power cut, edited by hand) – then nobody knows where the data is: the app asks, it never
+ * quietly starts from the standard folder.
+ */
 export function readPointer(appData) {
+  const file = join(appData, POINTER_FILE);
+  if (!existsSync(file)) return { dir: null, previous: null, move: null, broken: false };
   let p = null;
+  let broken = false;
   try {
-    p = JSON.parse(readFileSync(join(appData, POINTER_FILE), 'utf8'));
+    p = JSON.parse(readFileSync(file, 'utf8'));
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('not an object');
   } catch {
-    p = null;
+    return { dir: null, previous: null, move: null, broken: true };
   }
-  const move = p?.move && abs(p.move.from) && abs(p.move.to) ? { from: p.move.from, to: p.move.to, at: Number(p.move.at) || null } : null;
-  return { dir: abs(p?.dir) ? p.dir : null, previous: abs(p?.previous) ? p.previous : null, move };
+  if (p.dir != null && !abs(p.dir)) broken = true;
+  if (p.move != null && !(abs(p.move?.from) && abs(p.move?.to))) broken = true;
+  const move = p.move && abs(p.move.from) && abs(p.move.to)
+    ? { from: p.move.from, to: p.move.to, at: Number(p.move.at) || null, ...(abs(p.move.anchor) ? { anchor: p.move.anchor, dev: String(p.move.dev ?? '') } : {}) } : null;
+  return { dir: abs(p.dir) ? p.dir : null, previous: abs(p.previous) ? p.previous : null, move, broken };
 }
 
 /** Write the pointer (atomically – a crash leaves the previous one). `dir` null = the default folder. */
 export function writePointer(appData, { dir = null, previous = null, move = null } = {}) {
   mkdirSync(appData, { recursive: true });
-  writeFileAtomic(join(appData, POINTER_FILE), JSON.stringify({ v: 1, dir, previous, move }, null, 2));
+  writeFileDurable(join(appData, POINTER_FILE), JSON.stringify({ v: 1, dir, previous, move }, null, 2));
+}
+
+/**
+ * The move as it is put into the pointer: with the folder the target hangs from that exists now and the drive it is on
+ * (`anchor`, `dev`) – a start that finds that drive gone (unplugged, an unmounted mount point on Linux) doesn't make the
+ * folder somewhere else (on the system drive, under an empty mount point).
+ */
+export function moveEntry(from, to, now = Date.now()) {
+  let anchor = resolve(to);
+  while (!existsSync(anchor) && dirname(anchor) !== anchor) anchor = dirname(anchor);
+  let dev = '';
+  try {
+    dev = String(statSync(anchor, { bigint: true }).dev);
+  } catch {
+    dev = '';
+  }
+  return { from, to, at: now, anchor, dev };
 }
 
 /** The note an old copy carries after a move: { to, at }, or null. */
@@ -104,6 +185,7 @@ export function isDataFolder(dir) {
  */
 export function startMode({ appData, defaultDir }) {
   const p = readPointer(appData);
+  if (p.broken) return { mode: 'missing', dir: null, broken: true, pointer: p };
   if (p.move) return { mode: 'move', move: p.move, pointer: p };
   if (p.dir && !samePath(p.dir, defaultDir)) {
     return isDataFolder(p.dir) ? { mode: 'normal', dir: p.dir, pointer: p } : { mode: 'missing', dir: p.dir, pointer: p };
@@ -159,9 +241,8 @@ export function targetFor({ from, picked, platform = process.platform }) {
   let to = resolve(picked);
   if (!samePath(to, from) && isDataFolder(to)) return { ok: false, to, reason: movedAway(to) ? 'oldCopy' : 'hasData' };
   if (isFsRoot(to) || (realEntries(to).length && !samePath(to, from))) to = join(to, SUBFOLDER);
-  if (samePath(to, from)) return { ok: false, to, reason: 'same' };
-  if (isInside(to, from)) return { ok: false, to, reason: 'inside' };
-  if (isInside(from, to)) return { ok: false, to, reason: 'contains' };
+  const where = nesting(from, to);
+  if (where) return { ok: false, to, reason: where };
   if (existsSync(to) && isDataFolder(to)) return { ok: false, to, reason: movedAway(to) ? 'oldCopy' : 'hasData' };
   if (realEntries(to).length) return { ok: false, to, reason: 'notEmpty' };
   // can we write there? (a probe in the nearest folder that exists – nothing is left behind)
@@ -176,6 +257,60 @@ export function targetFor({ from, picked, platform = process.platform }) {
   }
   return { ok: true, to, reason: null };
 }
+
+/**
+ * Is `to` the folder `from`, inside it, or around it – by name and by where the names really lead (a link or a Windows
+ * junction on the way can make two names one folder)? → 'same' | 'inside' | 'contains' | null.
+ */
+export function nesting(from, to) {
+  const pairs = [[resolve(from), resolve(to)]];
+  try {
+    pairs.push([realPathOf(from), realPathOf(to)]);
+  } catch {
+    // (a path that can't be resolved: the names alone)
+  }
+  for (const [a, b] of pairs) {
+    if (samePath(a, b)) return 'same';
+    if (isInside(b, a)) return 'inside';
+    if (isInside(a, b)) return 'contains';
+  }
+  return null;
+}
+
+// ---- FAT32: no file over 4 GB ----------------------------------------------------------------------------------------
+export const FAT_MAX = 4 * 1024 ** 3 - 1;
+
+/** Is `dir` on a FAT (FAT32 / FAT16) drive? true / false, null when the system doesn't say. `run`: for tests. */
+export function onFatDrive(dir, { platform = process.platform, run = spawnSync, statfs = statfsSync } = {}) {
+  let d = resolve(dir);
+  while (!existsSync(d) && dirname(d) !== d) d = dirname(d);
+  try {
+    if (platform === 'linux') return Number(statfs(d).type) === 0x4d44; // MSDOS_SUPER_MAGIC
+    if (platform === 'darwin') {
+      // the mount the folder is on – the longest mount point it starts with: "… on /Volumes/USB (msdos, local …)"
+      const real = realPathOf(resolve(dir)); // (a folder not made yet: its nearest real parent, the rest kept)
+      const lines = String(run('/sbin/mount', [], { encoding: 'utf8', timeout: 5000 }).stdout || '').split('\n');
+      let best = null;
+      for (const l of lines) {
+        const m = / on (.+) \(([^,)]+)/.exec(l);
+        if (m && (samePath(m[1], real) || isInside(real, m[1])) && (!best || m[1].length > best[0].length)) best = [m[1], m[2]];
+      }
+      return best ? best[1] === 'msdos' : null;
+    }
+    if (platform === 'win32') {
+      const drive = parse(d).root;
+      const r = run('fsutil', ['fsinfo', 'volumeinfo', drive], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+      const m = /File System Name\s*:\s*(\S+)/i.exec(String(r.stdout || ''));
+      return m ? /^FAT/i.test(m[1]) : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** The biggest file of a plan (bytes). */
+export const largestFile = (plan) => plan.files.reduce((m, f) => Math.max(m, f.size), 0);
 
 // ---- the plan: every file of the data folder -------------------------------------------------------------------------
 
@@ -211,7 +346,9 @@ export async function planCopy(from, { onProgress = null } = {}) {
       }
       if (st.isSymbolicLink()) {
         try {
-          links.push({ rel, target: await readlink(join(from, ...p)) });
+          // (whether it leads to a folder: a folder link is made again as one – a Windows junction there)
+          const dir = await stat(join(from, ...p)).then((x) => x.isDirectory(), () => false);
+          links.push({ rel, target: await readlink(join(from, ...p)), dir });
         } catch {
           // unreadable link: nothing to copy
         }
@@ -258,12 +395,20 @@ export function moveError(code, message, extra = {}) {
 // (EFBIG: a FAT32 drive takes no file over 4 GB – a 3DS game often is)
 const fsCode = (e) => (e?.code === 'EFBIG' ? 'tooBig' : e?.code === 'ENOSPC' ? 'space' : ['EACCES', 'EPERM', 'EROFS'].includes(e?.code) ? 'access' : ['ENOENT', 'ENOTDIR', 'ENODEV', 'EIO', 'ENXIO'].includes(e?.code) ? 'gone' : 'copy');
 
+/** Where a copied link leads: a target given absolutely into the old folder leads into the new one (or it would break
+ * when the old copy is removed); anything else as it was. */
+export function linkTarget(l, from, to) {
+  if (!isAbsolute(l.target)) return l.target;
+  if (samePath(l.target, from)) return to;
+  return isInside(l.target, from) ? join(to, resolve(l.target).slice(resolve(from).length + 1)) : l.target;
+}
+
 /**
  * Copy the plan from `from` into `to` (made if needed). A file that's already there whole (same size and time) is kept;
  * every other one is copied again – a clone where the file system can (APFS: instant, no space). Progress:
  * onProgress({ phase: 'copy', done, total, file }). `signal.aborted` stops it between files (code 'cancelled').
  */
-export async function copyData({ from, to, plan, onProgress = () => {}, signal = null }) {
+export async function copyData({ from, to, plan, onProgress = () => {}, signal = null, sync = syncFile }) {
   await mkdir(to, { recursive: true });
   const mark = join(to, MOVE_MARK);
   if (!existsSync(mark)) writeFileAtomic(mark, JSON.stringify({ from, to, at: Date.now() }));
@@ -313,19 +458,39 @@ export async function copyData({ from, to, plan, onProgress = () => {}, signal =
     tell(f.rel, false);
     if (plan.files.length > 2000) await sleepTick(); // (the progress window keeps drawing)
   }
+  // every copied file onto the disk before anything says the copy is done (a power cut right after the switch must not
+  // leave short files) – the folders' entries too
+  for (const f of plan.files) {
+    if (signal?.aborted) throw moveError('cancelled', 'cancelled');
+    if (!f.hard) await sync(fileOf(to, f.rel));
+  }
+  for (const d of plan.dirs) syncDir(fileOf(to, d));
+  syncDir(to);
   for (const l of plan.links) {
     const dst = fileOf(to, l.rel);
-    await unlink(dst).catch(() => {});
+    await unlink(dst).catch(() => rmdir(dst).catch(() => {}));
+    const target = linkTarget(l, from, to);
     try {
-      await symlink(l.target, dst);
-    } catch {
-      // links need extra rights on Windows: the file it points to instead, when that's one
-      try {
-        const real = resolve(dirname(fileOf(from, l.rel)), l.target);
-        if ((await stat(real)).isFile()) await copyFile(real, dst);
-      } catch {
-        // a link to nothing or to a folder: left out
+      // a folder link stays a folder link (Windows: a junction – it needs no extra rights, and an absolute target)
+      if (l.dir) await symlink(process.platform === 'win32' ? resolve(dirname(dst), target) : target, dst, process.platform === 'win32' ? 'junction' : 'dir');
+      else await symlink(target, dst, 'file');
+    } catch (e) {
+      // file links need extra rights on Windows: the file it leads to instead; a link that can't be made again stops the
+      // move – never a library or a run folder that is quietly missing afterwards
+      let copied = false;
+      if (!l.dir) {
+        try {
+          const real = resolve(dirname(fileOf(from, l.rel)), l.target);
+          if ((await stat(real)).isFile()) {
+            await copyFile(real, dst);
+            copied = true;
+          }
+        } catch {
+          // a link to nothing: below
+        }
+        if (!copied && !existsSync(resolve(dirname(fileOf(from, l.rel)), l.target))) continue; // (it led nowhere before either)
       }
+      if (!copied) throw moveError('link', e.message, { file: l.rel, sys: e.code || null });
     }
   }
   if (gone.length) {
@@ -391,6 +556,7 @@ export async function verifyData({ from, to, plan, onProgress = () => {}, signal
       continue;
     }
     if (a !== b) bad.push(f.rel);
+    else if (f.size <= SMALL) f.sha1 = a; // (kept in the list of copied files: the old copy is removed only while it's still this)
   }
   onProgress({ phase: 'verify', done: total, total, file: '' });
   return { bad };
@@ -472,7 +638,11 @@ export function finalizeMove({ appData, defaultDir, from, to, plan, now = Date.n
   writeFileAtomic(join(to, HISTORY_FILE), JSON.stringify({ origin: h.origin || from, previous, movedAt: now }, null, 2));
   remapLibraryIndex(from, to);
   remapConfig(from, to);
-  writeFileAtomic(join(to, MOVED_FILE), JSON.stringify({ from, at: now, files: plan.files.map((f) => [f.rel, f.size]), links: plan.links.map((l) => l.rel), dirs: plan.dirs }));
+  // (an old copy an earlier move left – not removed yet – stays on the list: A → B → C still offers A's copy)
+  const earlier = oldCopies(from).filter((c) => !samePath(c.from, to) && !samePath(c.from, from)).map((c) => c.manifest);
+  writeFileAtomic(join(to, MOVED_FILE), JSON.stringify({
+    from, at: now, files: plan.files.map((f) => [f.rel, f.size, f.mtimeMs, f.sha1 || null]), links: plan.links.map((l) => l.rel), dirs: plan.dirs, earlier,
+  }));
   rmSync(join(to, MOVE_MARK), { force: true });
   forgetMovedAway(to); // (moving back into a folder that once was an old copy)
   try {
@@ -488,21 +658,37 @@ export function finalizeMove({ appData, defaultDir, from, to, plan, now = Date.n
  * more), switch. onProgress({ phase: 'plan' | 'copy' | 'verify' | 'finish', … }). Throws a moveError on failure – the
  * old folder is then still the one in use.
  */
-export async function performMove({ appData, defaultDir, from, to, onProgress = () => {}, signal = null, free = freeSpace }) {
+export async function performMove({ appData, defaultDir, from, to, anchor = null, dev = '', onProgress = () => {}, signal = null, free = freeSpace, fat = onFatDrive, sync = syncFile }) {
   if (!existsSync(from)) throw moveError('fromGone', 'the data folder is not there');
-  if (samePath(from, to) || isInside(to, from) || isInside(from, to)) throw moveError('target', 'bad target');
+  // the drive the target is on must still be the one it was when the move was asked for – an unplugged drive (or an
+  // unmounted mount point on Linux, now an empty folder on the system drive) gets nothing made on it
+  if (anchor) {
+    let now = null;
+    try {
+      now = String(statSync(anchor, { bigint: true }).dev);
+    } catch {
+      now = null;
+    }
+    if (now === null || (dev && now !== dev)) throw moveError('gone', 'the target drive is not there');
+  }
+  if (nesting(from, to)) throw moveError('target', 'bad target');
   onProgress({ phase: 'plan', files: 0, bytes: 0 });
   const plan = await planCopy(from, { onProgress });
+  // a FAT32 drive takes no file over 4 GB (a 3DS game often is): said before anything is copied
+  if (largestFile(plan) > FAT_MAX && fat(to) === true) throw moveError('tooBig', 'a file is too big for that drive', { size: largestFile(plan) });
   const have = await presentBytes(plan, to);
   const avail = free(to);
   const need = plan.bytes - have + HEADROOM;
   if (avail != null && avail < need) throw moveError('space', 'not enough space', { need: plan.bytes - have, free: avail });
-  await copyData({ from, to, plan, onProgress, signal });
+  await copyData({ from, to, plan, onProgress, signal, sync });
   let { bad } = await verifyData({ from, to, plan, onProgress, signal });
   if (bad.length) {
     // once more for those (a drive that hiccuped), then they have to be right
+    // (a file with several names: copied again as a whole group – its second names would still lead to the bad copy)
     const again = new Set(bad);
-    for (const rel of bad) await unlink(fileOf(to, rel)).catch(() => {});
+    for (const f of plan.files) if (f.hard && again.has(f.rel)) again.add(f.hard);
+    for (const f of plan.files) if (f.hard && again.has(f.hard)) again.add(f.rel);
+    for (const rel of again) await unlink(fileOf(to, rel)).catch(() => {});
     await copyData({ from, to, plan: { ...plan, files: plan.files.filter((f) => again.has(f.rel)), links: [], dirs: [] }, signal });
     ({ bad } = await verifyData({ from, to, plan, only: again, signal }));
     if (bad.length) throw moveError('verify', 'copies differ', { files: bad.slice(0, 5) });
@@ -543,32 +729,98 @@ export async function discardCopy({ from, to }) {
 
 // ---- the old copy ----------------------------------------------------------------------------------------------------
 
-/** What a move left behind: { from, bytes, files } from the data folder's MOVED_FILE, or null. */
-export function oldCopyInfo(dataDir) {
-  try {
-    const m = JSON.parse(readFileSync(join(dataDir, MOVED_FILE), 'utf8'));
-    if (!abs(m?.from) || !Array.isArray(m.files)) return null;
-    if (!existsSync(m.from)) return null;
-    return { from: m.from, at: Number(m.at) || null, files: m.files.length, bytes: m.files.reduce((n, f) => n + (Number(f?.[1]) || 0), 0) };
-  } catch {
-    return null;
-  }
+/** A manifest of copied files that is sane: { from, at, files, links, dirs } (or null). */
+function cleanManifest(m) {
+  if (!m || typeof m !== 'object' || !abs(m.from) || !Array.isArray(m.files)) return null;
+  return { from: m.from, at: Number(m.at) || null, files: m.files, links: Array.isArray(m.links) ? m.links : [], dirs: Array.isArray(m.dirs) ? m.dirs : [] };
 }
 
-/**
- * Remove the old copy after a move: each file the move copied (by name, only when it still has the size it had), the
- * links, the browser caches that weren't copied, then every folder that is empty afterwards – the old folder too.
- * Anything else in it stays. → { removed, kept, folderGone }.
- */
-export async function removeOldCopy({ dataDir, appData = null }) {
+/** Every old copy a data folder knows of (newest first) that is still there: [{ from, at, files, bytes, manifest }]. */
+export function oldCopies(dataDir) {
   let m;
   try {
     m = JSON.parse(readFileSync(join(dataDir, MOVED_FILE), 'utf8'));
   } catch {
+    return [];
+  }
+  const list = [m, ...(Array.isArray(m?.earlier) ? m.earlier : [])].map(cleanManifest).filter(Boolean);
+  return list.filter((c) => existsSync(c.from)).map((c) => ({
+    from: c.from, at: c.at, files: c.files.length, bytes: c.files.reduce((n, f) => n + (Number(f?.[1]) || 0), 0), manifest: c,
+  }));
+}
+
+/** What moves left behind: { from (the newest's), froms, at, files, bytes } over every old copy still there, or null. */
+export function oldCopyInfo(dataDir) {
+  const list = oldCopies(dataDir);
+  if (!list.length) return null;
+  return { from: list[0].from, froms: list.map((c) => c.from), at: list[0].at, files: list.reduce((n, c) => n + c.files, 0), bytes: list.reduce((n, c) => n + c.bytes, 0) };
+}
+
+/**
+ * Remove the old copies after moves: of each, every file the move copied – only while it's still the file that was
+ * copied (same size and time, and for files up to 64 MB the same bytes) and the new folder still has it (or at least
+ * the folder it was in: the app rotates logs and the browser's databases) – the links, the browser caches that weren't
+ * copied, then every folder that is empty afterwards, the old folder too. Anything else stays. → { removed, kept,
+ * folderGone } (folderGone: every old folder went).
+ */
+export async function removeOldCopy({ dataDir, appData = null }) {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(join(dataDir, MOVED_FILE), 'utf8'));
+  } catch {
     throw moveError('noOldCopy', 'no old copy');
   }
-  const from = m?.from;
-  if (!abs(from) || isFsRoot(from) || samePath(from, dataDir) || isInside(dataDir, from) || isInside(from, dataDir)) throw moveError('noOldCopy', 'not an old copy');
+  const copies = [raw, ...(Array.isArray(raw?.earlier) ? raw.earlier : [])].map(cleanManifest).filter(Boolean);
+  const bad = (from) => !abs(from) || isFsRoot(from) || nesting(from, dataDir) !== null;
+  if (!copies.length || bad(copies[0].from)) throw moveError('noOldCopy', 'not an old copy');
+  const total = { removed: 0, kept: 0, folderGone: true };
+  for (const m of copies) {
+    if (bad(m.from) || !existsSync(m.from)) continue;
+    const r = await removeOne(m, dataDir);
+    total.removed += r.removed;
+    total.kept += r.kept;
+    if (!r.folderGone) total.folderGone = false;
+  }
+  rmSync(join(dataDir, MOVED_FILE), { force: true });
+  if (appData) {
+    const p = readPointer(appData);
+    if (p.previous && copies.some((c) => samePath(p.previous, c.from))) writePointer(appData, { dir: p.dir, previous: null, move: p.move });
+  }
+  return total;
+}
+
+/** Is the old file at `p` still exactly what was copied (manifest entry [rel, size, mtimeMs, sha1])? */
+function unchanged(p, st, [, size, mtimeMs, sha1]) {
+  if (!st.isFile() || st.size !== size) return false;
+  if (typeof mtimeMs !== 'number' || Math.abs(st.mtimeMs - mtimeMs) > 1) return false;
+  if (typeof sha1 === 'string' && size <= SMALL) {
+    try {
+      return createHash('sha1').update(readFileSync(p)).digest('hex') === sha1;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Does the data folder in use still have this file – or at least the folder it was in? */
+function stillInNew(dataDir, rel) {
+  const n = safeJoin(dataDir, rel);
+  if (!n) return false;
+  try {
+    if (lstatSync(n).isFile()) return true;
+  } catch {
+    // not there (any more): its folder, below
+  }
+  try {
+    return lstatSync(dirname(n)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+async function removeOne(m, dataDir) {
+  const from = m.from;
   let removed = 0;
   let kept = 0;
   const dirs = new Set();
@@ -576,8 +828,8 @@ export async function removeOldCopy({ dataDir, appData = null }) {
     const parts = rel.split('/');
     for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
   };
-  for (const entry of Array.isArray(m.files) ? m.files : []) {
-    const [rel, size] = Array.isArray(entry) ? entry : [];
+  for (const entry of m.files) {
+    const rel = Array.isArray(entry) ? entry[0] : null;
     const p = typeof rel === 'string' ? safeJoin(from, rel) : null;
     if (!p || samePath(p, from)) continue;
     noteDirs(rel);
@@ -587,7 +839,7 @@ export async function removeOldCopy({ dataDir, appData = null }) {
     } catch {
       continue;
     }
-    if (!st.isFile() || st.size !== size) {
+    if (!unchanged(p, st, entry) || !stillInNew(dataDir, rel)) {
       kept++;
       continue;
     }
@@ -607,18 +859,25 @@ export async function removeOldCopy({ dataDir, appData = null }) {
     }
     if (removed % 500 === 0) await sleepTick();
   }
-  for (const rel of Array.isArray(m.links) ? m.links : []) {
+  for (const rel of m.links) {
     const p = typeof rel === 'string' ? safeJoin(from, rel) : null;
     if (!p || samePath(p, from)) continue;
     noteDirs(rel);
     try {
-      if (lstatSync(p).isSymbolicLink()) unlinkSync(p);
+      // the link itself – never what it leads to (a Windows junction goes with rmdir)
+      if (lstatSync(p).isSymbolicLink()) {
+        try {
+          unlinkSync(p);
+        } catch {
+          rmdirSync(p);
+        }
+      }
     } catch {
       // gone already
     }
   }
   // (folders the move made again – empty ones too)
-  for (const rel of Array.isArray(m.dirs) ? m.dirs : []) if (typeof rel === 'string' && safeJoin(from, rel) && !rel.split('/').includes('..')) dirs.add(rel);
+  for (const rel of m.dirs) if (typeof rel === 'string' && safeJoin(from, rel) && !rel.split('/').includes('..')) dirs.add(rel);
   rmSync(join(from, MOVED_AWAY_FILE), { force: true });
   // the browser's caches and lock files (not copied – caches it makes again)
   // (and souldew's temporary work folders – also left out of the copy)
@@ -639,11 +898,6 @@ export async function removeOldCopy({ dataDir, appData = null }) {
     folderGone = true;
   } catch {
     folderGone = !existsSync(from);
-  }
-  rmSync(join(dataDir, MOVED_FILE), { force: true });
-  if (appData) {
-    const p = readPointer(appData);
-    if (p.previous && samePath(p.previous, from)) writePointer(appData, { dir: p.dir, previous: null, move: p.move });
   }
   return { removed, kept, folderGone };
 }

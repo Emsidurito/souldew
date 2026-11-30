@@ -9,7 +9,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { performMove, cancelMove, writePointer, readPointer, isDataFolder, movedAway, forgetMovedAway } from '../server/lib/datamove.mjs';
+import { performMove, cancelMove, writePointer, readPointer, isDataFolder, movedAway, forgetMovedAway, POINTER_FILE } from '../server/lib/datamove.mjs';
 import { appLang, textsFor } from './texts.mjs';
 import { sizeText } from '../shared/sizes.mjs';
 
@@ -51,6 +51,7 @@ function errorText(t, e, lang) {
       .replace('{need}', sizeText(e.need, lang)).replace('{free}', sizeText(e.free, lang));
     case 'access': return t('move.errAccess', 'souldew isn’t allowed to write to that folder. Pick another one in Settings › Games › Storage.');
     case 'tooBig': return t('move.errTooBig', 'That drive can’t hold files over 4 GB (it is formatted as FAT32) – and a 3DS game is that big. Pick another drive, or format it as exFAT or NTFS.');
+    case 'link': return t('move.errLink', 'A link inside the data folder ({file}) couldn’t be made again in the new place, so nothing was switched. Pick a folder on a drive that allows links (NTFS, APFS), or remove the link first.').replace('{file}', String(e.file || ''));
     case 'gone': return t('move.errGone', 'The drive or folder went away while copying – is the drive still plugged in?');
     case 'verify': return t('move.errVerify', 'Some copies weren’t the same as their originals. The drive may be failing – try another one.');
     case 'fromGone': return t('move.errFromGone', 'souldew can’t find its current data folder.');
@@ -100,7 +101,7 @@ export async function runMove({ appData, defaultDir, move, relaunch }) {
     controller = new AbortController();
     show({ kind: 'work', phase: 'plan', done: 0, total: 0, error: null });
     try {
-      await performMove({ appData, defaultDir, from: move.from, to: move.to, signal: controller.signal, onProgress: (p) => show({ kind: 'work', ...p }) });
+      await performMove({ appData, defaultDir, from: move.from, to: move.to, anchor: move.anchor || null, dev: move.dev || '', signal: controller.signal, onProgress: (p) => show({ kind: 'work', ...p }) });
       finished = true;
       show({ kind: 'done' });
       setTimeout(relaunch, 900);
@@ -147,7 +148,8 @@ export async function runMove({ appData, defaultDir, move, relaunch }) {
 
 /**
  * The chosen data folder isn't there (an external drive that isn't plugged in, a folder deleted by hand): try again,
- * start from the standard folder (the data stays where it is – Settings can switch back to it), or quit.
+ * start from the standard folder (the data stays where it is – Settings can switch back to it), or quit. `dir` null: the
+ * pointer itself can't be read (server/lib/datamove.mjs readPointer `broken`) – same choices, other words.
  */
 export async function askMissing({ appData, defaultDir, dir, relaunch }) {
   const t = textsFor(appLang(null, app.getLocale()), join(here, '..', 'web', 'i18n'));
@@ -159,11 +161,12 @@ export async function askMissing({ appData, defaultDir, dir, relaunch }) {
       buttons: [t('move.missingRetry', 'Try again'), t('move.missingDefault', 'Use the standard folder'), t('menu.quit', 'Quit')],
       defaultId: 0, cancelId: 2,
       message: t('move.missingTitle', 'souldew can’t find its data folder'),
-      detail: t('move.missingText', '{dir}\n\nIf it’s on an external drive, plug the drive in and choose “Try again”.\n\n“Use the standard folder” starts souldew from its standard folder instead – your data stays in the other folder, and you can switch back to it any time in Settings › Games › Storage.').replace('{dir}', dir)
+      detail: dir === null ? t('move.brokenText', 'souldew’s note of where its data folder is can’t be read ({file}) – it may have been cut off when the computer lost power.\n\n“Try again” reads it once more. “Use the standard folder” starts souldew from its standard folder; if your data was in another folder, pick that folder again in Settings › Games › Storage – souldew offers to use the data there.').replace('{file}', join(appData, POINTER_FILE))
+        : t('move.missingText', '{dir}\n\nIf it’s on an external drive, plug the drive in and choose “Try again”.\n\n“Use the standard folder” starts souldew from its standard folder instead – your data stays in the other folder, and you can switch back to it any time in Settings › Games › Storage.').replace('{dir}', dir)
         + (stale ? `\n\n${t('move.missingStale', 'Careful: the standard folder only holds the old copy from before the move – runs and saves there are as they were then.')}` : ''),
     });
     if (response === 0) {
-      if (isDataFolder(dir)) return relaunch();
+      if (dir === null ? !readPointer(appData).broken : isDataFolder(dir)) return relaunch();
       continue;
     }
     if (response === 1) {

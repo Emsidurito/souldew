@@ -33,6 +33,7 @@ function reasonText(r) {
     case 'contains': return t('set.dataContains', 'souldew’s data folder is inside that folder – pick another one.');
     case 'notEmpty': return t('set.dataNotEmpty', 'There are already other files in {to} – pick an empty folder.', vars);
     case 'notWritable': return t('set.dataNotWritable', 'souldew isn’t allowed to write there – pick another folder.');
+    case 'tooBig': return t('set.dataTooBig', 'That drive can’t hold files over 4 GB (it is formatted as FAT32) – and one of your games is that big. Pick another drive, or format it as exFAT or NTFS.');
     case 'network': return t('set.dataNetwork', 'A network folder is too slow and unreliable for saves – pick a folder on a drive of this computer.');
     case 'oldCopy': return t('set.dataIsOldCopy', '{to} still holds the old copy from before the move. Remove the old copy first (below), then move back.', vars);
     case 'game': return t('set.dataBusyGame', 'Close the game first – souldew doesn’t move its data while a game or a build is running.');
@@ -112,7 +113,9 @@ export function DataFolderSetting({ toast }) {
     </div>`}
     ${native && info && !info.available && html`<p class="small muted">${reasonText({ reason: 'ownDir' })}</p>`}
     ${info?.oldCopy && html`<div class="note stack-s">
-      <span>${t('set.dataOldCopy', 'The old copy from before the move is still in {from} ({size}). souldew doesn’t use it any more.', { from: info.oldCopy.from, size: size(info.oldCopy.bytes) })}</span>
+      <span>${(info.oldCopy.froms?.length || 1) > 1
+        ? t('set.dataOldCopies', 'The old copies from before the moves are still in {from} ({size}). souldew doesn’t use them any more.', { from: info.oldCopy.froms.join(' · '), size: size(info.oldCopy.bytes) })
+        : t('set.dataOldCopy', 'The old copy from before the move is still in {from} ({size}). souldew doesn’t use it any more.', { from: info.oldCopy.from, size: size(info.oldCopy.bytes) })}</span>
       <div><button class="btn small" disabled=${!!busy} onClick=${() => setAsk(true)}>${busy === 'removeOld' ? t('set.dataRemoving', 'Removing …') : t('set.dataRemoveOld', 'Remove old copy')}</button></div>
     </div>`}
 
@@ -139,7 +142,7 @@ export function DataFolderSetting({ toast }) {
     ${ask && html`<${Modal} open=${true} onClose=${() => setAsk(false)} title=${t('set.dataRemoveTitle', 'Remove the old copy?')}
       footer=${html`<button class="btn ghost" onClick=${() => setAsk(false)}>${t('common.cancel', 'Cancel')}</button>
         <button class="btn danger" onClick=${removeOld}>${t('set.dataRemoveOld', 'Remove old copy')}</button>`}>
-      <p class="muted">${t('set.dataRemoveText', 'This deletes the files souldew copied from {from} ({size}) – your data in the new folder isn’t touched. Anything else in that folder stays.', { from: info?.oldCopy?.from || '', size: size(info?.oldCopy?.bytes) })}</p>
+      <p class="muted">${t('set.dataRemoveText', 'This deletes the files souldew copied from {from} ({size}) – your data in the new folder isn’t touched. Anything else in that folder stays.', { from: (info?.oldCopy?.froms || [info?.oldCopy?.from || '']).join(' · '), size: size(info?.oldCopy?.bytes) })}</p>
     <//>`}
   </div>`;
 }
