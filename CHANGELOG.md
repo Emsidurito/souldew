@@ -118,6 +118,11 @@
   team's; Gen 2: money, TMs, key items and Poké Balls) – first where it should be, then anywhere in the game's player
   memory – and writes only where exactly one place fits. If it still can't find it, the message's details line says
   why, for a report.
+- **Cheats: money and Battle Points for the 3DS games (#53).** The cheats menu had no money for Sun/Moon, Ultra
+  Sun/Ultra Moon, X/Y and Omega Ruby/Alpha Sapphire. Now it adds money there too – up to ₽9,999,999, the most these
+  games hold – and Battle Points (up to 9,999) in Sun/Moon, Ultra Sun/Ultra Moon and Omega Ruby/Alpha Sapphire. Save
+  in the game to keep them. For now this works in the games without an update installed; with an update the menu says
+  so instead of guessing. The run's rules have a new “Battle Points (3DS)” switch next to “Money”.
 - **Sun/Moon and Ultra Sun/Ultra Moon: gifting the last one of an item works.** Giving away the last one of an item –
   any single item from the Items pocket, like a Nugget or an evolution stone – failed every time after your partner
   accepted, with “The game's memory couldn't be changed – nothing was given.” (nothing was lost: the item stayed in

@@ -433,7 +433,7 @@ const withFallback = (v, def) => ({ ...v, key: 'cheat.legacy', def: String(def),
 
 /**
  * `slot` used a cheat (`cheat`: an id of shared/live/cheats.mjs CHEATS): `added` of its item went into the bag (`gen`:
- * the game's generation – the item's number in it), or – the money – `added` ₽ more, `after` now. Everyone in the run
+ * the game's generation – the item's number in it), or – the money, the Battle Points – `added` more, `after` now. Everyone in the run
  * sees it in the log, naming what was added – that is the deal for allowing cheats at all. Refused (false) while the
  * run's rules don't allow this cheat (shared/rules.mjs cheats, cheatSet), and for a cheat it doesn't know. Rare Candies
  * and Max Repels keep the lines older apps know.
@@ -444,6 +444,7 @@ export function logCheat(doc, manifest, slot, { added, cheat = 'rareCandy', gen 
   const money = (v) => withFallback({ money: v }, moneyText(v, 'en'));
   const what = cheat === 'rareCandy' ? msg('cheat.rareCandies', '{n} Rare Candy|{n} Rare Candies', { n: added, count: added })
     : cheat === 'maxRepel' ? msg('cheat.maxRepels', '{n} Max Repel|{n} Max Repels', { n: added, count: added })
+      : c.bp ? (after !== null ? msg('cheat.bpNow', '+{n} Battle Points (now {total})', { n: added, total: after }) : msg('cheat.bp', '+{n} Battle Points', { n: added }))
       : c.money ? (after !== null ? msg('cheat.moneyNow', '+{money} money (now {total})', { money: money(added), total: money(after) }) : msg('cheat.money', '+{money} money', { money: money(added) }))
         : withFallback({ item: c.items[gen] || 0, gen, n: added, itemKey: c.key }, added > 1 ? `${added} × ${c.en}` : c.en);
   feedMsg(doc, manifest, { type: 'cheat', slot, cheat, count: added, msg: slotsOf(manifest).length === 1
@@ -473,6 +474,7 @@ export function cheatGroupMsg(g) {
     balls: msg('cheat.gBalls', 'Poké Balls and Ultra Balls'),
     healing: msg('cheat.gHealing', 'Full Restores and Revives'),
     money: msg('cheat.gMoney', 'Money'),
+    bp: msg('cheat.gBpRule', 'Battle Points (3DS)'),
   }[g] || msg('cheat.gOther', '{g}', { g });
 }
 

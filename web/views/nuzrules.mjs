@@ -73,6 +73,7 @@ export function cheatGroupLabel(g) {
     balls: t('cheat.gBalls', 'Poké Balls and Ultra Balls'),
     healing: t('cheat.gHealing', 'Full Restores and Revives'),
     money: t('cheat.gMoney', 'Money'),
+    bp: t('cheat.gBpRule', 'Battle Points (3DS)'),
   }[g] || g;
 }
 
