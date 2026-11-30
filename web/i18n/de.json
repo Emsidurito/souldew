@@ -72,6 +72,8 @@
   "board.viewPairs": "Paare",
   "board.viewPairsHint": "Verbundene Pokémon nebeneinander",
   "board.viewTeams": "Teams",
+  "board.lastSeen": "zuletzt gesehen {ago}",
+  "board.lastSeenHint": "Das Team, wie es beim letzten Lesen dieses Spiels war – es kann sich seitdem geändert haben.",
   "board.viewTeamsHint": "Beide Teams wie im Spielmenü",
   "board.viewTeamsHintGroup": "Alle Teams wie im Spielmenü",
   "board.waiting": "wartet",

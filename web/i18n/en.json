@@ -470,6 +470,8 @@
   "board.viewPairs": "Pairs",
   "board.viewPairsHint": "Linked Pokémon side by side",
   "board.viewTeams": "Teams",
+  "board.lastSeen": "last seen {ago}",
+  "board.lastSeenHint": "The team as it was when this game was last read – it may have changed since.",
   "board.viewTeamsHint": "Both teams as in the game menu",
   "board.viewTeamsHintGroup": "Every team as in the game menu",
   "board.waiting": "waiting",

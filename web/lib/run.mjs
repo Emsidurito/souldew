@@ -1009,10 +1009,12 @@ export function checks(doc, manifest, rd) {
   const an = (k) => areaName(doc, manifest, k);
   const stateOf = (area) => pairState(doc, area, slots).state;
 
-  // one line per dead area, naming everyone who still carries it – four lines for one group would be noise
+  // one line per dead area, naming everyone who still carries it – four lines for one group would be noise. Only
+  // players whose game is read right now (liveFresh): a team last seen hours ago – a partner who stopped, tracking that
+  // doesn't arrive – says nothing about the team they play with (ticket #58: "dead pair still in team" for an old team)
   const deadHolders = new Map();
   const failedHolders = new Map();
-  for (const slot of slots) {
+  for (const slot of slots.filter((s) => liveFresh(doc, s))) {
     for (const area of parties[slot]) {
       const s = stateOf(area);
       if (s === 'dead') deadHolders.set(area, [...(deadHolders.get(area) || []), slot]);

@@ -72,6 +72,8 @@
   "board.viewPairs": "Paires",
   "board.viewPairsHint": "Pokémon liés côte à côte",
   "board.viewTeams": "Équipes",
+  "board.lastSeen": "vu pour la dernière fois {ago}",
+  "board.lastSeenHint": "L’équipe telle qu’elle était lors de la dernière lecture de ce jeu – elle a pu changer depuis.",
   "board.viewTeamsHint": "Les deux équipes comme dans le menu du jeu",
   "board.viewTeamsHintGroup": "Toutes les équipes comme dans le menu du jeu",
   "board.waiting": "en attente",

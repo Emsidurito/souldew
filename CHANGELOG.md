@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+- **No more false “dead pair still in the team” for a partner who isn't playing (#58).** The Live tab showed every
+  player's last known team as their current one, however old it was – when a partner had stopped playing (or their
+  tracking wasn't arriving), long-gone dead pairs stood “in the team” and each raised a red rule warning. Now these
+  warnings only count teams that are being read right now, and a team that hasn't been read for a while says so in the
+  Pairs and Teams views: “last seen 2 hours ago”.
 - **A run copied to another computer keeps your progress (#58).** Which player you are in a run was only remembered by
   the app on that computer. Copy the run folder to a new computer and souldew guessed the first player – and showed
   another player's game, as if all progress was gone. Now your player is kept in the run folder too (each computer its
