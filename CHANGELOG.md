@@ -11,6 +11,10 @@
   Connect, the direct connection to a partner could look fine but carry nothing – an invite to trade or battle then
   ended with “didn't answer”. Invites, answers and goodbyes now also travel the backup way, and souldew notices a direct
   connection that has gone quiet instead of sending into it.
+- **DS link: a game that has to start again from its save says so.** When two running DS games still share one
+  wireless address (both running since before this update), the second one starts again from its last in-game save so
+  the games can see each other in the Union Room. That player is now told what happened and what to do (Continue, back
+  to the Union Room, and save before linking next time) – and the partner, that it takes a moment.
 - **Big ROM hacks are tracked on slower PCs too (Unbound, Radical Red).** Before live tracking starts, souldew reads
   the game file once (its Pokémon, places, items and types). For a 32 MB hack that took a few seconds on a fast PC but
   could take minutes on a weak laptop while the game was running – and after 3 minutes souldew gave up and read the

@@ -4553,5 +4553,8 @@
   "plus.trialLede": "Alles auf dieser Seite gehört dir bis zum {date}. Nichts verlängert sich und es gibt nichts zu kündigen – danach kehrt souldew zu seinen kostenlosen Looks zurück und deine Auswahl wartet auf dich.",
   "plus.trialOn": "souldew+ gehört 7 Tage dir",
   "plus.trialTry": "souldew+ 7 Tage kostenlos testen",
-  "plus.trialUsed": "Die kostenlose Testphase wurde für dieses Discord-Konto schon genutzt."
+  "plus.trialUsed": "Die kostenlose Testphase wurde für dieses Discord-Konto schon genutzt.",
+  "common.ok": "OK",
+  "linkplay.restartedMine": "Dein Spiel ist von deinem letzten Speicherstand im Spiel neu gestartet, damit dein Partner dich im Union-Raum sieht. Wähle „Weiter“ und geh wieder dorthin. Speichere vor dem nächsten Link im Spiel – dann geht nichts verloren.",
+  "linkplay.restartedOther": "Das Spiel von {name} ist für den Link von seinem letzten Speicherstand neu gestartet – gib {name} einen Moment, um zurück in den Union-Raum zu kommen."
 }

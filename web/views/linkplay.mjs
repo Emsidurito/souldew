@@ -51,6 +51,19 @@ export const reasonText = (code, name) => ({
   linkTradeOnly: t('linkplay.tradeOnly', 'A Game Boy and a Game Boy Color game only trade (Time Capsule) – no battles.'),
 }[code] || serverErrorText({ code }) || t('linkplay.left', 'The link has ended.')); // (a server's code: its own text)
 
+/**
+ * A DS game that started again from its last in-game save for this link (ticket #76 – the link host's dsRestarted: two
+ * running games with one wireless address, both started before souldew 3.0.2). Its player: what happened and what to
+ * do; the partners: that it takes a moment. Null when nothing restarted.
+ */
+export function restartedNote(st, me, names = {}) {
+  const slots = Array.isArray(st?.restarted) ? st.restarted : [];
+  if (!slots.length) return null;
+  if (slots.includes(me)) return t('linkplay.restartedMine', 'Your game started again from your last in-game save, so your partner can see you in the Union Room. Choose Continue and go back there. Save in your game before you link next time – then nothing is lost.');
+  const who = slots.map((s) => names[s]?.name || s).join(', ');
+  return t('linkplay.restartedOther', '{name}’s game started again from their last save for the link – give them a moment to come back to the Union Room.', { name: who });
+}
+
 /** Where the players meet in their games for this system. */
 const meetText = (system) => system === 'nds'
   ? t('linkplay.goUnionRoom', 'Meet in the Pokémon Center: the Union Room counter (DS wireless).')
@@ -424,10 +437,13 @@ export function LinkBar({ inline = false, stage = false } = {}) {
       <button class="btn small ghost" onClick=${() => linkSessions.leave('left')}>${t('common.cancel', 'Cancel')}</button>`;
   } else if (st.phase === 'running') {
     const waiting = st.waiting && Date.now() - st.waiting.at < 1500;
-    body = html`<span class="grow"><b>${t('linkplay.linked', 'Linked with {name}', { name: others })}</b>
+    const line = html`<span><b>${t('linkplay.linked', 'Linked with {name}', { name: others })}</b>
         <span class="small muted"> · ${waiting ? t('linkplay.waitingPartner2', 'waiting for {name} … (if their game dropped out, they can rejoin)', { name: others }) : t('linkplay.delay', 'delay {n} frames', { n: st.delay })}
         ${route && html` · <span class="link-route" data-route=${Object.values(st.route || {}).some((r) => r?.route === 'relayed') ? 'relayed' : 'direct'}>${route}</span>`}
-        · ${meetText(st.system || manifest?.game?.system)}${st.stake ? html` · <span class="link-stake">${t('linkplay.forAmount', 'for {amount}', { amount: moneyText(st.stake, currentLang()) })}</span>` : ''}</span></span>
+        · ${meetText(st.system || manifest?.game?.system)}${st.stake ? html` · <span class="link-stake">${t('linkplay.forAmount', 'for {amount}', { amount: moneyText(st.stake, currentLang()) })}</span>` : ''}</span></span>`;
+    const note = restartedNote(st, linkSessions.me, names);
+    body = html`${note ? html`<div class="grow stack-s">${line}<span class="small link-note">${note}
+          <button class="btn small ghost" onClick=${() => linkSessions.dismissRestarted()}>${t('common.ok', 'OK')}</button></span></div>` : html`<span class="grow">${line}</span>`}
       <button class="btn small" onClick=${() => linkSessions.leave('left')}>${t('linkplay.leave', 'Leave link')}</button>`;
   } else if (st.phase === 'rejoinable' || st.phase === 'rejoining') {
     body = html`<span class="grow">${st.phase === 'rejoining' ? t('linkplay.rejoining', 'Rejoining the link – getting the games from the others …') : t('linkplay.rejoinOffer', 'Your link with {name} was cut off. The others are waiting – rejoin?', { name: others })}</span>

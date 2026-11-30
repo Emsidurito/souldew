@@ -331,6 +331,11 @@ export class LinkSessions {
     return this._resolve();
   }
 
+  /** The note that a game started again from its save (dsRestarted) has been read. */
+  dismissRestarted() {
+    if (this.state.restarted?.length) this._set({ restarted: null });
+  }
+
   /** Close the bar of a session that has ended. */
   dismiss() {
     if (['ended', 'rejoinable'].includes(this.state.phase)) this._new({ phase: 'idle', sid: null });
@@ -814,6 +819,14 @@ export class LinkSessions {
         diag('link', { type: 'run', frame: d.frame, done: d.done ?? null, have: d.have ?? null, ...this._diagCounts(), route: this.state.route || null });
       }
       this._hash(this.me, d.frame, d.hash);
+    } else if (d?.type === 'emu-link-dsRestarted' && Number.isInteger(d.seat) && d.seat >= 0 && d.seat < this.state.seats.length) {
+      // a DS seat's running game had the wireless address of an earlier seat's (both started before souldew 3.0.2 gave
+      // every computer its own – ticket #76): the link host started it from its battery save instead. Its player is told
+      // (their game jumped back to their last in-game save), the partners that they need a moment. Every computer
+      // computes every seat, so each one hears it for every seat.
+      const slot = this.state.seats[d.seat];
+      diag('link', { type: 'dsRestarted', seat: d.seat, slot, mine: slot === this.me });
+      if (!(this.state.restarted || []).includes(slot)) this._set({ restarted: [...(this.state.restarted || []), slot] });
     } else if (d?.type === 'emu-link-stuck') {
       // a console far behind the session (the same on every computer: they all compute the same consoles)
       diag('link', { type: 'stuck', frame: d.frame, seats: d.seats, behind: d.behind });

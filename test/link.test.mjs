@@ -705,6 +705,34 @@ test('linksession: a console the link host reports stuck ends the link on both w
   A.stop(), B.stop();
 });
 
+test('linksession: a DS game the link host started again from its save (#76) – its player is told what to do, the partner to wait', async () => {
+  const p = await pair({ system: 'nds' });
+  await p.A.invite('trade', ['p2']);
+  await p.settle(100);
+  await p.B.accept();
+  await p.settle(3500);
+  assert.equal(p.B.state.phase, 'running');
+  // the link host: seat 1's running game had seat 0's wireless address – it starts from its battery save (every computer
+  // computes every seat, so every page hears it)
+  p.g.post({ type: 'emu-link-dsRestarted', seat: 1 });
+  p.g.post({ type: 'emu-link-dsRestarted', seat: 1 }); // (once is enough)
+  p.g.post({ type: 'emu-link-dsRestarted', seat: 7 }); // (no such seat: ignored)
+  await p.settle(50);
+  assert.deepEqual(p.A.state.restarted, ['p2']);
+  assert.deepEqual(p.B.state.restarted, ['p2']);
+  const { restartedNote } = await import('../web/views/linkplay.mjs');
+  assert.match(restartedNote(p.B.state, 'p2'), /Your game started again from your last in-game save/);
+  assert.match(restartedNote(p.B.state, 'p2'), /Choose Continue/);
+  assert.match(restartedNote(p.A.state, 'p1', { p2: { name: 'Tim' } }), /^Tim’s game started again from their last save/);
+  assert.equal(restartedNote({ phase: 'running' }, 'p1'), null);
+  const { diagDump } = await import('../web/lib/diag.mjs');
+  assert.ok((diagDump().logs.link || []).some((e) => e.type === 'dsRestarted' && e.slot === 'p2'));
+  p.B.dismissRestarted();
+  assert.equal(p.B.state.restarted, null);
+  assert.equal(p.B.state.phase, 'running', 'the link goes on');
+  p.A.stop(), p.B.stop();
+});
+
 test('linksession: a page that went away offers to rejoin; the one who stayed sends the session\'s state; it starts from it', async () => {
   const { A, B, server, as, settle, emuState, g, fetchFor } = await pair();
   await as('p1', () => A.invite('trade', ['p2']))();

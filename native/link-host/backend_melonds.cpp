@@ -445,6 +445,8 @@ bool d_open(const struct link_open *o) {
       const MacAddress m = macOf(seats[i]);
       if (std::find(taken.begin(), taken.end(), m) != taken.end()) {
         host_log("ds: seat %d: its running game has the same wireless address as an earlier seat (%s) – the consoles couldn't see each other; it starts from its battery save", i, macText(m.data()).c_str());
+        // (the page tells that seat's player: their game jumped back to their last in-game save – linksession.mjs)
+        host_event("{\"event\":\"dsRestarted\",\"seat\":%d}", i);
         seats[i].nds.reset();
         boot[i] = true;
         continue;
