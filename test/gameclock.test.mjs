@@ -145,7 +145,6 @@ test('the browser emulator\'s page clock: the offset on top of Date.now() and ne
   assert.ok(block.length > 100, 'the clock block comes before EmulatorJS is configured');
   const run = (search) => {
     const win = {};
-    // eslint-disable-next-line no-new-func
     new Function('window', 'q', 'Date', block)(win, new URLSearchParams(search), Date);
     return win.Date;
   };

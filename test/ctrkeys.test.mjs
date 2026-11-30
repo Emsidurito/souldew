@@ -5,9 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { KEY_BLOB, rollOf, fingerprintOf, findWindow, hasKeyBlob } from '../scripts/ctrkeys.mjs';
 
 const root = new URL('..', import.meta.url);
@@ -47,7 +48,7 @@ test('the core is built without keys: the patch, the build script and the CI wor
   assert.match(patch, /FATAL_ERROR "SOULDEW_NO_KEYS needs -DENABLE_BUILTIN_KEYBLOB=OFF"/);
   assert.match(patch, /^\+#ifdef SOULDEW_NO_KEYS\n(\+ *\/\/.*\n)*\+ *return std::istringstream\(""\);\n\+#else$/m, 'no key file read either');
   // applied last (patches go in name order; build-ctr.mjs finds the last one applied in a reused checkout)
-  const names = spawnSync('ls', [new URL('native/azahar-patch/', root).pathname], { encoding: 'utf8' }).stdout.split('\n').filter((n) => n.endsWith('.patch')).sort();
+  const names = readdirSync(new URL('native/azahar-patch/', root)).filter((n) => n.endsWith('.patch')).sort();
   assert.equal(names.at(-1), 'souldew-without-keys.patch');
   const build = read('scripts/build-ctr.mjs');
   assert.match(build, /'-DENABLE_BUILTIN_KEYBLOB=OFF', '-DSOULDEW_NO_KEYS=ON'/);
@@ -63,7 +64,7 @@ test('build-ctr.mjs --check refuses a core with the key blob – also with SLS_N
   // a stand-in core whose bytes match the fingerprint: the real blob's bytes aren't in the repository, so the test
   // points the check at a fingerprint of its own (CTRKEYS_TEST_FINGERPRINT, read only by this test's child)
   const plat = 'linux-keytest';
-  const dir = new URL(`tools/ctr/${plat}/`, root).pathname;
+  const dir = fileURLToPath(new URL(`tools/ctr/${plat}/`, root));
   const win = randomBytes(64);
   mkdirSync(dir, { recursive: true });
   try {
@@ -88,7 +89,7 @@ test('build-ctr.mjs --check refuses a core with the key blob – also with SLS_N
 });
 
 test('a 3DS core built here holds no key blob (skipped without a built core)', (t) => {
-  const core = new URL(`tools/ctr/${process.platform}-${process.arch}/azahar_libretro.${process.platform === 'win32' ? 'dll' : process.platform === 'darwin' ? 'dylib' : 'so'}`, root).pathname;
+  const core = fileURLToPath(new URL(`tools/ctr/${process.platform}-${process.arch}/azahar_libretro.${process.platform === 'win32' ? 'dll' : process.platform === 'darwin' ? 'dylib' : 'so'}`, root));
   if (!existsSync(core)) return t.skip('no 3DS core built in tools/ctr');
   assert.equal(hasKeyBlob(core), false, `${core} holds Azahar's built-in key blob – rebuild it with npm run ctr`);
 });

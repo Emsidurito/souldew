@@ -89,20 +89,26 @@ const filesOf = (dir) => {
 // ---- paths: keys that survive a move -----------------------------------------------------------------------------------
 
 test('stableKey: a library game\'s key is the same before and after any move; currentPath reads an old path as the file now', () => {
-  const h = { origin: '/Users/a/Library/Application Support/SoulLink Studio', previous: ['/Users/a/Library/Application Support/SoulLink Studio', '/Volumes/USB/souldew'] };
-  const now = '/Volumes/SSD/souldew';
-  const old = '/Users/a/Library/Application Support/SoulLink Studio/Library/Emerald.gba';
-  assert.equal(stableKey(`${now}/Library/Emerald.gba`, h, now), old);
-  assert.equal(stableKey('/Volumes/USB/souldew/Library/Emerald.gba|patch1', h, now), `${old}|patch1`);
+  // (real absolute paths of this system: a Windows data folder always has its drive – C:\Users\… –, as the app's do)
+  const P = (s) => (process.platform === 'win32' ? `C:${s.replaceAll('/', '\\')}` : s);
+  const h = { origin: P('/Users/a/Library/Application Support/SoulLink Studio'), previous: [P('/Users/a/Library/Application Support/SoulLink Studio'), P('/Volumes/USB/souldew')] };
+  const now = P('/Volumes/SSD/souldew');
+  const old = P('/Users/a/Library/Application Support/SoulLink Studio/Library/Emerald.gba');
+  assert.equal(stableKey(P('/Volumes/SSD/souldew/Library/Emerald.gba'), h, now), old);
+  assert.equal(stableKey(`${P('/Volumes/USB/souldew/Library/Emerald.gba')}|patch1`, h, now), `${old}|patch1`);
   assert.equal(stableKey(old, h, now), old);
   assert.equal(stableKey('run-abcd0001-p1', h, now), 'run-abcd0001-p1');
-  assert.equal(stableKey('/Users/a/ROMs/Emerald.gba', h, now), '/Users/a/ROMs/Emerald.gba', 'a game outside the data folder keeps its key');
-  assert.equal(stableKey(`${now}/Library/x.gba`, { origin: null, previous: [] }, now), `${now}/Library/x.gba`, 'a folder that never moved: unchanged');
+  assert.equal(stableKey(P('/Users/a/ROMs/Emerald.gba'), h, now), P('/Users/a/ROMs/Emerald.gba'), 'a game outside the data folder keeps its key');
+  assert.equal(stableKey(P('/Volumes/SSD/souldew/Library/x.gba'), { origin: null, previous: [] }, now), P('/Volumes/SSD/souldew/Library/x.gba'), 'a folder that never moved: unchanged');
   // (a folder whose name only starts the same is another folder)
-  assert.equal(stableKey('/Volumes/USB/souldew2/Library/x.gba', h, now), '/Volumes/USB/souldew2/Library/x.gba');
-  assert.equal(currentPath(`${old}::inner.gba`, h, now), `${now}/Library/Emerald.gba::inner.gba`);
-  assert.equal(currentPath('/Volumes/USB/souldew/Library/a.nds', h, now), `${now}/Library/a.nds`);
-  assert.equal(currentPath('/Users/a/ROMs/a.nds', h, now), '/Users/a/ROMs/a.nds');
+  assert.equal(stableKey(P('/Volumes/USB/souldew2/Library/x.gba'), h, now), P('/Volumes/USB/souldew2/Library/x.gba'));
+  assert.equal(currentPath(`${old}::inner.gba`, h, now), `${P('/Volumes/SSD/souldew/Library/Emerald.gba')}::inner.gba`);
+  assert.equal(currentPath(P('/Volumes/USB/souldew/Library/a.nds'), h, now), P('/Volumes/SSD/souldew/Library/a.nds'));
+  assert.equal(currentPath(P('/Users/a/ROMs/a.nds'), h, now), P('/Users/a/ROMs/a.nds'));
+  if (process.platform === 'win32') {
+    // Windows names ignore case and take either slash: the same folder however the page wrote it
+    assert.equal(stableKey('c:/volumes/ssd/SOULDEW/Library/Emerald.gba', h, now), `${P('/Users/a/Library/Application Support/SoulLink Studio')}\\Library/Emerald.gba`);
+  }
 });
 
 test('the server on a moved folder: saves, save states and the 3DS save folder of a library game stay where they were filed', async () => {
@@ -436,12 +442,15 @@ test('links inside the data folder: a folder link stays a folder link, one into 
   assert.ok(statSync(join(to, 'More games')).isDirectory(), 'still a folder behind it');
   assert.deepEqual(readdirSync(join(to, 'More games')), ['Pokemon Gold.gbc']);
   assert.equal(readlinkSync(join(to, 'runs', 'abcd0001', 'red-link.gb')), join(to, 'Library', 'Pokemon Red.gb'), 'absolute into the old folder → the new one');
-  assert.equal(readlinkSync(join(to, 'runs', 'abcd0001', 'red-rel.gb')), '../../Library/Pokemon Red.gb');
+  // (relative, as it was – Windows reads it back with its own separators)
+  assert.equal(readlinkSync(join(to, 'runs', 'abcd0001', 'red-rel.gb')), join('..', '..', 'Library', 'Pokemon Red.gb'));
+  assert.equal(readFileSync(join(to, 'runs', 'abcd0001', 'red-rel.gb')).length, 32768);
   // removing the old copy takes the links, never what they lead to
   await D.removeOldCopy({ dataDir: to, appData });
   assert.ok(!existsSync(from));
   assert.deepEqual(readdirSync(elsewhere), ['Pokemon Gold.gbc']);
   assert.equal(readFileSync(join(to, 'runs', 'abcd0001', 'red-link.gb')).length, 32768, 'the link works without the old folder');
+  assert.equal(readFileSync(join(to, 'runs', 'abcd0001', 'red-rel.gb')).length, 32768);
   assert.equal(D.linkTarget({ target: '/x/y' }, from, to), '/x/y');
   assert.equal(D.linkTarget({ target: from }, from, to), to);
 });
