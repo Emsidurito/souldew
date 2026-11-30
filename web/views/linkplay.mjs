@@ -9,7 +9,7 @@ import { api } from '../lib/api.mjs';
 import { serverErrorText } from '../lib/errors.mjs';
 import { players as getPlayers, rules as getRules, slotsOf, isTogether, togetherGames } from '../lib/run.mjs';
 import { inviteBlock } from '/shared/playtogether.mjs';
-import { gameById, gameTitle } from '../lib/data.mjs';
+import { gameById, gameTitle, releaseOfCrc } from '../lib/data.mjs';
 import { sameLinkSystem, LINK_SYSTEMS, linkUnavailable } from '/shared/link.mjs';
 import { wagerGame, wagerNeedsEnglish, battleFormats, moneyText, MONEY_MAX } from '/shared/linkbattle.mjs';
 import { useTogether } from '../lib/together.mjs';
@@ -40,6 +40,7 @@ export const reasonText = (code, name) => ({
   linkDesync: t('linkplay.desync2', 'The games fell out of step, so the link was stopped. To keep it fair, both of you are back at your saves from before the link – the session’s last save is kept as a backup in the run folder.'),
   linkStart: t('linkplay.startFailed', 'The linked games didn’t start.'),
   linkRejoinGone: t('linkplay.rejoinGone', 'Nobody answered – the others have left the link.'),
+  linkUpdatePair: t('linkplay.updatePair', '{name} needs to update souldew – with your own world in this run (another release or edition), trades and battles need the newest souldew on every computer.', { name }),
   linkOlder: t('linkplay.older', '{name} has an older souldew – DS trades and battles need the newest souldew on every computer. Update souldew on both computers and try again.', { name }),
   linkStalled: t('linkplay.stalled', 'The link stood still for a minute – the games stopped hearing each other, so the link was stopped. Your game goes on from where it was.'),
   linkStuck: t('linkplay.stuck', 'One of the linked games stopped running, so the link was stopped. Your game goes on from where it was. If it happens again, please send “Save diagnostics” (in the sound menu) from both computers.'),
@@ -288,8 +289,9 @@ function NeedRoms({ st, names }) {
     }
     loadLib().catch(() => {});
     await linkSessions.recheck();
-    // (still missing: the added file isn't that game – name the first seat still missing)
-    if (linkSessions.state.phase === 'need') throw Object.assign(new Error('differs'), { code: 'linkPickDiffers', slot: linkSessions.state.missing?.[0]?.slot });
+    // (still missing: the added file isn't that game – name the first seat still missing; one that can be built from
+    // it now offers the build)
+    if (linkSessions.state.phase === 'need' && !linkSessions.state.missing?.some((m) => m.canBuild)) throw Object.assign(new Error('differs'), { code: 'linkPickDiffers', slot: linkSessions.state.missing?.[0]?.slot });
   };
   const run = async (fn) => {
     setBusy(true);
@@ -305,8 +307,19 @@ function NeedRoms({ st, names }) {
   return html`<div class="stack small">
     ${(st.missing || []).map((m) => {
       const name = names[m.slot]?.name || m.slot;
+      // (a randomized seat on the pair's other title: built from this computer's copy of exactly that release)
+      const edition = m.base?.game ? (gameById(m.base.game) ? gameTitle(gameById(m.base.game)) : m.base.game) : null;
+      if (edition && !m.canBuild) {
+        return html`<div class="stack-s" key=${m.slot}>
+          <span>${t('linkplay.needEdition', '{name} plays {game} with this run’s randomizer settings. To link, add your own copy of {release} – souldew then builds {name}’s game from it.',
+            { name, game: edition, release: releaseOfCrc(m.base.crc) || edition })}</span>
+          <div class="row"><label class="btn small ghost">${t('linkplay.pickAdd', 'Add a file …')}<input type="file" hidden accept=".gb,.gbc,.gba,.nds,.zip"
+            onChange=${(e) => { const f = e.target.files?.[0]; if (f) run(() => addFile(f).catch((x) => { x.slot = m.slot; throw x; })); e.target.value = ''; }} /></label></div>
+        </div>`;
+      }
       if (m.canBuild) {
-        return html`<div class="row" key=${m.slot}><span class="grow">${t('linkplay.needBuild', '{name}’s game isn’t built on this computer yet (your run was joined before linking existed).', { name })}</span>
+        return html`<div class="row" key=${m.slot}><span class="grow">${edition ? t('linkplay.needBuildEdition', '{name} plays {game} – souldew builds their game from your copy of it.', { name, game: edition })
+          : t('linkplay.needBuild', '{name}’s game isn’t built on this computer yet (your run was joined before linking existed).', { name })}</span>
           <button class="btn small primary" disabled=${busy || st.building} onClick=${() => run(() => linkSessions.buildPartner(m.slot))}>
             ${st.building === m.slot ? t('linkplay.building', 'Building …') : t('linkplay.build', 'Build {name}’s game', { name })}</button></div>`;
       }
@@ -452,7 +465,7 @@ export function LinkBar({ inline = false, stage = false } = {}) {
   } else if (st.phase === 'ended') {
     const r = st.ended?.restored;
     body = html`<div class="grow stack-s"><${BattleResult} st=${st} names=${names} />
-        <span>${reasonText(st.ended?.reason || st.error, others || host)}${r?.backup ? html` <span class="small muted">(${r.backup})</span>` : ''}</span></div>
+        <span>${reasonText(st.ended?.reason || st.error, (st.ended?.who && names[st.ended.who]?.name) || others || host)}${r?.backup ? html` <span class="small muted">(${r.backup})</span>` : ''}</span></div>
       <button class="btn small ghost" onClick=${() => linkSessions.dismiss()}>${t('common.close', 'Close')}</button>`;
   }
   return html`<div class=${`link-bar panel row ${inline ? 'inline' : stage ? 'stage' : ''}`} data-phase=${st.phase} role="status" aria-live="polite"><${Icon} name="link" size=${16} />${body}</div>`;

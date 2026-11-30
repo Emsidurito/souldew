@@ -287,15 +287,19 @@ function RailRun({ manifest, names, me, onlineSlots, linkStatus, session, naviga
 }
 
 /**
- * Just joined with a name of our own (JoinRun): it replaces the host's placeholder for our seat. Written once as the
- * newest value, so the sync hands it to every computer.
+ * Just joined with a name of our own (JoinRun): it replaces the host's placeholder for our seat – and the game we play
+ * goes with it. Written once as the newest value, so the sync hands it to every computer.
  */
 function applyJoinName(doc, manifest) {
   if (!doc || !manifest?.id) return;
   try {
     const joined = JSON.parse(localStorage.getItem(`sl-joinname-${manifest.id}`) || 'null');
     if (!joined) return;
-    if (joined.name && slotsOf(manifest).includes(joined.slot)) doc.set(`player:${joined.slot}`, { ...(doc.get(`player:${joined.slot}`) || {}), name: joined.name });
+    // (game: the title this player plays – the pair's other one tells the others that their own build of this seat
+    // isn't this player's game)
+    if ((joined.name || joined.game) && slotsOf(manifest).includes(joined.slot)) {
+      doc.set(`player:${joined.slot}`, { ...(doc.get(`player:${joined.slot}`) || {}), ...(joined.name ? { name: joined.name } : {}), ...(joined.game ? { game: joined.game } : {}) });
+    }
     localStorage.removeItem(`sl-joinname-${manifest.id}`);
   } catch {
     // storage blocked – the host's name stays
