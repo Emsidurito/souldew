@@ -41,6 +41,7 @@
   "board.filePack": "Guardar invitación",
   "board.fileRom": "Guardar mi juego (ROM)",
   "board.fileSave": "Guardar mi partida",
+  "board.fileSave3ds": "Un zip con la carpeta de guardado del juego: PKHeX abre el archivo «main» que contiene y Checkpoint usa la carpeta.",
   "board.files": "Archivos",
   "board.filesNone": "Todavía no hay nada que guardar.",
   "board.fromSave": "de la partida guardada",

@@ -41,6 +41,7 @@
   "board.filePack": "Salva invito",
   "board.fileRom": "Salva il mio gioco (ROM)",
   "board.fileSave": "Salva il mio salvataggio",
+  "board.fileSave3ds": "Uno zip con la cartella di salvataggio del gioco: PKHeX apre il file “main” al suo interno, Checkpoint usa la cartella.",
   "board.files": "File",
   "board.filesNone": "Ancora niente da salvare.",
   "board.fromSave": "dal salvataggio",

@@ -41,6 +41,7 @@
   "board.filePack": "Einladung speichern",
   "board.fileRom": "Mein Spiel (ROM) speichern",
   "board.fileSave": "Spielstand speichern",
+  "board.fileSave3ds": "Ein Zip mit dem Spielstand-Ordner des Spiels – PKHeX öffnet die Datei „main“ darin, Checkpoint nimmt den Ordner.",
   "board.files": "Dateien",
   "board.filesNone": "Noch nichts zum Speichern.",
   "board.fromSave": "aus dem Spielstand",

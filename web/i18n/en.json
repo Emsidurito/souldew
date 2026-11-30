@@ -435,6 +435,7 @@
   "board.filePack": "Save invite",
   "board.fileRom": "Save my game (ROM)",
   "board.fileSave": "Save my save file",
+  "board.fileSave3ds": "A zip with the game’s save folder – PKHeX opens the file “main” in it, Checkpoint takes the folder.",
   "board.files": "Files",
   "board.filesNone": "Nothing to save yet.",
   "board.fromSave": "from save",

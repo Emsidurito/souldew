@@ -57,7 +57,7 @@ import { COFFEE_CORNERS } from '../shared/coffee.mjs';
 import { LINKS } from '../shared/links.mjs';
 import { randomBytes } from 'node:crypto';
 import { syncTrophies } from './lib/trophies.mjs';
-import { checkImport, replaceSave, undoImport, lastImport, unzipSingleSave, readZipFiles, checkCtrImport, replaceCtrSave, undoCtrImport, ctrSaveArchives } from './lib/saveimport.mjs';
+import { checkImport, replaceSave, undoImport, lastImport, unzipSingleSave, readZipFiles, checkCtrImport, replaceCtrSave, undoCtrImport, ctrSaveArchives, ctrSaveExport } from './lib/saveimport.mjs';
 import { listIntroSaves, introFor, introKeyFor, introKeyForLibrary, publicIntro, keepIntroSave, removeIntroSave, applyIntroSave, introState } from './lib/introsave.mjs';
 import * as liveRuns from './lib/liveruns.mjs';
 import { createAccounts } from './lib/accounts/index.mjs';
@@ -339,7 +339,7 @@ function attachmentHeader(name) {
 }
 
 /** Send a file (absolute path) or an in-memory buffer as a download. HEAD only sends the headers. */
-function sendDownload(req, res, name, source) {
+function sendDownload(req, res, name, source, { mtime = null } = {}) {
   const headers = {
     'Content-Type': 'application/octet-stream',
     'Content-Disposition': attachmentHeader(name),
@@ -360,7 +360,7 @@ function sendDownload(req, res, name, source) {
     return;
   }
   const buf = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
-  res.writeHead(200, { ...headers, 'Content-Length': buf.length });
+  res.writeHead(200, { ...headers, 'Content-Length': buf.length, ...(mtime ? { 'Last-Modified': new Date(mtime).toUTCString() } : {}) });
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
@@ -399,6 +399,19 @@ function patchedTitle(patchId, config) {
   return idFileName(patchId).replace(/\.\w+$/, '').replace(/[\s_-]*patch$/i, '').trim() || 'Patched';
 }
 
+/** A 3DS game's save folder (data/00000001) in the 3DS player's save folder of `key` – its catalog title ids pick it. */
+const ctrArchiveFor = (key, gameId) => {
+  const titles = (catalog().games || []).find((g) => g.id === gameId)?.titleIds || null;
+  return ctrSaveArchives(join(saveDirFor(key), 'Azahar', 'sdmc', 'Nintendo 3DS'), titles)[0] || null;
+};
+
+/** A 3DS game's save as a download (#66): a zip with its save folder (ctrSaveExport), or 404 while there is none. */
+function sendCtrSave(req, res, baseName, archive) {
+  const zip = ctrSaveExport(archive);
+  if (!zip) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
+  return sendDownload(req, res, `${baseName || 'Save'} (3DS save).zip`, zip.bytes, { mtime: zip.at });
+}
+
 /**
  * GET/HEAD export routes. Returns false when the path isn't one of them.
  *   /api/library/download?id=<romId>              raw ROM (extracted from its zip if needed)
@@ -429,9 +442,14 @@ function handleExport(req, res, path, url) {
     const id = q('id');
     if (!id) return send(res, 400, { error: 'ID missing', code: 'idMissing' });
     const file = join(SOLO_SAVES, `${keyOf(id)}.sav`);
-    if (!existsSync(file)) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
     const [romId, patchId] = id.split('|');
     const base = patchId ? patchedTitle(patchId, loadConfig()) : idFileName(romId).replace(/\.\w+$/, '');
+    // a 3DS game keeps its save in the 3DS player's save folder of its library id (a folder, not one .sav)
+    if (!existsSync(file) && isCtrExt(idExt(romId))) {
+      const rom = scanLibrary(loadConfig()).roms.find((r) => r.id === romId);
+      if (rom?.system === '3ds') return sendCtrSave(req, res, base, ctrArchiveFor(id, rom.gameId));
+    }
+    if (!existsSync(file)) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
     return sendDownload(req, res, `${base || 'Save'}.sav`, file);
   }
   const run = path.match(/^\/api\/runs\/([a-f0-9]{8})\/download$/);
@@ -447,6 +465,11 @@ function handleExport(req, res, path, url) {
     if (what === 'rom') name = out?.rom;
     else if (what === 'spoiler') name = out?.log;
     else if (what === 'save') {
+      // a 3DS game: its save folder in the 3DS player (the run's key, as web/views/play.mjs starts it), zipped
+      if (manifest.game?.system === '3ds') {
+        if (!out) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
+        return sendCtrSave(req, res, String(out.rom || manifest.name || 'Save').replace(/\.\w+$/, ''), ctrArchiveFor(`run-${run[1]}-${slot}`, manifest.game?.id));
+      }
       const sav = defaultSavePath(manifest, slot);
       // (Play together: the library game's own save, outside the run folder – named after the run's game file)
       if (sav && runMode(manifest) === 'together') {

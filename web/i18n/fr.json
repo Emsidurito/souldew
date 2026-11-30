@@ -41,6 +41,7 @@
   "board.filePack": "Enregistrer l’invitation",
   "board.fileRom": "Enregistrer mon jeu (ROM)",
   "board.fileSave": "Enregistrer ma sauvegarde",
+  "board.fileSave3ds": "Un zip avec le dossier de sauvegarde du jeu – PKHeX ouvre le fichier « main » qu’il contient, Checkpoint prend le dossier.",
   "board.files": "Fichiers",
   "board.filesNone": "Rien à enregistrer pour l’instant.",
   "board.fromSave": "depuis la sauvegarde",
