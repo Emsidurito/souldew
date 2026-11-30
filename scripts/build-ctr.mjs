@@ -10,6 +10,8 @@
 //   node scripts/build-ctr.mjs --check      (npm run dist: fails when the 3DS part is missing or lacks the souldew patch;
 //                                            SLS_NO_3DS=1 builds without it – 3DS games then open in Azahar itself)
 //   node scripts/build-ctr.mjs --platform win32-x64 --host-only    (the Windows host from macOS / Linux with MinGW-w64)
+//   node scripts/build-ctr.mjs --platform darwin-x64               (the Intel Mac part – host, core and an x86_64 MoltenVK –
+//                                                                    cross-built on an Apple Silicon Mac, as Azahar's own CI)
 //
 // Windows: MinGW-w64 or clang; the Vulkan loader (vulkan-1.dll) comes with the graphics driver. Linux: gcc/clang,
 // libvulkan1 on the system. The core for both is built like Azahar's own CI (.github/workflows/ctr.yml).
@@ -34,8 +36,13 @@ const opt = (name, def = null) => {
 const has = (name) => args.includes(`--${name}`);
 const TAG = opt('azahar', '2126.2');
 const plat = opt('platform', `${process.platform}-${process.arch}`);
-const [os] = plat.split('-');
+const [os, arch] = plat.split('-');
 const cross = plat !== `${process.platform}-${process.arch}`;
+// the other Mac architecture on a Mac (darwin-x64 on Apple Silicon): Apple's compilers build for either one, so this
+// cross build needs no other toolchain – CMAKE_APPLE_SILICON_PROCESSOR makes CMake see an x86_64 system throughout
+const MAC_ARCH = arch === 'arm64' ? 'arm64' : 'x86_64';
+const MAC_CROSS = os === 'darwin' && process.platform === 'darwin' && cross;
+if (MAC_CROSS) process.env.CMAKE_APPLE_SILICON_PROCESSOR = MAC_ARCH; // (every build step's environment)
 const out = join(root, 'tools', 'ctr', plat);
 const ext = os === 'win32' ? 'dll' : os === 'darwin' ? 'dylib' : 'so';
 // native/azahar-patch/*.patch, applied in name order: souldew-memory (live data), souldew-romfs (music from the ROM),
@@ -95,7 +102,8 @@ function buildHost() {
   }
   const cc = process.env.CC || (os === 'win32' ? (cross ? 'x86_64-w64-mingw32-gcc' : 'gcc') : 'cc');
   const libs = os === 'linux' ? ['-ldl', '-lpthread', '-lm'] : os === 'win32' ? ['-static', '-lm'] : [];
-  run(cc, ['-O2', '-Wall', ...PREFIX_MAP, ...inc, '-o', exe, join(src, 'ctrhost.c'), ...libs]);
+  const archFlags = MAC_CROSS ? ['-arch', MAC_ARCH, '-mmacosx-version-min=11.0'] : [];
+  run(cc, ['-O2', '-Wall', ...PREFIX_MAP, ...archFlags, ...inc, '-o', exe, join(src, 'ctrhost.c'), ...libs]);
   if (os !== 'win32') chmodSync(exe, 0o755);
 }
 
@@ -112,9 +120,10 @@ function buildCore() {
     let applied = 0;
     for (let k = PATCHES.length; k > 0 && !applied; k--) if (spawnSync('git', ['apply', '--reverse', '--check', PATCHES[k - 1]], { cwd: src }).status === 0) applied = k;
     for (const patch of PATCHES.slice(applied)) run('git', ['apply', patch], { cwd: src });
-    const build = join(src, 'build-souldew');
-    if (cross) throw new Error('building the core for another platform: use --core with a built one (.github/workflows/ctr.yml builds them)');
-    const extra = process.platform === 'darwin' ? [`-DCMAKE_OSX_ARCHITECTURES=${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`] : process.platform === 'linux' ? ['-DENABLE_LTO=OFF'] : [];
+    const build = join(src, MAC_CROSS ? `build-souldew-${plat}` : 'build-souldew');
+    if (cross && !MAC_CROSS) throw new Error('building the core for another platform: use --core with a built one (.github/workflows/ctr.yml builds them)');
+    const extra = process.platform === 'darwin' ? [`-DCMAKE_OSX_ARCHITECTURES=${MAC_ARCH}`, ...(MAC_CROSS ? [`-DCMAKE_APPLE_SILICON_PROCESSOR=${MAC_ARCH}`, '-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0'] : [])]
+      : process.platform === 'linux' ? ['-DENABLE_LTO=OFF'] : [];
     run('cmake', ['-G', 'Ninja', '-DENABLE_LIBRETRO=ON', '-DCMAKE_BUILD_TYPE=Release', ...prefixMapCmake(PREFIX_MAP), ...extra, '-S', src, '-B', build]);
     run('cmake', ['--build', build, '--target', 'citra_libretro', '--config', 'Release']);
     const found = [join(build, 'bin', 'Release', `azahar_libretro.${ext}`), join(build, 'bin', `azahar_libretro.${ext}`)].find(existsSync);
@@ -129,8 +138,19 @@ function moltenVk() {
   if (os !== 'darwin') return;
   const given = opt('moltenvk');
   const target = join(out, 'libMoltenVK.dylib');
-  if (given) return copyFileSync(given, target);
-  if (existsSync(target)) return;
+  // Azahar's is universal (arm64 + x86_64): the Intel part keeps only its own architecture (the app's Mach-O files are
+  // x86_64 only – no arm64 code in an Intel build)
+  const thin = () => {
+    if (!MAC_CROSS) return;
+    const archs = spawnSync('lipo', ['-archs', target], { encoding: 'utf8' }).stdout?.trim().split(/\s+/) || [];
+    if (!archs.includes(MAC_ARCH)) throw new Error(`libMoltenVK.dylib has no ${MAC_ARCH} code (${archs.join(', ')})`);
+    if (archs.length > 1) run('lipo', [target, '-thin', MAC_ARCH, '-output', target]);
+  };
+  if (given) {
+    copyFileSync(given, target);
+    return thin();
+  }
+  if (existsSync(target)) return thin();
   // the one Azahar ships with its macOS build (the same version the core is tested with)
   const tmp = join(tmpdir(), `souldew-mvk-${process.pid}`);
   mkdirSync(tmp, { recursive: true });
@@ -152,6 +172,7 @@ function moltenVk() {
     const mvk = find(tmp);
     if (!mvk) throw new Error('libMoltenVK.dylib not in the Azahar release');
     copyFileSync(mvk, target);
+    thin();
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
