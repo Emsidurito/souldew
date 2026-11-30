@@ -123,6 +123,7 @@ const TEXTS = {
   confirmMissing: () => t('err.confirmMissing', 'Please confirm first'),
   badRomUrl: () => t('err.badRomUrl', 'Invalid game address'),
   romNotFound: () => t('err.romNotFound', 'Game file not found'),
+  ctrNoVulkan: () => t('err.ctrNoVulkan', 'Your graphics driver has no Vulkan, which souldew’s 3DS player needs – install the latest driver for your graphics card from NVIDIA, AMD or Intel and restart the computer. Until then, 3DS games can play in Azahar (Settings › Games).'),
   ctrMissing: () => t('err.ctrMissing', 'The 3DS part of souldew is missing – reinstall souldew, or play 3DS games in Azahar (Settings › Games)'),
   badKey: () => t('err.badKey', 'Invalid save key'),
   noCtrSession: () => t('err.noCtrSession', 'No 3DS game is running'),

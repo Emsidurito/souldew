@@ -69,7 +69,9 @@ export function ctrDirs() {
 
 /**
  * The tools for this computer: { ok, host, core, vulkan, liveMemory } – or { ok: false, missing } when something is
- * missing. Vulkan on macOS: the bundled MoltenVK, else the one inside an installed Azahar.app.
+ * missing: 'host' (the player itself), 'vulkan' (Windows / Linux: the system's Vulkan loader – it comes with the
+ * graphics driver, the page tells the player to update it) or 'moltenvk' (macOS: the bundled MoltenVK, else the one
+ * inside an installed Azahar.app).
  */
 export function ctrTools({ azaharApp = null } = {}) {
   const dir = ctrDirs().find((d) => existsSync(join(d, EXE)) && existsSync(join(d, CORE)));
@@ -79,7 +81,8 @@ export function ctrTools({ azaharApp = null } = {}) {
     const own = join(dir, VULKAN);
     const fromApp = azaharApp ? join(azaharApp, 'Contents', 'Frameworks', VULKAN) : null;
     vulkan = existsSync(own) ? own : fromApp && existsSync(fromApp) ? fromApp : null;
-    if (!vulkan) return { ok: false, missing: 'vulkan', dir };
+    // (a damaged install, not the graphics driver – 'vulkan' means the system's loader is missing, ticket #72)
+    if (!vulkan) return { ok: false, missing: 'moltenvk', dir };
   } else {
     const own = join(dir, VULKAN);
     // the system's loader (Windows: with the graphics driver; Linux: libvulkan1), found by the dynamic linker – without

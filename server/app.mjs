@@ -1851,6 +1851,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   route('POST', /^\/api\/ctr\/start$/, async (req) => {
     const { rom, key, scale } = await readBody(req);
     const tools = ctrToolsNow();
+    // no Vulkan loader on this computer (Windows: no System32\vulkan-1.dll – an old, generic or Windows-Update-only
+    // graphics driver; ticket #72): the parts are all there, the graphics driver isn't – say that, not "missing"
+    if (!tools.ok && tools.missing === 'vulkan') throw httpError(409, 'Your graphics driver has no Vulkan', 'ctrNoVulkan');
     if (!tools.ok) throw httpError(409, 'The 3DS part of souldew is missing', 'ctrMissing');
     if (typeof key !== 'string' || !key || key.length > 600) throw httpError(400, 'Invalid save key', 'badKey');
     const romPath = romPathFromUrl(rom);

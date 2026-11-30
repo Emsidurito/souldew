@@ -154,7 +154,10 @@ export function PlayView() {
   }
   if (target.error) return html`<${PlayHome} />`;
   // 3DS: souldew's own player when its 3DS part is there (and Azahar isn't chosen in Settings), else Azahar on its own
-  if (target.system === '3ds' && (!status?.ctr?.ok || status?.config?.emulatorFor?.['3ds'] === 'azahar')) return html`<${ExternalPlay} target=${target} emu="azahar" />`;
+  // (ticket #72: no Vulkan on this computer – the page says why, instead of opening Azahar without a word)
+  if (target.system === '3ds' && (!status?.ctr?.ok || status?.config?.emulatorFor?.['3ds'] === 'azahar')) {
+    return html`<${ExternalPlay} target=${target} emu="azahar" noVulkan=${status?.ctr?.missing === 'vulkan' && status?.config?.emulatorFor?.['3ds'] !== 'azahar'} />`;
+  }
   const choice = status?.config?.emulatorFor?.[target.system] || 'builtin';
   if (choice !== 'builtin' && status?.emulators?.[choice]?.installed) return html`<${ExternalPlay} target=${target} emu=${choice} />`;
   if (running) return html`<${SwitchGame} next=${target} />`;
@@ -2188,7 +2191,18 @@ function ScriptBridge({ fresh }) {
 }
 
 /** An external emulator that isn't installed yet (3DS: Azahar, the only way to play them). */
-function InstallEmulator({ target, emu }) {
+/**
+ * Why a 3DS game plays in Azahar although nobody chose it (ticket #72): the graphics driver has no Vulkan (Windows: no
+ * vulkan-1.dll – an old or generic driver, or one from Windows Update only), which souldew's own 3DS player needs.
+ */
+function NoVulkanNote() {
+  return html`<div class="warning stack-s" role="status">
+    <b>${t('ctr.noVulkanTitle', 'Your graphics driver has no Vulkan')}</b>
+    <div class="small">${t('ctr.noVulkanText', 'souldew’s own 3DS player needs it. Install the latest driver for your graphics card from NVIDIA, AMD or Intel and restart the computer – then 3DS games play in souldew again. Until then, they play in Azahar.')}</div>
+  </div>`;
+}
+
+function InstallEmulator({ target, emu, noVulkan = false }) {
   const { status, reloadStatus, toast } = useApp();
   const e = status.emulators[emu];
   const [busy, setBusy] = useState(false);
@@ -2205,6 +2219,7 @@ function InstallEmulator({ target, emu }) {
   };
   return html`<div class="stack-l">
     <div class="topbar"><h1>${target.label}</h1></div>
+    ${noVulkan && html`<${NoVulkanNote} />`}
     <section class="panel stack">
       <h2>${t('ext.needEmu', '{emu} is needed for this game', { emu: e.name })}</h2>
       <p class="small muted">${t('ext.needEmuText', 'Nintendo 3DS games run in {emu}, a free emulator. souldew downloads its latest release from GitHub and keeps it in its own folder.', { emu: e.name })}</p>
@@ -2346,7 +2361,7 @@ function SaveWatchLine({ runId, emu }) {
   return html`<p class="tiny faint" title=${st.path} role="status" aria-live="polite">${text}</p>`;
 }
 
-function ExternalPlay({ target, emu }) {
+function ExternalPlay({ target, emu, noVulkan = false }) {
   const { status, toast, liveInfo, manifest, me, route, setExternalRun } = useApp();
   const e = status.emulators[emu];
   const isRun = target.kind === 'run';
@@ -2376,10 +2391,11 @@ function ExternalPlay({ target, emu }) {
     if (isRun && manifest?.id) setExternalRun({ runId: manifest.id, rom: target.rom || null });
   }, [isRun, manifest?.id]);
   if (!e) return null;
-  if (!e.installed) return html`<${InstallEmulator} target=${target} emu=${emu} />`;
+  if (!e.installed) return html`<${InstallEmulator} target=${target} emu=${emu} noVulkan=${noVulkan} />`;
   const cia = /\.z?cia(?:$|&)/i.test(decodeURIComponent(target.rom || '')); // installed in Azahar, not started from the file
   return html`<div class="stack-l">
     <div class="topbar"><h1>${target.label}</h1></div>
+    ${noVulkan && html`<${NoVulkanNote} />`}
     <section class="panel stack">
       <h2>${t('ext.title', 'Playing with {emu}', { emu: e.name })}</h2>
       <div><button class="btn primary big" disabled=${launching} onClick=${launch}><${Icon} name="play" size=${16} />${t('ext.launch', 'Launch {emu}', { emu: e.name })}</button></div>

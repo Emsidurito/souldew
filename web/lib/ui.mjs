@@ -231,7 +231,11 @@ export async function saveDiagnostics(extra = {}) {
   const pads = await fetch('/api/status').then((r) => (r.ok ? r.json() : null)).then((s) => s?.config?.pads ?? null).catch(() => null);
   const gamepads = [...(navigator.getGamepads?.() || [])].filter(Boolean)
     .map((g) => ({ index: g.index, id: String(g.id).slice(0, 120), mapping: g.mapping || '', connected: g.connected, buttons: g.buttons.length, axes: g.axes.length }));
-  const dump = diagDump({ app: info ? { version: info.version, packaged: info.packaged, platform: info.platform } : null, gpu, players, java, account: account ? { signedIn: account.signedIn === true, tier: account.tier || null } : null,
+  // what a reader of the file should see first (ticket #72: no Vulkan → every 3DS game went to Azahar without a word)
+  const notes = [];
+  if (players?.ctr?.tools?.missing === 'vulkan') notes.push('3ds: no Vulkan – the graphics driver has no Vulkan loader (Windows: System32\\vulkan-1.dll), the built-in 3DS player can’t start; 3DS games go to Azahar. Fix: the latest driver from NVIDIA / AMD / Intel.');
+  else if (players?.ctr?.tools && players.ctr.tools.ok === false) notes.push(`3ds: the built-in 3DS player is missing (${players.ctr.tools.missing || '?'})`);
+  const dump = diagDump({ app: info ? { version: info.version, packaged: info.packaged, platform: info.platform } : null, ...(notes.length ? { notes } : {}), gpu, players, java, account: account ? { signedIn: account.signedIn === true, tier: account.tier || null } : null,
     userAgent: navigator.userAgent, lang: document.documentElement.lang, controllers: { pads, gamepads }, ...extra });
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   download(`souldew-diagnostics-${stamp}.json`, JSON.stringify(dump));
