@@ -55,6 +55,11 @@ function mkDoc(by, runId = 't') {
   return d;
 }
 const settle = () => new Promise((r) => setTimeout(r, 30));
+/** Settle until `cond()` holds (at most ~3 s): the host's signature is checked asynchronously (WebCrypto) and the entry
+ * merged once it is – a busy machine (CI's Windows runners) can take longer than one settle for that. */
+const until = async (cond) => {
+  for (let i = 0; i < 100 && !cond(); i++) await settle();
+};
 
 // ---- every rule, in the wizard and on the board ------------------------------------------------------------------
 
@@ -212,7 +217,7 @@ test('a change that isn’t the host’s is dropped by every app – a partner�
   const signed = signRules(structuredClone(m), { ...MINE, dupes: 'off' }, { after: host.clock });
   host.setAt('rules', signed, signed.rev);
   partner.merge(host.entries);
-  await settle();
+  await until(() => R.rules(partner, m).dupes === 'off');
   assert.equal(R.rules(partner, m).dupes, 'off');
 
   const dropped = async (entry) => {
@@ -269,7 +274,7 @@ test('clocks a day or more apart: the host’s changes still reach everyone, and
   assert.ok(s1.rev > Date.now() + DAY - 60000);
   host.setAt('rules', s1, s1.rev);
   partner.merge(host.entries);
-  await settle();
+  await until(() => R.rules(partner, m).dupes === 'off');
   assert.equal(R.rules(partner, m).dupes, 'off');
   assert.equal(partner.entries.rules.t, s1.rev, 'kept at the signed timestamp');
   assert.ok(partner.clock <= Date.now() + DAY, 'the partner’s own clock is not dragged past a day');
@@ -279,7 +284,7 @@ test('clocks a day or more apart: the host’s changes still reach everyone, and
   const s2 = signRules(structuredClone(m), { ...MINE, cheats: false }, { after: host2.clock, now: Date.now() + 2 * DAY });
   host2.setAt('rules', s2, s2.rev);
   partner2.merge(host2.entries);
-  await settle();
+  await until(() => R.rules(partner2, m).cheats === false);
   assert.equal(R.rules(partner2, m).cheats, false);
   // the host's clock is put right: its next change is still newer than the one signed two days ahead
   const realFetch = globalThis.fetch;
@@ -294,7 +299,7 @@ test('clocks a day or more apart: the host’s changes still reach everyone, and
     globalThis.fetch = realFetch;
   }
   partner2.merge(host2.entries);
-  await settle();
+  await until(() => R.rules(partner2, m).dupes === 'player');
   assert.equal(R.rules(partner2, m).dupes, 'player');
 
   // a far-future entry that isn't the host's: dropped, and the host's clock stays where it was
@@ -308,7 +313,7 @@ test('clocks a day or more apart: the host’s changes still reach everyone, and
   const s3 = signRules(structuredClone(m), { ...MINE, dupes: 'both' }, { after: host.clock });
   host.setAt('rules', s3, s3.rev);
   partner.merge(host.entries);
-  await settle();
+  await until(() => R.rules(partner, m).dupes === 'both');
   assert.equal(R.rules(partner, m).dupes, 'both', 'the host’s next change still wins');
 
   // stored and loaded again (the server’s copy, the browser’s copy): the signed timestamp stays as it is
@@ -338,7 +343,7 @@ test('a signed host entry beats any unsigned rules entry, whatever the timestamp
     partner.guard = WH.hostGuard(partner, m.id);
     partner.outranks = WH.hostOutranks(partner);
     partner.merge({ rules: { v: signed, t: signed.rev, by: 'aaaa-host' } });
-    await settle();
+    await until(() => R.rules(partner, m).dupes === 'player');
     assert.equal(R.rules(partner, m).dupes, 'player', `the host's signed rules (unsigned entry ${ahead} ms ahead)`);
     assert.ok(H.signedFor(partner.entries.rules.v, partner.entries.rules.t));
     // and an unsigned entry can't push them out again – not from the link, not written on this computer
@@ -554,7 +559,7 @@ test('a run from before 2.8.2: its creator becomes the host, the rules stay as t
     WH.setupHostRules(partner, imported, { me: 'p2' });
     assert.equal(partner.hostKey, null);
     partner.merge(host.entries);
-    await settle();
+    await until(() => partner.hostKey === m.hostKey);
     assert.equal(partner.hostKey, m.hostKey);
     assert.deepEqual(metaCalls, [[`/api/runs/${built.id}/meta`, { hostKey: m.hostKey, host: 'p1' }]], 'stored in the partner’s run');
     assert.deepEqual(H.unsigned(partner.get('rules')), docRules);
@@ -569,7 +574,7 @@ test('a run from before 2.8.2: its creator becomes the host, the rules stay as t
     partnerSide = false;
     await WH.writeHostRules(host, m, { ...docRules, dupes: 'player' }, 'p1');
     partner.merge(host.entries);
-    await settle();
+    await until(() => R.rules(partner, imported).dupes === 'player');
     assert.equal(R.rules(partner, imported).dupes, 'player');
 
     // a solo Nuzlocke from before: nothing changes
