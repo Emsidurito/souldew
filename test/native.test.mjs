@@ -269,7 +269,7 @@ function startHost(dir, { sram, romBytes, state, clock = 0 } = {}) {
   writeFileSync(rom, romBytes || testRom());
   const args = hostArgs({ system: 'gb', core: join(toolsDir, `sameboy_libretro.${EXT}`), rom, saveDir: dir, systemDir: dir, sram, state, clock });
   const p = spawn(join(toolsDir, EXE), args, { stdio: ['pipe', 'pipe', 'pipe'] });
-  const h = { p, events: [], ram: new Map(), states: [], srams: [], logs: [], video: 0, waiters: [], exit: new Promise((res) => p.on('exit', (code) => res(code))) };
+  const h = { p, events: [], ram: new Map(), states: [], srams: [], logs: [], video: 0, waiters: [], exit: new Promise((res) => p.on('close', (code) => res(code))) };
   let buf = Buffer.alloc(0);
   p.stderr.on('data', () => {});
   p.stdout.on('data', (c) => {
