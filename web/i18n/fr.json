@@ -7,6 +7,8 @@
   "battle.dupeSolo": "Doublon – continue à chercher. Il ne compte pas, fuis librement ({area}).",
   "battle.firstSolo": "Première rencontre – capture-le. (Si cette zone est déjà utilisée, il ne compte pas.)",
   "battle.legendary": "Légendaire",
+  "battle.markHint": "souldew ne sait pas avec certitude qui est au combat – touche celui qui y est.",
+  "battle.markOut": "Marquer {mon} comme celui au combat",
   "battle.myChart": "Ton {mon} face aux types",
   "battle.noItems": "Aucun objet du sac",
   "battle.overCap": "Au-dessus de la limite de niveau ({cap}) : {names} – si c’est un boss, mets-les d’abord dans la boîte.",

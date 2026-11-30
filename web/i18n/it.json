@@ -7,6 +7,8 @@
   "battle.dupeSolo": "Doppione – continua a cercare. Non conta, fuggi pure ({area}).",
   "battle.firstSolo": "Primo incontro – catturalo. (Se questa zona è già usata, non conta.)",
   "battle.legendary": "Leggendario",
+  "battle.markHint": "souldew non sa con certezza chi è in campo – tocca quello in campo.",
+  "battle.markOut": "Segna {mon} come quello in campo",
   "battle.myChart": "Il tuo {mon} contro i tipi",
   "battle.noItems": "Niente strumenti della borsa",
   "battle.overCap": "Oltre il limite di livello ({cap}): {names} – se è un boss, mettili prima nel box.",

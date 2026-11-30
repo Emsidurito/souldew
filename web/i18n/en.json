@@ -393,6 +393,8 @@
   "battle.firstSolo": "First encounter – catch it. (If this area is already used, it doesn’t count.)",
   "battle.helpOff": "Type matchup help is off in this run.",
   "battle.legendary": "Legendary",
+  "battle.markHint": "souldew can’t tell for sure who is out – tap the one in battle.",
+  "battle.markOut": "Mark {mon} as the one in battle",
   "battle.myChart": "Your {mon} against types",
   "battle.noChart": "souldew couldn’t read this ROM hack’s type chart – it shows the types, but no matchups rather than wrong ones.",
   "battle.noItems": "No items from the bag",
