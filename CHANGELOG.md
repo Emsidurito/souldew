@@ -8,6 +8,9 @@
   take your Sun, Moon or X/Y save to PKHeX. Now the run's Files menu and the library's “Save game file” give you a zip
   with the game's save folder: PKHeX opens the file “main” in it, Checkpoint takes the folder, and souldew's own
   “Import a save file …” takes the zip back as it is.
+- **Play together: a Files menu with your save (#74).** The Play together board had no Files menu, so the save of a
+  together game was only in the library. Now it has one, and every Files menu says when the game last saved and that
+  the file holds your last in-game save – save in the game first to bring your newest progress along.
 - **Pokémon from later generations can be entered by hand.** The Pokémon list when entering an encounter only went
   up to the game's own generation – in a ROM hack with newer Pokémon (a Gen 5 hack with a Gen 6 starter, say) they
   couldn't be picked. Your game's Pokémon still come first; when your search also matches newer ones, “Show all

@@ -24,7 +24,7 @@ import { PartnerTogether } from './together.mjs';
 import { RpsStart } from './rps.mjs';
 import { RaidStart } from './raid.mjs';
 import { TogetherChoices, HostRulesNote } from './nuzrules.mjs';
-import { InviteBody, playTimeText } from './board.mjs';
+import { InviteBody, playTimeText, FilesMenu } from './board.mjs';
 
 const SYSTEM_NAME = { gb: 'Game Boy', gbc: 'Game Boy Color', gba: 'Game Boy Advance', nds: 'Nintendo DS' };
 const newProgressId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -221,7 +221,8 @@ export function TogetherBoard() {
   const TABS = [['players', t('pt.players', 'Players')], ['log', t('board.log', 'Log')], ['rules', t('pt.choices', 'Choices')]];
   return html`<div class="stack-l together-board" data-v=${docVersion}>
     <div class="topbar"><div class="stack-s" style="gap:2px; margin-right:auto"><h1>${manifest.name}</h1>
-      <span class="small muted"><${Icon} name="friends" size=${14} /> ${t('pt.modeN', 'Play together · {n} players', { n: slots.length })}</span></div></div>
+      <span class="small muted"><${Icon} name="friends" size=${14} /> ${t('pt.modeN', 'Play together · {n} players', { n: slots.length })}</span></div>
+      <${FilesMenu} together /></div>
     ${missing.length > 0 && html`<details class="group panel pt-invite" open=${missing.length === slots.length - 1}>
       <summary>${t('pt.inviteMissing', 'Invite {names}', { names: joinNames(missing.map((s) => getPlayers(doc, manifest)[s]?.name || s.toUpperCase())) })}</summary>
       <div style="padding:4px 14px 12px"><${InviteBody} manifest=${manifest} heading=${false} /></div></details>`}
