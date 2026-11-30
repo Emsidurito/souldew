@@ -37,7 +37,8 @@
 //   hash   {f, h}                                             every 120 frames
 //   rejoin                                                    a player whose game dropped out comes back …
 //   state  {i, n, data, frame} | state-busy                  … and gets the session as the others have it
-//   bye    {reason}                                           a player left: the session ends for everybody
+//   bye    {reason, why?, who?}                               a player left: the session ends for everybody (why: the real
+//                                                             reason when `reason` is one older builds know – who: its seat)
 //   linked {on, seats, kind}  (no sid)                         to the run's players OUTSIDE the session, from each seat:
 //                                                             "I'm linked with these seats" (every 3 s while it lasts,
 //                                                             on:false when it ends) – their board shows it on the
@@ -506,7 +507,10 @@ export class LinkSessions {
   }
 
   _fail(code, extra = null) {
-    this._send({ t: 'bye', reason: code }, { relayToo: true, always: true });
+    // "needs to update": the partner it names is on an older souldew, which doesn't know that reason – it gets one it
+    // knows ("update souldew on both computers"); this version reads the real one (why) and who it is about
+    const bye = code === 'linkUpdatePair' ? { reason: 'linkMissing', why: code, who: extra?.who || null } : { reason: code };
+    this._send({ t: 'bye', ...bye }, { relayToo: true, always: true });
     this._end(code, true, extra);
   }
 
@@ -570,7 +574,10 @@ export class LinkSessions {
     if (m.sid !== st.sid) return;
     if (!(st.seats || []).includes(m.from)) return;
     if (m.t === 'refuse') return this._end(m.reason || 'declined');
-    if (m.t === 'bye') return this._end(m.reason || 'left');
+    if (m.t === 'bye') {
+      if (m.why === 'linkUpdatePair') return this._end('linkUpdatePair', false, typeof m.who === 'string' && /^p[1-4]$/.test(m.who) ? { who: m.who } : null);
+      return this._end(m.reason || 'left');
+    }
     if (m.t === 'accept') {
       if (typeof m.sha1?.[m.from] !== 'string') return;
       if (st.system === 'nds' && !hasDsClock(m.caps)) return this._fail('linkOlder'); // (a 3.0.0/3.0.1 partner: its consoles would differ)

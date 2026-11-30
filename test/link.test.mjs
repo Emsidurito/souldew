@@ -345,7 +345,7 @@ async function pair({ missingOnB = false, bases = null, outdatedOnB = false, sea
         if (net.drop && msg.t === 'in') continue;
         // (oldB as a list: B's build sends these caps – an older 3.x)
         if (oldB && (slot === 'p2' || t === 'p2')) msg = Array.isArray(oldB) ? (msg.caps ? { ...msg, caps: oldB } : msg) : old(msg);
-        net.log.push({ from: slot, to: t, t: msg.t });
+        net.log.push({ from: slot, to: t, t: msg.t, ...(msg.t === 'bye' ? { reason: msg.reason, why: msg.why } : {}) });
         queueMicrotask(() => peers[t]?.({ ...msg, from: slot }));
       }
       return true;
@@ -601,7 +601,7 @@ test('linksession: a partner on the pair\'s other title – their base travels w
 });
 
 test('linksession: a partner too old to say what its seat is built from, while we play our own world → "needs to update", for both', async () => {
-  const { A, B, server, as, settle } = await pair({ outdatedOnB: true });
+  const { A, B, server, as, settle, net } = await pair({ outdatedOnB: true });
   await as('p1', () => A.invite('trade', ['p2']))();
   await settle(100);
   await as('p2', () => B.accept())();
@@ -610,6 +610,13 @@ test('linksession: a partner too old to say what its seat is built from, while w
   assert.equal(B.state.ended.reason, 'linkUpdatePair');
   assert.equal(B.state.ended.who, 'p1', 'names the player who needs to update');
   assert.equal(A.state.phase, 'ended', 'the session ends for the partner too');
+  // the older souldew doesn't know "linkUpdatePair": it is told "linkMissing" ("… update it on both computers", a text
+  // every 3.0 build has) – this version reads the real reason and who it is about
+  const bye = net.log.find((m) => m.t === 'bye' && m.from === 'p2');
+  assert.equal(bye.reason, 'linkMissing');
+  assert.equal(bye.why, 'linkUpdatePair');
+  assert.equal(A.state.ended.reason, 'linkUpdatePair');
+  assert.equal(A.state.ended.who, 'p1');
   assert.equal(server.p1.starts.length + server.p2.starts.length, 0, 'nothing was built or started');
   A.stop(), B.stop();
 });

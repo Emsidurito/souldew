@@ -954,7 +954,7 @@
   "linkplay.rejoinGone": "Personne n’a répondu – les autres ont quitté le link.",
   "linkplay.rejoinBusy": "Les jeux des autres sont en plein échange sans fil, tu ne peux donc pas revenir – le link est terminé.",
   "linkplay.older": "{name} a un souldew plus ancien – les échanges et combats DS demandent le souldew le plus récent sur chaque ordinateur. Mettez souldew à jour sur les deux ordinateurs et réessayez.",
-  "linkplay.updatePair": "{name} doit mettre souldew à jour – avec ton propre monde dans ce run (autre version ou édition), les échanges et combats demandent le souldew le plus récent sur chaque ordinateur.",
+  "linkplay.updatePair": "{name} doit mettre souldew à jour – dans ce run, tout le monde ne joue pas la même version ou édition, et les échanges et combats demandent alors le souldew le plus récent sur chaque ordinateur.",
   "linkplay.stalled": "Le link est resté figé une minute – les jeux ne s’entendaient plus, le link a donc été arrêté. Ton jeu reprend là où il en était.",
   "linkplay.stuck": "L’un des jeux reliés s’est arrêté, le link a donc été arrêté. Ton jeu reprend là où il en était. Si cela se reproduit, envoie « Enregistrer le diagnostic » (dans le menu du son) depuis les deux ordinateurs.",
   "linkplay.goUnionRoom": "Retrouvez-vous au Centre Pokémon : comptoir du Club Union (sans fil DS).",

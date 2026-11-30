@@ -22,6 +22,15 @@
   where it was, and until it's done your data stays where it was. The old copy is removed only when you say so. The
   new place survives updates and new shortcuts; if it's on a drive that isn't plugged in, souldew asks instead of
   starting empty. Storage also shows what takes how much space and empties the cache and deleted runs.
+- **Randomized SoulLinks with both editions of a pair.** One of you on Black, the other on White – likewise Red/Blue,
+  Gold/Silver, Ruby/Sapphire, FireRed/LeafGreen, Diamond/Pearl, HeartGold/SoulSilver, Black 2/White 2, X/Y and the
+  other pairs. Until now a randomized run needed the host's very edition. Now the other edition joins too: it gets the
+  host's randomizer settings in a world of its own, and the join says so in one line. Another release of the host's
+  game (another language or revision) joins the same way. Trades and battles work as well – each computer builds the
+  partner's game from its own copy of that edition; if that copy is missing, the link says which one to add. With “Same
+  world for everyone” (the creation assistant now says what each choice means), and for ROM hacks and patches, everyone
+  still needs the very same game. A partner on an older souldew is asked to update instead of getting a game that can't
+  link. The spoilers of a partner on the other edition say their world is their own instead of showing your routes.
 - **3DS: the picture keeps coming when souldew's own connection to the game breaks (#77).** On a Windows PC with
   security software the 3DS game stayed black with “…”, or said “stopped” after a second while it was still running.
   Now souldew connects again by itself, switches to a slower but sturdier way when no picture arrives, and if nothing

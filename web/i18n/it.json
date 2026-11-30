@@ -954,7 +954,7 @@
   "linkplay.rejoinGone": "Nessuno ha risposto: gli altri hanno lasciato il collegamento.",
   "linkplay.rejoinBusy": "I giochi degli altri sono nel mezzo di uno scambio wireless, quindi non puoi rientrare: il collegamento è terminato.",
   "linkplay.older": "{name} ha un souldew più vecchio: scambi e lotte DS richiedono il souldew più recente su ogni computer. Aggiornate souldew su entrambi i computer e riprovate.",
-  "linkplay.updatePair": "{name} deve aggiornare souldew – con il tuo mondo in questa run (un’altra versione o edizione), scambi e lotte richiedono il souldew più recente su ogni computer.",
+  "linkplay.updatePair": "{name} deve aggiornare souldew – in questa run non tutti giocano la stessa versione o edizione, e allora scambi e lotte richiedono il souldew più recente su ogni computer.",
   "linkplay.stalled": "Il collegamento è rimasto fermo per un minuto: i giochi hanno smesso di sentirsi, quindi il collegamento è stato interrotto. Il tuo gioco riprende da dove era.",
   "linkplay.stuck": "Uno dei giochi collegati ha smesso di andare avanti, quindi il collegamento è stato interrotto. Il tuo gioco riprende da dove era. Se succede di nuovo, invia «Salva diagnostica» (nel menu dell’audio) da entrambi i computer.",
   "linkplay.goUnionRoom": "Incontratevi nel Centro Pokémon: al bancone della Sala Unione (wireless DS).",
