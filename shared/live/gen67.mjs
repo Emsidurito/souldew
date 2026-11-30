@@ -176,9 +176,57 @@ export function partyFromRegion(region, gen, bad = null) {
   return party.length ? party : null;
 }
 
-/** Memory regions of a 3DS address-table entry: the party at every known update's address. */
+// ---- the party's order and count ----------------------------------------------------------------------------------
+// The games keep the team as a party object { 6 pointers, u8 count } in front of six Pokémon objects { vtable, → box
+// data, → party stats, … } (checked live in Y 1.0, Omega Ruby 1.0, Sun 1.0 and Ultra Moon 1.0, US cartridges): the
+// party object 0x8C before the first slot's box data, each Pokémon object 0x40 before its own, the slots 0x1E4 apart
+// – the known party address is the first object's box data. The objects never move; rearranging the party in the game
+// (the party menu's "move", Sun 1.0) only swaps the pointers – and the empty slots' pointers too. Read in memory order,
+// the team showed in its old order, and a catch went into an object behind an empty one: it was never read (#79, #81
+// – and why "save, reset, load" helped in X and Omega Ruby, #37: a loaded save builds the objects in order again). So
+// the slots are taken in the order the party object says, as many as its count – when its six pointers point at the six
+// objects (one each) and each object at its own slot; anything else: memory order, as before.
+export const PARTY_LEAD = 0x8c;
+const MON_HEAD = 0x40;
+
+/**
+ * The six slots in the game's order (`whole`: PARTY_LEAD + PARTY_BYTES read at `addr` - PARTY_LEAD, `addr` the party
+ * address): → { region (PARTY_BYTES, the slots after the count empty), count, order (memory slot of each) } – or null
+ * when the party object in front of the slots isn't one.
+ */
+export function orderedSlots(whole, addr) {
+  if (!whole || whole.length < PARTY_LEAD + PARTY_BYTES) return null;
+  const count = whole[0x18];
+  if (count > 6) return null;
+  const order = [];
+  for (let i = 0; i < 6; i++) {
+    const off = u32(whole, i * 4) - (addr - MON_HEAD);
+    const j = off / SLOT_STRIDE;
+    if (off < 0 || !Number.isInteger(j) || j > 5 || order.includes(j)) return null;
+    // (the object points at its own box data and party stats)
+    const obj = PARTY_LEAD - MON_HEAD + j * SLOT_STRIDE;
+    if (u32(whole, obj + 4) !== ((addr + j * SLOT_STRIDE) >>> 0) || u32(whole, obj + 8) !== ((addr + j * SLOT_STRIDE + STATS_OFFSET) >>> 0)) return null;
+    order.push(j);
+  }
+  const region = new Uint8Array(PARTY_BYTES);
+  for (let i = 0; i < count; i++) region.set(whole.subarray(PARTY_LEAD + order[i] * SLOT_STRIDE, PARTY_LEAD + (order[i] + 1) * SLOT_STRIDE), i * SLOT_STRIDE);
+  return { region, count, order };
+}
+
+/** Memory regions of a 3DS address-table entry: the party at every known update's address, its party object in front. */
 export function regions67(entry) {
-  return (entry.partyAddrs || []).map((a) => ({ addr: hex(a.addr ?? a), len: PARTY_BYTES }));
+  return (entry.partyAddrs || []).map((a) => ({ addr: hex(a.addr ?? a) - PARTY_LEAD, len: PARTY_LEAD + PARTY_BYTES }));
+}
+
+/**
+ * The party's six slots at `addr` as the game orders them (orderedSlots), else in memory order – from the region with
+ * the party object when it was read, else the slots alone. → { region, ordered } (region null: nothing read there)
+ */
+function slotsAt(read, addr) {
+  const whole = read(addr - PARTY_LEAD, PARTY_LEAD + PARTY_BYTES);
+  const ord = orderedSlots(whole, addr);
+  if (ord) return { region: ord.region, ordered: ord };
+  return { region: whole ? whole.subarray(PARTY_LEAD) : read(addr, PARTY_BYTES), ordered: null };
 }
 
 // ---- finding the party object (Gen 6) -------------------------------------------------------------------------------
@@ -327,7 +375,12 @@ export function readGen67(entry, read, state = {}) {
   if (!addrs.length) return null;
   const seen = (state.g67Seen ||= {});
   const cands = addrs.map((a, i) => {
-    const region = read(hex(a.addr ?? a), PARTY_BYTES);
+    const { region, ordered } = slotsAt(read, hex(a.addr ?? a));
+    // (diagnostics: the party rearranged in the game – read in the game's order, not memory order; once per order)
+    if (ordered && ordered.order.some((j, k) => j !== k) && state.g67Order !== ordered.order.join('')) {
+      state.g67Order = ordered.order.join('');
+      (state.g67Log ||= []).push({ from: a.version || null, to: a.version || null, why: 'order', order: state.g67Order, count: ordered.count });
+    }
     // (Bad Egg counters per address: the update's addresses are tried in turn)
     const bad = ((state.g67Bad ||= {})[i] ||= {});
     const party = partyFromRegion(region, entry.gen, bad);
@@ -594,12 +647,18 @@ export function readGen67Battle(entry, read, party = null, state = {}) {
  */
 export function probeGen67(entry, read) {
   const addrs = (entry?.partyAddrs || []).map((a) => {
-    const region = read(hex(a.addr ?? a), PARTY_BYTES);
+    const at = hex(a.addr ?? a);
+    const region = read(at, PARTY_BYTES);
     if (!region || region.length < PARTY_BYTES) return { version: a.version || null, slot0: 'unread' };
+    // (the party object in front, when it was read: the game's order of the memory slots and the count – '102/3' – or
+    // 'none' when it isn't one)
+    const whole = read(at - PARTY_LEAD, PARTY_LEAD + PARTY_BYTES);
+    const ord = whole ? orderedSlots(whole, at) : null;
+    const order = whole ? { order: ord ? `${ord.order.join('')}/${ord.count}` : 'none' } : {};
     const raw = slotBytes(region, 0);
-    if (raw.every((b) => b === 0)) return { version: a.version || null, slot0: 'empty' };
-    if (!decryptPK6(raw).checksumOk) return { version: a.version || null, slot0: 'checksum' };
-    return { version: a.version || null, slot0: pk6Mon(raw, entry.gen) ? 'ok' : 'invalid' };
+    if (raw.every((b) => b === 0)) return { version: a.version || null, slot0: 'empty', ...order };
+    if (!decryptPK6(raw).checksumOk) return { version: a.version || null, slot0: 'checksum', ...order };
+    return { version: a.version || null, slot0: pk6Mon(raw, entry.gen) ? 'ok' : 'invalid', ...order };
   });
   const z = entry?.zoneAddr ? read(hex(entry.zoneAddr), 2) : null;
   return { addrs, zone: z && z.length >= 2 ? u16(z, 0) : null };

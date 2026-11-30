@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { decryptPK6, encryptPK6, pk6Mon, slotBytes, partyFromRegion, readGen67, readGen67Battle, runningVersion, SLOT_STRIDE, STATS_OFFSET, BOX_SIZE, PARTY_BYTES, partyObjectAt, scanPartyObjects, ctrPartyPlan, locateCtrParty } from '../shared/live/gen67.mjs';
+import { decryptPK6, encryptPK6, pk6Mon, slotBytes, partyFromRegion, readGen67, readGen67Battle, runningVersion, SLOT_STRIDE, STATS_OFFSET, BOX_SIZE, PARTY_BYTES, partyObjectAt, scanPartyObjects, ctrPartyPlan, locateCtrParty, PARTY_LEAD, orderedSlots, regions67, probeGen67 } from '../shared/live/gen67.mjs';
 import { findEntry, regionsFor, readLiveParty, regionReader, readLiveBattle } from '../shared/live/parse.mjs';
 import { areaLabel } from '../shared/overlay.mjs';
 
@@ -165,7 +165,7 @@ test('addresses: the four 3DS entries, found by title ID or game code, every upd
   const oras = ctr[1].partyAddrs;
   assert.equal(parseInt(oras[0].addr, 16) - parseInt(oras[1].addr, 16), parseInt(oras[0].badges, 16) - parseInt(oras[1].badges, 16));
   const regions = regionsFor(ctr[0]);
-  assert.deepEqual(regions.map((r) => [r.name, r.len]), [['party', PARTY_BYTES], ['party', PARTY_BYTES], ['badges', 1], ['badges', 1], ['battle', 580 * 24], ['battle', 580 * 24], ['zone', 2]]); // (Gen 6: both copies of the battlers, #90)
+  assert.deepEqual(regions.map((r) => [r.name, r.len]), [['party', PARTY_LEAD + PARTY_BYTES], ['party', PARTY_LEAD + PARTY_BYTES], ['badges', 1], ['badges', 1], ['battle', 580 * 24], ['battle', 580 * 24], ['zone', 2]]); // (Gen 6: both copies of the battlers, #90)
   assert.ok(regions.every((r) => r.len <= 32 * 1024), 'each region is one RPC request');
   assert.ok(regions.length <= 16, 'the 3DS host watches at most 16 regions');
   // Gen 7: one battle base and the two flags
@@ -244,7 +244,9 @@ test('Bad Eggs: a slot failing its checksum with the very same bytes is skipped 
 test('the page\'s path: Azahar regions → regionReader → readLiveParty; outside battle no battle panel', () => {
   const sm = findEntry(addresses, { platform: '3ds', titleId: '0004000000164800' });
   const party = ramParty([mon({ species: 722, nick: 'Rowlet', level: 5, hp: 20, maxHp: 20, met: 6 })]);
-  const regions = regionsFor(sm).map((rg) => ({ ...rg, hex: Buffer.from(rg.addr === 0x34195e10 ? party : new Uint8Array(rg.len)).toString('hex') }));
+  const withLead = new Uint8Array(PARTY_LEAD + PARTY_BYTES);
+  withLead.set(party, PARTY_LEAD); // (nothing where the party object is: the slots in memory order)
+  const regions = regionsFor(sm).map((rg) => ({ ...rg, hex: Buffer.from(rg.addr === 0x34195e10 - PARTY_LEAD ? withLead : new Uint8Array(rg.len)).toString('hex') }));
   const res = readLiveParty(sm, regionReader(regions), null, {});
   assert.equal(res.party[0].nickname, 'Rowlet');
   assert.equal(res.party[0].species, 722);
@@ -646,4 +648,89 @@ test('locateCtrParty: the one party object in the heap is found and read next to
   assert.equal(s2.g67Extra, undefined);
   // Gen 7 isn't searched (not checked in a game)
   assert.equal(await locateCtrParty(addresses.games.find((g) => g.id === 'sm'), mem, {}), null);
+});
+
+// ---- the party's order and count (#79, #81, #37) ------------------------------------------------------------------------
+/**
+ * What the game keeps at a party address `addr` (checked live in Y, Omega Ruby, Sun and Ultra Moon 1.0): the party
+ * object { 6 pointers, u8 count } PARTY_LEAD bytes before the first slot, six Pokémon objects { vtable, → box data,
+ * → party stats } 0x40 before their slots. `order[i]`: the memory slot the game's slot i is (the menu's "move" swaps
+ * the pointers); `mons[j]`: the Pokémon in memory slot j.
+ */
+function gameParty(addr, mons, { order = [0, 1, 2, 3, 4, 5], count = mons.filter(Boolean).length, flag = 0 } = {}) {
+  const whole = new Uint8Array(PARTY_LEAD + PARTY_BYTES);
+  for (let i = 0; i < 6; i++) w32(whole, i * 4, addr - 0x40 + order[i] * SLOT_STRIDE);
+  whole[0x18] = count;
+  whole[0x19] = flag;
+  for (let j = 0; j < 6; j++) {
+    const obj = PARTY_LEAD - 0x40 + j * SLOT_STRIDE;
+    w32(whole, obj, 0x006185bc);
+    w32(whole, obj + 4, addr + j * SLOT_STRIDE);
+    w32(whole, obj + 8, addr + j * SLOT_STRIDE + STATS_OFFSET);
+  }
+  const slots = ramParty(mons.map((m) => m || new Uint8Array(BOX_SIZE + 0x1c)));
+  for (let j = 0; j < 6; j++) if (!mons[j]) slots.fill(0, j * SLOT_STRIDE, j * SLOT_STRIDE + 0x40); // (zeros where nothing was)
+  // (between the slots: the next object's head, as in memory)
+  const out = new Uint8Array(whole);
+  for (let j = 0; j < 6; j++) {
+    out.set(slots.subarray(j * SLOT_STRIDE, j * SLOT_STRIDE + BOX_SIZE), PARTY_LEAD + j * SLOT_STRIDE);
+    out.set(slots.subarray(j * SLOT_STRIDE + STATS_OFFSET, j * SLOT_STRIDE + STATS_OFFSET + 0x1c), PARTY_LEAD + j * SLOT_STRIDE + STATS_OFFSET);
+  }
+  return out;
+}
+
+test('the party in the game\'s order (#79, #81): rearranged in the menu, a catch behind an empty slot – what Sun 1.0 did live', () => {
+  const sm = addresses.games.find((g) => g.id === 'sm');
+  const at = 0x34195e10;
+  const rowlet = mon({ ec: 1, pid: 11, species: 722, nick: 'Rowlet', level: 7, hp: 19, maxHp: 26 });
+  const pikipek = mon({ ec: 2, pid: 22, species: 731, nick: 'Pikipek', level: 3, hp: 15, maxHp: 15 });
+  const yungoos = mon({ ec: 3, pid: 33, species: 734, nick: 'Yungoos', level: 3, hp: 10, maxHp: 16 });
+  const caterpie = mon({ ec: 4, pid: 44, species: 10, nick: 'Caterpie', level: 3, hp: 15, maxHp: 15 });
+  const names = (r) => r?.party.map((m) => m.nickname);
+  // a new game, or one just continued: the objects in order
+  const state = {};
+  let mem = { [at - PARTY_LEAD]: gameParty(at, [rowlet, pikipek, yungoos]) };
+  assert.deepEqual(names(readGen67(sm, memory(mem), state)), ['Rowlet', 'Pikipek', 'Yungoos']);
+  assert.equal(state.g67Log, undefined);
+  // Pikipek moved to the front in the party menu: the game swapped the pointers (and the empty slots' – 1 0 2 5 4 3,
+  // the count's byte got a flag beside it: 0x103) – the slots stayed where they were
+  mem = { [at - PARTY_LEAD]: gameParty(at, [rowlet, pikipek, yungoos], { order: [1, 0, 2, 5, 4, 3], flag: 1 }) };
+  assert.deepEqual(names(readGen67(sm, memory(mem), state)), ['Pikipek', 'Rowlet', 'Yungoos']);
+  assert.deepEqual(state.g67Log, [{ from: null, to: null, why: 'order', order: '102543', count: 3 }]);
+  // a Caterpie caught: it went into the object the 4th pointer names – memory slot 5, behind two empty ones; read in
+  // memory order it never showed (souldew read Rowlet, Pikipek, Yungoos until a save and a reload)
+  mem = { [at - PARTY_LEAD]: gameParty(at, [rowlet, pikipek, yungoos, null, null, caterpie], { order: [1, 0, 2, 5, 4, 3], count: 4, flag: 1 }) };
+  assert.deepEqual(names(readGen67(sm, memory(mem), state)), ['Pikipek', 'Rowlet', 'Yungoos', 'Caterpie']);
+  assert.equal(state.g67Log.length, 1, '(the same order: said once)');
+  // one deposited (the count down to 3): confirmed by a second read as before
+  mem = { [at - PARTY_LEAD]: gameParty(at, [rowlet, pikipek, null, null, null, caterpie], { order: [1, 0, 5, 2, 4, 3], count: 3, flag: 1 }) };
+  assert.equal(readGen67(sm, memory(mem), state), null);
+  assert.deepEqual(names(readGen67(sm, memory(mem), state)), ['Pikipek', 'Rowlet', 'Caterpie']);
+  // the diagnostics name the order and the count
+  assert.equal(probeGen67(sm, memory(mem)).addrs[0].order, '105243/3');
+});
+
+test('the party object is used only when it is one – the six objects, one each, each pointing at its own slot; else memory order', () => {
+  const xy = addresses.games.find((g) => g.id === 'xy');
+  const at = 0x08ce1ce8; // (X/Y 1.0 – the same objects in every game; checked in Y, Omega Ruby, Sun, Ultra Moon)
+  const a = mon({ ec: 1, pid: 11, species: 653, nick: 'Fennekin', level: 9 });
+  const b = mon({ ec: 2, pid: 22, species: 661, nick: 'Fletchling' });
+  const good = gameParty(at, [a, b], { order: [1, 0, 2, 3, 4, 5] });
+  const read = (whole) => readGen67(xy, memory({ [at - PARTY_LEAD]: whole }), {}).party.map((m) => m.nickname);
+  assert.deepEqual(read(good), ['Fletchling', 'Fennekin']);
+  const broken = (f) => { const w = new Uint8Array(good); f(w); return read(w); };
+  assert.deepEqual(broken((w) => w.fill(0, 0, 0x1c)), ['Fennekin', 'Fletchling'], 'no party object there (zeros)');
+  assert.deepEqual(broken((w) => w32(w, 0, at - 0x40 + 1 * SLOT_STRIDE + 4)), ['Fennekin', 'Fletchling'], 'a pointer between objects');
+  assert.deepEqual(broken((w) => w32(w, 4, at - 0x40 + 1 * SLOT_STRIDE)), ['Fennekin', 'Fletchling'], 'two pointers at one object');
+  assert.deepEqual(broken((w) => w32(w, 0, at - 0x40 + 6 * SLOT_STRIDE)), ['Fennekin', 'Fletchling'], 'a pointer past the six');
+  assert.deepEqual(broken((w) => { w[0x18] = 7; }), ['Fennekin', 'Fletchling'], 'a count above 6');
+  assert.deepEqual(broken((w) => w32(w, PARTY_LEAD - 0x40 + 4, at + 0x10)), ['Fennekin', 'Fletchling'], 'an object pointing elsewhere (another update\'s layout)');
+  // only the slots read (an older reader, a frame without the party object): memory order
+  assert.deepEqual(readGen67(xy, memory({ [at]: good.subarray(PARTY_LEAD) }), {}).party.map((m) => m.nickname), ['Fennekin', 'Fletchling']);
+  // a count of 0 (no Pokémon yet) – and garbage at another update's address beside it: no team
+  assert.equal(readGen67(xy, memory({ [at - PARTY_LEAD]: gameParty(at, []) }), {}), null);
+  // the regions: the party object in front of every update's slots (one RPC request each, room in the host's 16)
+  assert.deepEqual(regions67(xy).map((r) => [r.addr, r.len]), [[0x08ce1cf8 - PARTY_LEAD, PARTY_LEAD + PARTY_BYTES], [at - PARTY_LEAD, PARTY_LEAD + PARTY_BYTES]]);
+  assert.equal(orderedSlots(good, at).count, 2);
+  assert.equal(orderedSlots(good.subarray(0, 100), at), null);
 });

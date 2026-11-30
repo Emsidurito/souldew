@@ -10,6 +10,11 @@
   address, and two consoles with one address can't see each other. Now every souldew has its own. A game that is still
   running with the old address (started before this update) starts from its last save for the link instead, once;
   restarting the game also does it. Both computers need this version for DS trades and battles.
+- **3DS: catches show up again after you rearrange your team (Sun/Moon, Ultra Sun/Ultra Moon, X/Y, Omega Ruby/Alpha
+  Sapphire – #79, #81, #37).** Once you moved a Pokémon to another spot in the in-game party menu, souldew kept showing
+  your team in its old order, and the next Pokémon you caught never joined it: it was filed as missed after a minute,
+  never counted, and adding it by hand didn't help – only saving, resetting and loading from the title screen fixed it
+  for a while. souldew now reads your team in the order the game shows it, with every Pokémon in it.
 - **Choose where souldew keeps its data (#38).** Everything – runs, saves, the library, settings – always lived on
   the system drive, and a big library or a few 3DS runs could fill a small C: drive with no way out. Now Settings ›
   Games › Storage moves it to any folder or drive: souldew checks the free space first, restarts, copies everything,
