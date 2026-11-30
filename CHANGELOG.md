@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+- **Level caps in randomized games with renamed trainer classes (#70).** With “Randomize trainer class names” on, a
+  random route class could be called “Leader” – in a randomized FireRed the level cap then stayed at 5 for “Gym 1”
+  even after the rival. Now souldew finds the gym leaders of FireRed, LeafGreen, Ruby, Sapphire, Emerald and Gen 3
+  hacks by the badges their battles give, and Diamond, Pearl and Platinum by who they are in the game, whatever their
+  class is called. The caps are right again (with the leader names your game shows); with renamed classes there is no
+  cap after the last badge, because the Elite Four and the champion can't be told apart from other trainers then. A
+  “gym leader” at level 5 found only by the class name is no longer used for a cap.
 - **Big ROM hacks are tracked on slower PCs too (Unbound, Radical Red).** Before live tracking starts, souldew reads
   the game file once (its Pokémon, places, items and types). For a 32 MB hack that took a few seconds on a fast PC but
   could take minutes on a weak laptop while the game was running – and after 3 minutes souldew gave up and read the
