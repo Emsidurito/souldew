@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- **DS games keep the right time after “Where you left off”.** Resuming put the DS clock back to the moment the game
+  was saved – after a night, White 2 said 8 PM in the morning, and time-based evolutions and events came at the wrong
+  hour. Now the DS clock always follows your computer's clock, also when you load a save state.
 - **Big ROM hacks are tracked on slower PCs too (Unbound, Radical Red).** Before live tracking starts, souldew reads
   the game file once (its Pokémon, places, items and types). For a 32 MB hack that took a few seconds on a fast PC but
   could take minutes on a weak laptop while the game was running – and after 3 minutes souldew gave up and read the
