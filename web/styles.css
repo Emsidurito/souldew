@@ -922,6 +922,8 @@ ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .ps-btn:hover, .ps-x:hover { background: var(--shell-3); color: var(--ink); }
 .ps-screen { position: relative; flex: 1; min-height: 0; margin: 0 6px 6px; border-radius: 6px; background: #000; overflow: hidden; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #ffffff08; }
 .ps-screen img, .ps-screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; pointer-events: none; }
+/* the video comes at the game's own size: blown up pixel by pixel, not smeared (ticket #71) */
+.ps-screen video { image-rendering: pixelated; }
 .ps-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; text-align: center; color: var(--ink-3); font-size: 12px; line-height: 1.35; }
 /* a partner's last good frame (views/partnerscreen.mjs Picture): under a video / still that hasn't drawn yet, dimmed
    under the message when the picture stopped – never a black box while the picture is only late */

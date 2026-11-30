@@ -1107,8 +1107,11 @@ export class SyncLink {
         if (!sender) continue;
         const p = sender.getParameters();
         if (!p.encodings?.length) continue; // not negotiated yet → next tick
-        const w = track.getSettings?.().width || 0;
-        Object.assign(p.encodings[0], { maxBitrate, maxFramerate: 15, scaleResolutionDownBy: Math.max(1, w / 384) });
+        const set = track.getSettings?.() || {};
+        const w = set.width || 0;
+        // (like the still pictures: the width of a 4:3 picture – the DS side by side, 512×192, goes out at its own size)
+        const fit = set.height ? Math.min(w, (set.height * 4) / 3) : w;
+        Object.assign(p.encodings[0], { maxBitrate, maxFramerate: 30, scaleResolutionDownBy: Math.max(1, fit / 384) });
         s.limited.add(peer);
         sender.setParameters(p).catch(() => s.limited.delete(peer));
       } catch {

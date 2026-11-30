@@ -858,7 +858,9 @@ async function snapshot({ maxW = 192, type = 'image/jpeg', quality = 0.5 } = {})
   // at the arranged picture's own size at most (the canvas holds it blown up by a whole number)
   const w0 = pic.w || canvas.width;
   const h0 = pic.h || canvas.height;
-  const k = Math.min(1, maxW / w0);
+  // maxW is the width of a 4:3 picture; a wider one (the DS / 3DS screens side by side) may be as tall as that one
+  // – a width cap alone made a side-by-side DS 192×72 for the partners, mush when blown up
+  const k = Math.min(1, maxW / Math.min(w0, (h0 * 4) / 3));
   const c = document.createElement('canvas');
   c.width = Math.round(w0 * k);
   c.height = Math.round(h0 * k);
