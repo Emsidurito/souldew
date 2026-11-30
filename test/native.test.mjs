@@ -502,10 +502,28 @@ test('the real host: a clock cartridge\'s save carries the clock (the 48-byte fo
 const clockOf = (save, n = 8192) => ((save.readUInt32LE(n + 12) | (save.readUInt32LE(n + 16) & 1) << 8) * 86400) + save.readUInt32LE(n + 8) * 3600 + save.readUInt32LE(n + 4) * 60 + save.readUInt32LE(n);
 const SAMEBOY_CLOCK = !!toolsDir && readFileSync(join(toolsDir, `sameboy_libretro.${EXT}`)).includes('sameboy_souldew_clock');
 
+/**
+ * The clock cartridge, and it also writes 0x5A to 0xA001 once at the start. The host hands out a battery save only when
+ * the save memory changed (native/common/cadence.c sram_due – the clock footer alone never makes one: the clock moves
+ * every second, the game's own save doesn't), and the test ROM's counter at 0xA000 can end on the very byte the save
+ * started with. A save handed in with 0xA001 cleared always differs once the game ran – every run hands one out.
+ */
+function markedClockRom() {
+  const r = clockRom();
+  // ld a,0x0A; ld (0x0000),a; ld a,0x5A; ld (0xA001),a; ld hl,0xC000; loop: inc (hl); ld a,(hl); ld (0xA000),a; jr loop
+  r.set([0x3e, 0x0a, 0xea, 0x00, 0x00, 0x3e, 0x5a, 0xea, 0x01, 0xa0, 0x21, 0x00, 0xc0, 0x34, 0x7e, 0xea, 0x00, 0xa0, 0x18, 0xf9], 0x150);
+  return r;
+}
+const unmarked = (save) => {
+  const b = Buffer.from(save);
+  b[1] = 0;
+  return b;
+};
+
 test('the real host: the game clock moves a clock cartridge forward, back again, and a save state comes up at "now + offset"', { skip: (!toolsDir && 'native part not built (npm run native)') || (!SAMEBOY_CLOCK && 'SameBoy without souldew\'s clock patch (npm run native)') }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'sls-native-gameclock-'));
   const run = async (opts) => {
-    const h = startHost(dir, { romBytes: clockRom(), ...opts });
+    const h = startHost(dir, { romBytes: markedClockRom(), ...opts });
     hosts.push(h.p);
     await h.until(() => h.events.some((e) => e.event === 'loaded'));
     h.send(NCMD.STEP, u32(BOOT_FRAMES));
@@ -532,9 +550,10 @@ test('the real host: the game clock moves a clock cartridge forward, back again,
     assert.ok(ahead >= 26 * 3600 + 590 && ahead <= 26 * 3600 + 720, `26 h 10 min later, got ${ahead} s`);
     // the footer keeps the game's time (the computer's + the offset): the next start counts on from there
     assert.ok(Math.abs(Number(out.readBigUInt64LE(8192 + 40)) - (Date.now() / 1000 + 26 * 3600)) < 120);
+    assert.equal(out[1], 0x5a, 'the game ran and wrote its save');
     // back to the computer's time: that save's clock is ahead – turned back by the difference (not standing still for
     // 26 hours, and not reset – the game would ask for the time)
-    writeFileSync(file, out);
+    writeFileSync(file, unmarked(out));
     const backH = await run({ sram: file, clock: 0, takeState: true });
     out = backH.srams.at(-1);
     const back = clockOf(out) - was;
