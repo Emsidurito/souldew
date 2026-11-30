@@ -50,10 +50,10 @@ export const SETTINGS = [
   { id: 'native', section: 'play', keys: ['set.native', 'set.nativeHint'], kw: 'fast player emulator melonds mgba sameboy libretro performance speed core schneller player lecteur rapide reproductor rápido' },
   { id: 'engine', section: 'play', keys: ['set.engine', 'set.engineHint'], kw: 'souldew engine beta trade battle link cable tausch kampf échange combat intercambio combate scambio lotta' },
   // Controls
-  { id: 'keyboard', section: 'controls', keys: ['set.keyboard', 'set.controlsText2', 'ctl.presets', 'guide.shortcuts', 'ctl.sneakHint'],
+  { id: 'keyboard', section: 'controls', keys: ['set.keyboard', 'set.controlsText2', 'ctl.presets', 'guide.shortcuts', 'ctl.sneakHint', 'ctl.stickHint'],
     kw: 'keys keyboard key bindings keybindings remap rebind wasd arrows zqsd azerty tastatur tasten tastenbelegung clavier touches teclado teclas tastiera tasti '
       + `shortcut shortcuts hotkey hotkeys ${TURBO} pause screenshot quick save load state mute fullscreen reset kurzbefehl tastenkürzel raccourci atajo scorciatoia `
-      + 'circle pad half tilt sneak walk slowly 3ds schleichen' },
+      + 'circle pad half tilt sneak walk slowly 3ds schleichen d-pad dpad steuerkreuz schiebepad croix pad circulaire cruceta run skates rollschuhe x y' },
   { id: 'controller', section: 'controls', keys: ['pad.title', 'pad.text', 'pad.use', 'pad.layouts', 'pad.sneak'],
     kw: 'gamepad game pad joystick joypad pad xbox playstation ps4 ps5 dualsense dualshock switch pro joy-con 8bitdo steam deck bluetooth usb bindings remap manette mando' },
   { id: 'pad-nav', section: 'controls', keys: ['pad.nav', 'pad.navHint'], kw: 'gamepad controller joystick navigate navigation menus couch big picture d-pad manette mando' },

@@ -9,6 +9,7 @@ import {
   progression, pairState, setEncounter, markDead, revive, markExtraDead, party, live, counts, checks, feedList, feed, feedText, causeText, msg, areaName, joinNames,
   players as getPlayers, rules as getRules, levelCap, dupeOf, resumeRun, slotsOf, encounter, openAreas, runStats, isNuzlocke, logRulesChange,
   stampLivesChange, allowedRulesPatch, hostSlotOf, canEditRules, lives as getLives, livesFor, lastWildAt, genOfRun, shinyNote, beforeBalls, linkCandidates,
+  liveFresh,
 } from '../lib/run.mjs';
 import { writeHostRules } from '../lib/hostrules.mjs';
 import { PartyPanel, PartyGrid, TeamColumns, unhatched } from './party.mjs';
@@ -417,7 +418,15 @@ function LiveTab({ warnings }) {
   const unassigned = slots.flatMap((s) => teams[s].filter((m) => !m.area).map((m) => ({ mons: { [s]: m } })));
   const deadPair = (m) => !!m.area && pairState(doc, m.area, slots).state === 'dead';
   const areaOf = (m) => (m.area ? areaName(doc, manifest, m.area) : t('board.unlinked', 'unassigned'));
-  const who = (s) => html`<div class=${`pair-who who-${s}`}><span title=${names[s].name}>${names[s].name}</span><span class="tiny faint">${teams[s].length}/6</span></div>`;
+  // a team not read for a while (the player stopped, their tracking doesn't arrive – #58): the team as last seen, said so
+  const staleNote = (s) => {
+    const at = live(doc, s)?.at;
+    return at && !liveFresh(doc, s) ? t('board.lastSeen', 'last seen {ago}', { ago: ago(at) }) : null;
+  };
+  const notes = Object.fromEntries(slots.map((s) => [s, staleNote(s)]));
+  const who = (s) => html`<div class=${`pair-who who-${s}`}><span title=${names[s].name}>${names[s].name}</span>
+    ${notes[s] && html`<span class="tiny stale-team" title=${t('board.lastSeenHint', 'The team as it was when this game was last read – it may have changed since.')}>${notes[s]}</span>`}
+    <span class="tiny faint">${teams[s].length}/6</span></div>`;
   const pairs = html`<div class="pairboard">
     ${slots.length === 2
       ? html`<div class="pair-row pair-head">${who(slots[0])}<span class="pair-gap"></span>${who(slots[1])}</div>`
@@ -425,7 +434,7 @@ function LiveTab({ warnings }) {
     ${rows.map((r) => html`<${GroupRow} key=${r.area} ...${r} leads=${leads} onPick=${pick} />`)}
     ${unassigned.map((r, i) => html`<${GroupRow} key=${`u${i}`} ...${r} leads=${leads} onPick=${pick} />`)}
   </div>`;
-  const teamsView = html`<${TeamColumns} slots=${slots} teams=${teams} names=${Object.fromEntries(slots.map((s) => [s, names[s].name]))} gen=${runData.gen} me=${me}
+  const teamsView = html`<${TeamColumns} slots=${slots} teams=${teams} names=${Object.fromEntries(slots.map((s) => [s, names[s].name]))} gen=${runData.gen} me=${me} notes=${notes}
     typesOf=${(id, s) => runData.types(id, s)} caption=${areaOf} isDead=${deadPair} onPick=${pick} />`;
   const empty = rows.length + unassigned.length === 0;
   const shown = detail && ((detail.key && teams[detail.slot]?.find((m) => m.key === detail.key)) || (!detail.key && detail.mon));

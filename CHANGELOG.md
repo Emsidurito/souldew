@@ -4,6 +4,35 @@
 
 ## Unreleased
 
+- **Pokémon from later generations can be entered by hand.** The Pokémon list when entering an encounter only went
+  up to the game's own generation – in a ROM hack with newer Pokémon (a Gen 5 hack with a Gen 6 starter, say) they
+  couldn't be picked. Your game's Pokémon still come first; when your search also matches newer ones, “Show all
+  Pokémon” at the end of the list opens all 1025.
+- **No more false “dead pair still in the team” for a partner who isn't playing (#58).** The Live tab showed every
+  player's last known team as their current one, however old it was – when a partner had stopped playing (or their
+  tracking wasn't arriving), long-gone dead pairs stood “in the team” and each raised a red rule warning. Now these
+  warnings only count teams that are being read right now, and a team that hasn't been read for a while says so in the
+  Pairs and Teams views: “last seen 2 hours ago”.
+- **A run copied to another computer keeps your progress (#58).** Which player you are in a run was only remembered by
+  the app on that computer. Copy the run folder to a new computer and souldew guessed the first player – and showed
+  another player's game, as if all progress was gone. Now your player is kept in the run folder too (each computer its
+  own, so two computers sharing a folder don't mix up), and when souldew doesn't know it asks “Which player are you?” –
+  with the player the other computer played as offered first – instead of guessing. (“Where you left off” is not part
+  of the run folder yet: the game continues from your last in-game save there.)
+- **3DS on the keyboard: walk with the D-pad in X / Y and Omega Ruby / Alpha Sapphire (#69).** The arrow keys pressed
+  the D-pad and tilted the Circle Pad all the way at the same time – made for Sun / Moon, which walk with the Circle
+  Pad. In X / Y and Omega Ruby / Alpha Sapphire that meant running or roller skates all the time, never walking. Now the
+  arrow keys press only the D-pad there, and still move the Circle Pad in Sun / Moon and Ultra Sun / Ultra Moon. The
+  Circle Pad can also have keys of its own (Settings › Controls, “Circle Pad ↑ ↓ ← →”) – to run or skate in X / Y; then
+  the arrow keys are only the D-pad in every game. Your own key settings stay as they were, the half-tilt key still
+  sneaks, and controllers work as before.
+- **Level caps in randomized games with renamed trainer classes (#70).** With “Randomize trainer class names” on, a
+  random route class could be called “Leader” – in a randomized FireRed the level cap then stayed at 5 for “Gym 1”
+  even after the rival. Now souldew finds the gym leaders of FireRed, LeafGreen, Ruby, Sapphire, Emerald and Gen 3
+  hacks by the badges their battles give, and Diamond, Pearl and Platinum by who they are in the game, whatever their
+  class is called. The caps are right again (with the leader names your game shows); with renamed classes there is no
+  cap after the last badge, because the Elite Four and the champion can't be told apart from other trainers then. A
+  “gym leader” at level 5 found only by the class name is no longer used for a cap.
 - **Big ROM hacks are tracked on slower PCs too (Unbound, Radical Red).** Before live tracking starts, souldew reads
   the game file once (its Pokémon, places, items and types). For a 32 MB hack that took a few seconds on a fast PC but
   could take minutes on a weak laptop while the game was running – and after 3 minutes souldew gave up and read the

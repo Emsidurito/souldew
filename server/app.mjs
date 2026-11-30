@@ -24,6 +24,7 @@ import { packFormatState, packMinVersion } from '../shared/runpack.mjs';
 import { okLibraryId } from '../shared/playtogether.mjs';
 import { isHostKey, unsigned } from '../shared/hostrules.mjs';
 import { signRules, isHostComputer } from './lib/hostkey.mjs';
+import { myRunSlot, setMyRunSlot } from './lib/runme.mjs';
 import { shinyThreshold } from '../shared/shiny.mjs';
 import { buildRun, listRuns, readManifest, writeManifest, runDir, runPack, runSummary, trashRun, checkPack, stripLocalRules, isDiscordWebhook, mergeDocEntries, renamePlayers } from './lib/build.mjs';
 import { SaveWatcher, saveParser, isHgssGame } from './lib/savewatch.mjs';
@@ -1032,7 +1033,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       java: detectJava(),
       upr: uprStatus(),
       emulators: Object.fromEntries(Object.entries(EMULATORS).map(([id, e]) => [id, { name: e.name, systems: e.systems, live: e.live, ...detectEmulator(id, config.emulatorPaths?.[id]) }])),
-      runs: listRuns().map((m) => ({ id: m.id, name: m.name, createdAt: m.createdAt, updatedAt: m.updatedAt, mode: runMode(m), players: m.players, outputs: m.outputs, imported: !!m.imported, game: m.game || null, randomized: m.randomizer?.enabled !== false, summary: runSummary(m.id, m) })),
+      runs: listRuns().map((m) => ({ id: m.id, name: m.name, createdAt: m.createdAt, updatedAt: m.updatedAt, mode: runMode(m), players: m.players, outputs: m.outputs, imported: !!m.imported, game: m.game || null, randomized: m.randomizer?.enabled !== false, summary: runSummary(m.id, m), me: myRunSlot(m) })),
       live: live.status(),
       ctr: (() => {
         const tl = ctrToolsNow();
@@ -1423,7 +1424,12 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     const manifest = readManifest(m[1]);
     if (!manifest) throw httpError(404, 'Run not found', 'runNotFound');
     const defaultSaves = Object.fromEntries(slotsOf(manifest).map((s) => [s, defaultSavePath(manifest, s)]));
-    return { ...manifest, pack: runPack(manifest), watch: watchStatus(m[1], manifest), defaultSaves };
+    return { ...manifest, pack: runPack(manifest), watch: watchStatus(m[1], manifest), defaultSaves, me: myRunSlot(manifest) };
+  });
+  // which player plays the run on this computer (server/lib/runme.mjs – kept in the run folder, ticket #58): { slot }
+  route('PUT', /^\/api\/runs\/([a-f0-9]{8})\/me$/, async (req, m) => {
+    const { slot } = await readBody(req);
+    return setMyRunSlot(m[1], String(slot || ''));
   });
 
   // Delete = move the run folder to runs/.trash (recoverable by hand), forget watches / lastRun.
@@ -2440,7 +2446,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   });
 }
 
-/** What config.pads.map may bind (web/lib/controls.mjs): the game buttons (BUTTONS) and the controller shortcuts
+/** What config.pads.map may bind (web/lib/controls.mjs): the game buttons (BUTTONS – not the 3DS Circle Pad keys, keyboard only) and the controller shortcuts
  *  (PAD_HOTKEY_IDS – fast-forward hold/toggle, turbo, pause). test/server-fixes.test.mjs keeps the two lists equal. */
 export const PAD_MAP_IDS = new Set(['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'start', 'select', 'sneak', 'ffHold', 'ffToggle', 'turbo', 'pause']);
 

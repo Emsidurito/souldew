@@ -338,6 +338,7 @@ test('"a missed encounter costs the whole pair" off: the partner’s catch is no
   d.set('enc:route-29:p1', { outcome: 'missed' });
   d.set('enc:route-29:p2', { outcome: 'caught', species: 16 });
   d.set('party:p2', ['route-29']);
+  d.set('live:p2', { source: 'live', party: [], at: Date.now() }); // (p2 is playing: a team read right now)
   const rd = { types: () => ['normal'], familyRoot: (id) => id };
   const failed = (doc) => R.checks(doc, HG, rd).some((c) => c.area === 'route-29' && c.level === 'error');
   assert.equal(failed(d), true);
