@@ -1424,7 +1424,7 @@ export function applyTogether(doc, manifest, slot, snap) {
  * clear: the same species or evolution line, met at that encounter's place (the starter: the only Pokémon of its line
  * in the game), and no other untracked Pokémon of the game fits that encounter as well.
  */
-function looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, extras, fromIntro, imp }) {
+function looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, extras, fromIntro, imp, pcKnown = false }) {
   const loose = [];
   for (const a of prog) {
     if (a.kind && a.kind !== 'area') continue;
@@ -1439,9 +1439,36 @@ function looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, 
     if (l.area === 'starter') return untracked.filter((x) => family(x.species) === family(l.enc.species)).length === 1;
     return m.metLocation != null && areaForCatch(doc, manifest, gen, m.metLocation, { create: false }) === l.area;
   };
+  // #92 (Alpha Sapphire): the place the game recorded can be another area than the one the catch was entered under (the
+  // 3DS games name many places their own way). Then the encounter takes its Pokémon all the same when nothing else is
+  // possible: the only encounter of that line entered by hand, the only untracked Pokémon of that line in the game (no
+  // egg, no trade or event), a level that doesn't contradict the one entered (not below the level it was met at, not
+  // above the one it has), and a Pokémon that can't be an encounter where it was met – that area holds this player's
+  // encounter already, or the dupes clause gives that slot to this very encounter. Where the PC wasn't read (`pcKnown`
+  // false – the 3DS games, a Gen 1/2 game's other boxes) another Pokémon of that line could wait there: then the level
+  // entered must be the one the game says it was met at. (A Pokémon met at a free area is left to be filed there, as
+  // before; two that fit: nothing.)
+  const sameLine = (a, b) => a === b || family(a) === family(b);
+  const lines = new Map(loose.map((l) => [l, loose.filter((x) => sameLine(x.enc.species, l.enc.species)).length]));
+  const elsewhere = (l, m, writes) => {
+    if (l.area === 'starter' || lines.get(l) !== 1) return false;
+    const line = untracked.filter((x) => sameLine(x.species, l.enc.species));
+    if (line.length !== 1 || line[0] !== m || hatchedMon(gen, m) || m.metLocation == null) return false;
+    if ((gen === 4 || gen === 5) && m.metLocation >= 2000) return false; // (a trade or an event: Gen 4/5 special places)
+    if (gen >= 6 && m.metLocation >= 30000) return false; // (Gen 6/7: link trade 30001+, events 40001+, 60001+)
+    const lv = Number(l.enc.level) || 0;
+    if (lv && ((m.metLevel && lv < m.metLevel) || (m.level && lv > m.level))) return false;
+    if (!pcKnown && !(lv && lv === m.metLevel)) return false;
+    const met = areaForCatch(doc, manifest, gen, m.metLocation, { create: false });
+    if (!met || met === l.area) return false;
+    if (encounter(doc, met, slot) || writes[`enc:${met}:${slot}`]) return true;
+    const d = dupeInPass(doc, manifest, rd, m.species, slot, met, writes);
+    return !!d && !d.missed && d.area === l.area && d.slot === slot;
+  };
   return (m, writes) => {
     if (!untracked.includes(m)) return undefined;
-    const i = loose.findIndex((l) => fits(l, m) && untracked.filter((x) => fits(l, x)).length === 1);
+    let i = loose.findIndex((l) => fits(l, m) && untracked.filter((x) => fits(l, x)).length === 1);
+    if (i < 0) i = loose.findIndex((l) => elsewhere(l, m, writes));
     if (i < 0) return undefined;
     const [l] = loose.splice(i, 1);
     const enc = { ...l.enc, key: m.key, ...(m.metLocation != null && l.enc.metLocation == null ? { metLocation: m.metLocation } : {}) };
@@ -1557,7 +1584,7 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
   let caughtNew = false; // a new Pokémon that is no starter, egg or gift – it took a Poké Ball (the bag can't always be read)
   const autoDeath = auto && r.autoDeath && snap.source === 'live';
   const fellOnCatch = []; // new catches already at 0 HP: they die once their encounter is written
-  const linkLoose = looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, extras, fromIntro, imp });
+  const linkLoose = looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, extras, fromIntro, imp, pcKnown: Array.isArray(snap.boxes) });
 
   for (const m of all) {
     if (m.isEgg || !m.species) continue;

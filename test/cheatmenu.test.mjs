@@ -194,7 +194,8 @@ test('Gen 2: the balls into the Ball pocket – its 12 slots, never past them in
   bad.poke(0xd5b7, [0, 0xff]);
   bad.poke(0xd5e1, [0, 0xff]);
   bad.poke(balls, [13, ...Array.from({ length: 13 }, () => [0x05, 1]).flat(), 0xff]);
-  assert.deepEqual(applyCheat('pokeBall', GOLD, bad, {}), { error: 'notFound' });
+  assert.deepEqual(applyCheat('pokeBall', GOLD, bad, {}), { error: 'notFound', why: 'balls' });
+  assert.equal(bad.writes, 0);
 });
 
 /** A Gen 3 bag behind the save block pointers (Emerald / FireRed), quantities XOR the key's low half, money XOR all of it. */

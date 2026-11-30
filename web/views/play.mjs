@@ -855,7 +855,11 @@ export function GameSession({ session, mode }) {
         const e = emu();
         const bytes = e?.ready ? e.getSave() : null;
         // a never-written cartridge (all 0xFF / 0x00) is not a save – don't put it on disk
-        return bytes?.length && !blank(bytes) ? bytes : null;
+        const ok = bytes?.length && !blank(bytes) ? bytes : null;
+        // (Gen 2 keeps the PC box chosen in Bill's PC in the cartridge's RAM: the live reader takes it from here –
+        // shared/live/parse.mjs readBoxGB2; a catch with a full team is written there at once)
+        if (ok) state.gbSram = ok;
+        return ok;
       } catch {
         return null; // emulator busy – next round
       }
