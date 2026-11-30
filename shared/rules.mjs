@@ -61,9 +61,9 @@ export const DEFAULT_RULES = {
 /**
  * The cheats a run's rules allow one by one (shared/live/cheats.mjs CHEATS names each cheat's group): Rare Candies, Max
  * Repels, the Master Ball, the other Poké Balls (Poké Ball, Ultra Ball), healing items (Full Restore, Revive, Max
- * Revive), money.
+ * Revive), money, Battle Points (the 3DS games that show them; 3.0.2 – an older app leaves the group out of a list).
  */
-export const CHEAT_GROUPS = ['rareCandy', 'maxRepel', 'masterBall', 'balls', 'healing', 'money'];
+export const CHEAT_GROUPS = ['rareCandy', 'maxRepel', 'masterBall', 'balls', 'healing', 'money', 'bp'];
 
 /**
  * What a run from before 3.0 allowed with its cheats rule – the two cheats there were ("Allow cheats (Rare Candies, Max

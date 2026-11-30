@@ -50,7 +50,8 @@ export const MAX_REVIVE = { 1: 0x36, 2: 0x28, 3: 25, 4: 29, 5: 29, 6: 29, 7: 29 
  * allow or not (shared/rules.mjs cheatSet). Rare Candies (99: enough for any level cap) and Max Repels (ten: 2500
  * steps) came first and are offered wherever souldew knows the bag; every other cheat (`checked`) only in the games
  * where it was checked in the running game (checkedLive) – elsewhere it is left out rather than written untried.
- * `money`: the money, added or set to the most the game holds (moneyCheat).
+ * `money`: the money, added or set to the most the game holds (moneyCheat); `bp`: the Battle Points the same way (bpCheat
+ * – the 3DS games that show them on the trainer card).
  */
 export const CHEATS = {
   rareCandy: { items: RARE_CANDY, pocket: null, count: 99, key: 'rare-candy', en: 'Rare Candy', group: 'rareCandy' },
@@ -62,6 +63,7 @@ export const CHEATS = {
   revive: { items: REVIVE, pocket: null, count: 10, key: 'revive', en: 'Revive', group: 'healing', checked: true },
   maxRevive: { items: MAX_REVIVE, pocket: null, count: 10, key: 'max-revive', en: 'Max Revive', group: 'healing', checked: true },
   money: { money: true, group: 'money', checked: true },
+  bp: { bp: true, group: 'bp', checked: true },
 };
 
 /** Does a run with these rules (shared/rules.mjs cheats, cheatSet) allow this cheat? */
@@ -70,9 +72,16 @@ export const cheatAllowed = (rules, id) => !!CHEATS[id] && cheatGroups(rules).in
 /** How many of an item one use adds – the play screen's choice. */
 export const CHEAT_AMOUNTS = [1, 10, 99];
 
-/** The money cheat's steps (₽ added) – and 'max', the most any of these games holds. */
+/** The money cheat's steps (₽ added) – and 'max', the most the game holds (moneyMax). */
 export const MONEY_STEPS = [1000, 10000, 100000, 'max'];
+/** The most money the Game Boy, GBA and DS games hold – the 3DS games hold ₽9,999,999 (MONEY_MAX_3DS). */
 export const MONEY_MAX = 999999;
+export const MONEY_MAX_3DS = 9999999;
+/** The most money this game holds (₽999,999 up to the DS, ₽9,999,999 on the 3DS – the trainer card shows seven digits). */
+export const moneyMax = (entry) => (entry?.gen >= 6 ? MONEY_MAX_3DS : MONEY_MAX);
+/** The Battle Points cheat's steps – and 'max', the most the games hold (9,999 – the trainer card's four digits). */
+export const BP_STEPS = [100, 1000, 'max'];
+export const BP_MAX = 9999;
 
 // Gen 1/2: a count byte, then (id, quantity) pairs closed by 0xFF. Bag 20 slots, 99 per slot (pokered
 // constants/menu_constants.asm BAG_ITEM_CAPACITY, pokecrystal constants/item_data_constants.asm MAX_ITEMS / MAX_ITEM_STACK).
@@ -125,11 +134,23 @@ const DS = {
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const MED67 = new Set([...range(17, 54), 65, 66, 67, 134, 504, ...range(565, 571), 591, 645, 708, 709, 852]); // PKHeX ItemStorage6XY/6AO/7SM Medicine
 const TM67 = new Set([...range(328, 425), 618, 619, 620, ...range(690, 694), 737]); // TMs, HMs (ORAS: 425, 737)
+// The money and the Battle Points: the save data's Misc block, which the game keeps in the same heap block as the bag – a
+// fixed distance after it (`misc`: { off from the bag, money: its offset in the block, bp: [offset, bytes] }; PKHeX
+// Misc6XY / Misc6AO / Misc7 – money at +8 / +8 / +4, BP at +0x3C (u16) / +0x30 (u16) / +0x11C (u32)). Found and checked
+// live in souldew's 3DS host (US cartridges, version 1.0): Y (Misc 0x08C6A694), Omega Ruby (0x08C6DDC8), Sun
+// (0x330D8FBC), Ultra Moon (0x3301520C): a value written there lands at the same place of the Misc block in the game's
+// save (`main` +0x4200 / +0x4200 / +0x4000 / +0x4400 – in Sun the whole block matched byte for byte), shows on the
+// trainer card (Y: money; Omega Ruby, Sun: money and BP – up to ₽9,999,999 and 9,999 BP) and is back at the same address
+// after an in-game save, a cold boot and Continue (Ultra Moon: saved and loaded back – its trainer card comes later in
+// the story than the test game reached). Only in the game without an update, and from the bag at that version's
+// address (`at`): an update (X/Y 1.5, ORAS 1.4 – Multi-PokemonFramework's money addresses agree, but never checked; Sun/
+// Moon 1.2) or a bag found by the search gets neither. X/Y show no Battle Points before the Battle Maison (after the
+// story): not offered there.
 const CTR = {
-  xy: { gen: 6, maxId: 717, size: 0xb88, pockets: { items: [0x000, 400], key: [0x640, 96], tm: [0x7c0, 106], medicine: [0x968, 64], berries: [0xa68, 72] } },
-  oras: { gen: 6, maxId: 775, size: 0xb90, pockets: { items: [0x000, 400], key: [0x640, 96], tm: [0x7c0, 108], medicine: [0x970, 64], berries: [0xa70, 72] } },
-  sm: { gen: 7, maxId: 920, size: 0xde0, table: true, pockets: { items: [0x000, 430], key: [0x6b8, 184], tm: [0x998, 108], medicine: [0xb48, 64], berries: [0xc48, 72], z: [0xd68, 30] } },
-  usum: { gen: 7, maxId: 959, size: 0xe28, table: true, pockets: { items: [0x000, 427], key: [0x6ac, 198], tm: [0x9c4, 108], medicine: [0xb74, 60], berries: [0xc64, 67], z: [0xd70, 35], battle: [0xdfc, 11] } },
+  xy: { gen: 6, maxId: 717, size: 0xb88, misc: { at: [0x08c67554], off: 0x3140, money: 8 }, pockets: { items: [0x000, 400], key: [0x640, 96], tm: [0x7c0, 106], medicine: [0x968, 64], berries: [0xa68, 72] } },
+  oras: { gen: 6, maxId: 775, size: 0xb90, misc: { at: [0x08c6ac80], off: 0x3148, money: 8, bp: [0x30, 2] }, pockets: { items: [0x000, 400], key: [0x640, 96], tm: [0x7c0, 108], medicine: [0x970, 64], berries: [0xa70, 72] } },
+  sm: { gen: 7, maxId: 920, size: 0xde0, table: true, misc: { at: [0x330d5934], off: 0x3688, money: 4, bp: [0x11c, 4] }, pockets: { items: [0x000, 430], key: [0x6b8, 184], tm: [0x998, 108], medicine: [0xb48, 64], berries: [0xc48, 72], z: [0xd68, 30] } },
+  usum: { gen: 7, maxId: 959, size: 0xe28, table: true, misc: { at: [0x33011934], off: 0x38d8, money: 4, bp: [0x11c, 4] }, pockets: { items: [0x000, 427], key: [0x6ac, 198], tm: [0x9c4, 108], medicine: [0xb74, 60], berries: [0xc64, 67], z: [0xd70, 35], battle: [0xdfc, 11] } },
 };
 const ctrLen = (L) => L.size + Object.keys(L.pockets).length * 4; // the block and the pointer table behind it
 const hex = (v) => `0x${(v >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
@@ -146,8 +167,11 @@ function ctrBags(entry, state) {
 export function cheatRegions(entry) {
   const L = layoutOf(entry);
   if (L?.kind !== 'ctr') return [];
-  return ctrBags(entry, null).map((addr) => ({ addr, len: ctrLen(L), name: 'bag' }));
+  return [...ctrBags(entry, null).map((addr) => ({ addr, len: ctrLen(L), name: 'bag' })),
+    ...(L.misc?.at || []).map((bag) => ({ addr: bag + L.misc.off, len: miscLen(L), name: 'money' }))];
 }
+/** The part of the Misc block the money and Battle Points cheats read. */
+const miscLen = (L) => Math.max(L.misc.money + 4, L.misc.bp ? L.misc.bp[0] + L.misc.bp[1] : 0);
 
 function layoutOf(entry) {
   if (!entry) return null;
@@ -223,6 +247,7 @@ export function cheatSupported(entry, cheat = 'rareCandy', { untried = false } =
   const c = CHEATS[cheat];
   if (!c || !entry) return false;
   if (c.money) return moneySupported(entry, { untried });
+  if (c.bp) return bpSupported(entry);
   if (!layoutOf(entry) || !c.items[entry.gen]) return false;
   return untried || !c.checked || checkedLive(entry);
 }
@@ -955,6 +980,7 @@ export function applyCheat(id, entry, mem, state, { amount, untried = false } = 
   if (!c || !cheatSupported(entry, id, { untried })) return { error: 'unsupported' };
   if (!cheatIdle(entry, mem.read)) return { error: 'busy' };
   if (c.money) return moneyCheat(entry, mem, state, amount ?? MONEY_STEPS[0], { untried });
+  if (c.bp) return bpCheat(entry, mem, state, amount ?? BP_STEPS[0]);
   const n = Number.isInteger(amount) && amount > 0 ? Math.min(999, amount) : c.count;
   // (a DS bag with nothing in it yet – Diamond right after the starter, Black before the Town Map – where it can only be
   // the bag: emptyBagOk)
@@ -969,10 +995,10 @@ export function applyCheat(id, entry, mem, state, { amount, untried = false } = 
 /**
  * The games whose money the cheat was checked in, in the running game (scripts/rom-matrix.mjs --cheats): read, added,
  * set to the most and read back. By the addresses.json entry (Pearl, LeafGreen, the other-language FireRed/LeafGreen:
- * the same addresses as the game tried). Not here: the 3DS games (their money isn't known), and any game found
- * through a search or with moved RAM (a hack, another-language DS game).
+ * the same addresses as the game tried) – and the 3DS games, checked in souldew's 3DS host (CTR `misc`). Not here: any
+ * game found through a search or with moved RAM (a hack, another-language DS game).
  */
-const MONEY_CHECKED = new Set(['red_us', 'blue_us', 'yellow_us', 'gold_us', 'silver_us', 'crystal_us', 'ruby_us', 'sapphire_us', 'ruby_de', 'sapphire_de',
+const MONEY_CHECKED = new Set(['xy', 'oras', 'sm', 'usum', 'red_us', 'blue_us', 'yellow_us', 'gold_us', 'silver_us', 'crystal_us', 'ruby_us', 'sapphire_us', 'ruby_de', 'sapphire_de',
   'emerald_us', 'emerald_de', 'firered_us', 'leafgreen_us', 'firered_eu', 'leafgreen_eu', 'diamond_us', 'pearl_us', 'platinum_us', 'heartgold_us', 'soulsilver_us',
   'black_us', 'white_us', 'black2_us', 'white2_us']);
 
@@ -982,7 +1008,39 @@ export function moneySupported(entry, { untried = false } = {}) {
   if (!L || (!untried && !MONEY_CHECKED.has(String(entry.id || '')))) return false;
   if (L.kind === 'gba') return !L.found;
   if (L.kind === 'gb' || L.kind === 'ds') return !!gameOfEntry(entry);
-  return false;
+  return L.kind === 'ctr' && !!L.misc;
+}
+
+/** Can this game's Battle Points be changed – a 3DS game whose trainer card showed them (CTR `misc.bp`)? */
+export function bpSupported(entry) {
+  const L = layoutOf(entry);
+  return L?.kind === 'ctr' && !!L.misc?.bp && MONEY_CHECKED.has(String(entry.id || ''));
+}
+
+/**
+ * A 3DS game's Misc block, in the game without an update only (state.ctrVersion '1.0' – the version it was checked in):
+ * the bag has to check out at that version's address (CTR `misc.at`; empty there is fine – a new game's bag), then the
+ * money (`what` 'money') or the Battle Points ('bp') lie a fixed distance after it → { addr, value, encode, max } |
+ * { why: 'update' } (the game runs an update, or souldew can't tell) | null (no bag there, or a value the game can't
+ * hold).
+ */
+function ctrMisc(L, read, what, state) {
+  const M = L.misc;
+  if (!M || (what === 'bp' && !M.bp)) return null;
+  if (state?.ctrVersion !== '1.0') return { why: 'update' };
+  for (const bag of M.at) {
+    const c = ctrCheck(L, bag, read);
+    if (!c.ok && c.why !== 'empty') continue;
+    const [off, n] = what === 'bp' ? M.bp : [M.money, 4];
+    const addr = bag + M.off + off;
+    const b = read(addr, n);
+    if (!b) return null;
+    const value = n === 2 ? u16le(b, 0) : u32le(b, 0);
+    const max = what === 'bp' ? BP_MAX : MONEY_MAX_3DS;
+    if (value > max) return null;
+    return { addr, value, max, encode: (v) => (n === 2 ? le16(v) : [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, v >>> 24]) };
+  }
+  return null;
 }
 
 /**
@@ -999,6 +1057,7 @@ const MONEY_FROM_PARTY5 = { black: 0x21200 - 0x18e00, white: 0x21200 - 0x18e00, 
 async function locateMoneyFor(entry, read, state) {
   const L = layoutOf(entry);
   if (!L) return null;
+  if (L.kind === 'ctr') return ctrMisc(L, read, 'money', state);
   if (L.kind === 'gba') {
     const G = L.found ? null : L;
     const bag = G && gbaBag(G, read);
@@ -1039,9 +1098,9 @@ async function locateMoneyFor(entry, read, state) {
 }
 
 /**
- * The money cheat: `amount` ₽ more (capped at ₽999,999), or 'max' – set to ₽999,999. Written and read back like the
- * items (commit). → a Promise of { ok: true, before, after, added } | { error: 'unsupported' | 'notFound' | 'max' |
- * 'changed' | 'write', why? }. `entry`, `mem`, `state` as for addItem.
+ * The money cheat: `amount` ₽ more (capped at the most the game holds – moneyMax), or 'max' – set to that. Written and
+ * read back like the items (commit). → a Promise of { ok: true, before, after, added } | { error: 'unsupported' |
+ * 'notFound' | 'max' | 'changed' | 'write', why? }. `entry`, `mem`, `state` as for addItem.
  */
 export async function moneyCheat(entry, mem, state, amount, { untried = false } = {}) {
   if (!moneySupported(entry, { untried })) return { error: 'unsupported' };
@@ -1053,10 +1112,33 @@ export async function moneyCheat(entry, mem, state, amount, { untried = false } 
   } catch {
     at = null;
   }
-  if (!at) return { error: 'notFound' };
-  const after = max ? MONEY_MAX : Math.min(MONEY_MAX, at.value + amount);
+  if (!at || at.why) return { error: 'notFound', ...(at?.why ? { why: at.why } : {}) };
+  return addTo(mem, at, at.max ?? MONEY_MAX, max, amount);
+}
+
+/** `amount` more of a value found (`at`: its place, value and encoding), capped at `cap` – or `toMax`: set to the cap. */
+function addTo(mem, at, cap, toMax, amount) {
+  const after = toMax ? cap : Math.min(cap, at.value + amount);
   if (after <= at.value) return { error: 'max', before: at.value };
   return commit(mem, [[at.addr, at.encode(after)]], at.value, after);
+}
+
+/**
+ * The Battle Points cheat (bpSupported): `amount` more (capped at 9,999), or 'max'. The same checks and answers as
+ * moneyCheat.
+ */
+export async function bpCheat(entry, mem, state, amount) {
+  if (!bpSupported(entry)) return { error: 'unsupported' };
+  const max = amount === 'max';
+  if (!max && !(Number.isInteger(amount) && amount > 0)) return { error: 'unsupported' };
+  let at;
+  try {
+    at = ctrMisc(layoutOf(entry), mem.read, 'bp', state);
+  } catch {
+    at = null;
+  }
+  if (!at || at.why) return { error: 'notFound', ...(at?.why ? { why: at.why } : {}) };
+  return addTo(mem, at, BP_MAX, max, amount);
 }
 
 /** The money this game holds now (null: not found) – the play screen's money cheat says it. */

@@ -10,7 +10,7 @@ import { serverErrorText } from '../lib/errors.mjs';
 import { gameById, gameTitle, speciesName, hackById, itemName, moveName } from '../lib/data.mjs';
 import { players as getPlayers, live, othersOf, runMode, runSection, runStateId, isTogether, missedQuestion, openAreas, markMissed, locationChoices, areaForCatch, genOfRun, profileOf, rules as getRules, logCheat, logWagerPaid, slotsOf, levelCap, pairState, areaName, dupeOf, areaForPlace, encounter, beforeBalls } from '../lib/run.mjs';
 import { findEntry, readLiveParty, readLiveBattle, playerBattle, withBattleHp, confirmFaints, inBattleFlag, LiveTables, expandedEntry } from '/shared/live/parse.mjs';
-import { applyCheat, cheatsFor, cheatBlock, cheatAllowed, bagLayoutKey, CHEATS, readBalls, locateCtrBag } from '/shared/live/cheats.mjs';
+import { applyCheat, cheatsFor, cheatBlock, cheatAllowed, bagLayoutKey, CHEATS, readBalls, locateCtrBag, moneyMax } from '/shared/live/cheats.mjs';
 import { CheatMenu, cheatConfirmText, cheatDoneText, cheatFailText } from './cheatmenu.mjs';
 import { DeathReveal, effectiveSpeed } from '../lib/reveal.mjs';
 import { MusicKeyTracker } from '/shared/live/location.mjs';
@@ -1849,10 +1849,10 @@ export function GameSession({ session, mode }) {
     const where = [entry.id, bagLayoutKey(entry), String(pending.amount)].join(' · ');
     diag('cheat', { cheat: id, amount: pending.amount, game: entry.id, layout: bagLayoutKey(entry), ...(entry.platform === '3ds' ? { version: entry.partyAddrs?.[state?.g67]?.version || null } : {}), ...res });
     if (res.ok) {
-      if (isRun) logCheat(doc, manifest, me, { added: res.added, cheat: id, gen: entry.gen, ...(CHEATS[id].money ? { after: res.after } : {}) });
+      if (isRun) logCheat(doc, manifest, me, { added: res.added, cheat: id, gen: entry.gen, ...(CHEATS[id].money || CHEATS[id].bp ? { after: res.after } : {}) });
       flash(cheatDoneText(id, res), 2500);
     } else {
-      const f = cheatFailText(id, res, { gen: entry.gen, where });
+      const f = cheatFailText(id, res, { gen: entry.gen, where, moneyMax: moneyMax(entry) });
       toast({ kind: 'death', title: f.title, text: f.text });
     }
     focusGame();
@@ -1907,7 +1907,7 @@ export function GameSession({ session, mode }) {
               <button class="btn small ghost" data-pad-back onClick=${() => { setConfirmReset(false); focusGame(); }}>${t('common.cancel', 'Cancel')}</button>
             </div>`}
             ${confirmCheat && !confirmReset && !pendingLoad && html`<div class="screen-confirm" role="alertdialog" aria-live="assertive">
-              <span class="grow">${cheatConfirmText(confirmCheat)} ${isRun && !solo ? t('cheat.confirmRun', 'Everyone in the run sees it in the log.') : isRun ? t('cheat.confirmSolo', 'It goes into the run’s log.') : ''}</span>
+              <span class="grow">${cheatConfirmText(confirmCheat, { moneyMax: moneyMax(liveRef.current?.entry) })} ${isRun && !solo ? t('cheat.confirmRun', 'Everyone in the run sees it in the log.') : isRun ? t('cheat.confirmSolo', 'It goes into the run’s log.') : ''}</span>
               <button class="btn small primary" onClick=${doCheat}>${t('cheat.add', 'Add')}</button>
               <button class="btn small ghost" data-pad-back onClick=${() => { setConfirmCheat(null); focusGame(); }}>${t('common.cancel', 'Cancel')}</button>
             </div>`}
@@ -1968,7 +1968,7 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
           </span>`}
           <span class="cheat-wrap">
             ${btn('candy', t('cheat.title', 'Cheats'), () => setCheatOpen(!cheatOpen), { 'aria-expanded': cheatOpen, 'aria-haspopup': 'dialog' })}
-            ${cheatOpen && html`<${CheatMenu} ids=${cheatShown} why=${cheatWhy} amount=${cheatAmount} onAmount=${setCheatAmount}
+            ${cheatOpen && html`<${CheatMenu} ids=${cheatShown} why=${cheatWhy} amount=${cheatAmount} onAmount=${setCheatAmount} moneyMax=${moneyMax(liveRef.current?.entry)}
               hint=${isRun && !solo ? t('cheat.hintRun', 'Everyone in the run sees it in the log. Save in the game to keep them.')
                 : isRun ? t('cheat.hintSolo', 'It goes into the run’s log. Save in the game to keep them.') : t('cheat.hintGame', 'Save in the game to keep them.')}
               ruleNote=${cheatShown.length > 0 && cheatShown.length < cheatIds.length}
