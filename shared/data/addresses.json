@@ -2886,17 +2886,20 @@
     {
      "version": "1.5",
      "addr": "0x08CE1CF8",
+     "root": "0x08C67080",
      "badges": "0x08C6A6B0",
      "bag": "0x08C67564"
     },
     {
      "version": "1.0",
      "addr": "0x08CE1CE8",
+     "root": "0x08C67070",
      "badges": "0x08C6A6A0",
      "bag": "0x08C67554"
     }
    ],
    "source": "Citra-Tracker v2 (kcblack42) and Pokemon Stream Tool (Readek): party at the 1.0 address, XY 1.5 / ORAS 1.4 (and SM/USUM) also PokeReader (zaksabeast, reader_core/src/gen6|gen7/reader.rs); slots 0x1E4 apart, the PK6/PK7 party stats at +0x158",
+   "rootSource": "root: the game data's pointer to the party object { 6 pointers to the Pokémon objects, u32 count } – found by souldew in Y 1.0 (US cartridge, a new game: the party object 0x08CE1C5C, its first Pokémon's box data at the 1.0 address). 1.5: moved by the same 0x10 as the party, badges and bag (not checked live)",
    "battle": {
     "wild": "0x08203ED0",
     "trainer": "0x082059E0",
@@ -2935,17 +2938,20 @@
     {
      "version": "1.4",
      "addr": "0x08CFB26C",
+     "root": "0x08C6E774",
      "badges": "0x08C71DC4",
      "bag": "0x08C6EC70"
     },
     {
      "version": "1.0",
      "addr": "0x08CF727C",
+     "root": "0x08C6A784",
      "badges": "0x08C6DDD4",
      "bag": "0x08C6AC80"
     }
    ],
    "source": "Citra-Tracker v2 (kcblack42) and Pokemon Stream Tool (Readek): party at the 1.0 address, XY 1.5 / ORAS 1.4 (and SM/USUM) also PokeReader (zaksabeast, reader_core/src/gen6|gen7/reader.rs); slots 0x1E4 apart, the PK6/PK7 party stats at +0x158",
+   "rootSource": "root: the game data's pointer to the party object { 6 pointers to the Pokémon objects, u32 count } – found by souldew in Omega Ruby 1.0 (US Rev 2 cartridge, a new game: the party object 0x08CF71F0, its first Pokémon's box data at the 1.0 address). 1.4: moved by the same 0x3FF0 as the party, badges and bag (not checked live)",
    "battle": {
     "wild": "0x082041FC",
     "trainer": "0x08205D0C",
@@ -2982,10 +2988,12 @@
    "partyAddrs": [
     {
      "addr": "0x34195E10",
+     "root": "0x34183C70",
      "bag": "0x330D5934"
     }
    ],
    "source": "Citra-Tracker v2 (kcblack42) and Pokemon Stream Tool (Readek): party at the 1.0 address, XY 1.5 / ORAS 1.4 (and SM/USUM) also PokeReader (zaksabeast, reader_core/src/gen6|gen7/reader.rs); slots 0x1E4 apart, the PK6/PK7 party stats at +0x158",
+   "rootSource": "root: the game data's pointer to the party object { 6 pointers to the Pokémon objects, u32 count } – found by souldew in Sun 1.0 (US cartridge): 0x56 before the player's position, right behind the bag's pointer; the party object 0x34195D84, its Pokémon 0x1E4 apart from the party address – in a new game, after Continue on a save, a soft reset and a loaded state alike",
    "battle": {
     "wild": "0x30002770",
     "stride": 816,
@@ -3024,10 +3032,12 @@
    "partyAddrs": [
     {
      "addr": "0x33F7FA44",
+     "root": "0x33F6D6F4",
      "bag": "0x33011934"
     }
    ],
    "source": "Citra-Tracker v2 (kcblack42) and Pokemon Stream Tool (Readek): party at the 1.0 address, XY 1.5 / ORAS 1.4 (and SM/USUM) also PokeReader (zaksabeast, reader_core/src/gen6|gen7/reader.rs); slots 0x1E4 apart, the PK6/PK7 party stats at +0x158",
+   "rootSource": "root: the same pointer as Sun's (0x56 before the player's position, right behind the bag's pointer) – found by souldew in Ultra Moon 1.0 (US cartridge, a new game: the party object 0x33F7F9B8, its first Pokémon's box data at the party address)",
    "battle": {
     "wild": "0x30002770",
     "stride": 816,
