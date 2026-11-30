@@ -66,7 +66,10 @@ export const STALL_MS = 60 * 1000;
 // What this build's DS link host does differently from souldew 3.0.0 (the consoles' session clock, docs/MULTIPLAYER-DS.md):
 // a 3.0.0 computer would compute other consoles – a DS link only starts when every seat says it has this.
 export const DS_CLOCK_CAP = 'dsclock1';
-const hasDsClock = (caps) => Array.isArray(caps) && caps.includes(DS_CLOCK_CAP);
+// … and from 3.0.1: two running games with one wireless address – every fast player's before 3.0.2 – the link host
+// starts the second from its battery save (ticket #76); a 3.0.1 computer would go on from both states: other consoles.
+export const DS_MAC_CAP = 'dsmac1';
+const hasDsClock = (caps) => Array.isArray(caps) && caps.includes(DS_CLOCK_CAP) && caps.includes(DS_MAC_CAP);
 const DIAG_EVERY_MS = 10 * 1000; // a running session's state into the diagnostics (Help › "Save diagnostics")
 // A session the others are told about ('linked'): from the moment every seat said yes until it ends. While only invited,
 // a player is asked once more – the "in another link" answer covers that short moment.
@@ -291,7 +294,7 @@ export class LinkSessions {
     const sid = this.state.sid;
     this.inviteTimer = setTimeout(() => this.state.sid === sid && this.state.phase === 'inviting' && this._fail('linkNoAnswer'), INVITE_TIMEOUT_MS);
     this.inviteTimer?.unref?.();
-    this._send({ t: 'invite', kind, seats, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, system: c.system, caps: [WAGER_CAP, DS_CLOCK_CAP], wager: bet, format: fmt }, { relayToo: true });
+    this._send({ t: 'invite', kind, seats, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, system: c.system, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP], wager: bet, format: fmt }, { relayToo: true });
   }
 
   /** Answer an invite – `wager`: the most this player puts in (less than offered: the wager is lowered for everybody). */
@@ -317,7 +320,7 @@ export class LinkSessions {
       st.wager.accepts[this.me] = stake;
     }
     this._set({ phase: 'preparing' });
-    this._send({ t: 'accept', sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, caps: [WAGER_CAP, DS_CLOCK_CAP], wager: stake }, { relayToo: true });
+    this._send({ t: 'accept', sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP], wager: stake }, { relayToo: true });
     this._resolve();
   }
 
@@ -545,7 +548,7 @@ export class LinkSessions {
     if (m.t === 'bye') return this._end(m.reason || 'left');
     if (m.t === 'accept') {
       if (typeof m.sha1?.[m.from] !== 'string') return;
-      if (st.system === 'nds' && !hasDsClock(m.caps)) return this._fail('linkOlder'); // (a 3.0.0 partner: its consoles would differ)
+      if (st.system === 'nds' && !hasDsClock(m.caps)) return this._fail('linkOlder'); // (a 3.0.0/3.0.1 partner: its consoles would differ)
       st.sha1[m.from] = m.sha1[m.from];
       st.crc[m.from] = m.crc?.[m.from] || null;
       st.accepted[m.from] = true;

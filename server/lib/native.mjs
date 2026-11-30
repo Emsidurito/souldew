@@ -16,10 +16,10 @@
 // the game on the emulators' own APIs, speaks retrohost's protocol (the same page, the same save-state format), and a
 // trade or battle links the running game in place: the server hands the session to the same process (CMD_LINK, every
 // seat from the agreed states), and back (CMD_SOLO) when it ends. retrohost stays the fallback while the engine is beta.
-import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { BUNDLED_TOOLS, TOOLS_DIR, DATA_DIR, DEV, APP_ROOT } from './paths.mjs';
 import { httpError } from './fsutil.mjs';
 import { CtrSessions, MSG, splitMessages, PLATFORM_DIR, command } from './ctr.mjs';
@@ -113,6 +113,34 @@ export function nativeCoreId(system, model = null) {
   return c && model === 'dmg' ? 'sameboy-dmg-native' : c?.id || null;
 }
 const SAMEBOY_MODEL = { dmg: 'Game Boy', cgb: 'Game Boy Color' };
+
+/**
+ * This computer's DS wireless address (MAC): the firmware address the fast player (melonDS DS's
+ * melonds_mac_address_mode) and the souldew engine (--mac) give every DS game they start – a game reads it once, when it
+ * starts, and keeps it. One per installation (made once, kept in the native folder), so two players' running games
+ * never share one: before 3.0.2 every fast player had melonDS's default 00:09:BF:11:22:33, and two running games linked
+ * as they were saw each other's chat messages in the Union Room but not each other (ticket #76; two consoles with one
+ * address can't talk). 00:53 + 4 random bytes: unicast, never melonDS's default nor a link session's per-seat address
+ * (02:50:4B:53:44:1x).
+ */
+export const DS_MAC_FILE = join(DATA_DIR, DEV ? 'runs/.native' : 'native', 'ds-mac.txt');
+export const DS_MAC_RE = /^00:53(:[0-9A-F]{2}){4}$/;
+export function dsMac({ file = DS_MAC_FILE, random = randomBytes } = {}) {
+  try {
+    const kept = readFileSync(file, 'utf8').trim();
+    if (DS_MAC_RE.test(kept)) return kept;
+  } catch {
+    // none yet
+  }
+  const mac = ['00', '53', ...[...random(4)].map((b) => b.toString(16).toUpperCase().padStart(2, '0'))].join(':');
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${mac}\n`);
+  } catch {
+    // (a read-only folder: this session's address only – still not the default)
+  }
+  return mac;
+}
 
 /** Where the native tools are: the first folder with the host in it. */
 export function nativeDirs() {
@@ -209,19 +237,20 @@ export const engineWords = (args) => Buffer.from(args.map((a) => `${a}\0`).join(
  * The souldew engine alone (`linkhost --solo`): the game, its battery save, a state to go on from, the Game Boy model,
  * and the RAM the live reader needs – the fast player's settings are the engine's own (native/link-host).
  */
-export function engineArgs({ system, rom, sram = null, state = null, model = null }) {
+export function engineArgs({ system, rom, sram = null, state = null, model = null, mac = null }) {
   const c = NATIVE_CORES[system];
   if (!c || !ENGINE_SYSTEMS.includes(system)) throw httpError(400, 'The fast player doesn’t play this system', 'nativeSystem');
   const args = ['--solo', '--rom', rom];
   if (sram) args.push('--sram', sram);
   if (state) args.push('--state', state);
   if (system === 'gb' || system === 'gbc') args.push('--model', model === 'dmg' && system === 'gb' ? 'dmg' : 'cgb');
+  if (system === 'nds' && mac) args.push('--mac', mac); // (this computer's DS address – dsMac)
   for (const [addr, len] of c.ram) args.push('--ram', `0x${addr.toString(16)}:0x${len.toString(16)}`);
   return args;
 }
 
 /** The host's arguments for `system` (the paths are the server's own – nothing here comes from the page). */
-export function hostArgs({ system, core, rom, saveDir, systemDir, sram = null, state = null, model = null }) {
+export function hostArgs({ system, core, rom, saveDir, systemDir, sram = null, state = null, model = null, mac = null }) {
   const c = NATIVE_CORES[system];
   if (!c) throw httpError(400, 'The fast player doesn’t play this system', 'nativeSystem');
   const args = ['--core', core, '--rom', rom, '--system', systemDir, '--save', saveDir];
@@ -230,6 +259,8 @@ export function hostArgs({ system, core, rom, saveDir, systemDir, sram = null, s
   for (const [addr, len] of c.ram) args.push('--ram', `0x${addr.toString(16)}:0x${len.toString(16)}`);
   for (const [k, v] of Object.entries(c.options)) args.push('--option', `${k}=${v}`);
   if (system === 'gb' || system === 'gbc') args.push('--option', `sameboy_model=${SAMEBOY_MODEL[model === 'dmg' && system === 'gb' ? 'dmg' : 'cgb']}`);
+  // this computer's DS address instead of melonDS's default (dsMac – melonDS DS takes an address as the mode's value)
+  if (system === 'nds' && mac) args.push('--option', `melonds_mac_address_mode=${mac}`);
   return args;
 }
 
@@ -325,7 +356,8 @@ export class NativeSessions extends CtrSessions {
     mkdirSync(saveDir, { recursive: true });
     mkdirSync(systemDir, { recursive: true });
     const { sram, stateFile } = this.startFiles(saveDir, save, state);
-    const args = engine ? engineArgs({ system, rom, sram, state: stateFile, model }) : hostArgs({ system, core, rom, saveDir, systemDir, sram, state: stateFile, model });
+    const mac = system === 'nds' ? dsMac() : null;
+    const args = engine ? engineArgs({ system, rom, sram, state: stateFile, model, mac }) : hostArgs({ system, core, rom, saveDir, systemDir, sram, state: stateFile, model, mac });
     const id = this.launch(engine || tools.host, args, saveDir);
     Object.assign(this.current, { saveFile, rom, engine: !!engine, system, model, key });
     return id;
@@ -369,7 +401,7 @@ export class NativeSessions extends CtrSessions {
       const dir = nativeSaveDir(key);
       mkdirSync(dir, { recursive: true });
       const { sram, stateFile } = this.startFiles(dir, save, state);
-      words = engineArgs({ system, rom: c.rom, sram, state: stateFile, model: model || c.model }).filter((w, i, l) => w !== '--ram' && l[i - 1] !== '--ram' && w !== '--solo');
+      words = engineArgs({ system, rom: c.rom, sram, state: stateFile, model: model || c.model, mac: system === 'nds' ? dsMac() : null }).filter((w, i, l) => w !== '--ram' && l[i - 1] !== '--ram' && w !== '--solo');
     }
     const loaded = this.awaitEvent(c, (e) => e.event === 'loaded' && e.mode === 'solo', 30000);
     c.child.stdin.write(command(ENGINE_CMD.SOLO, engineWords(words)));
