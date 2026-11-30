@@ -2,7 +2,7 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
-## Unreleased
+## 3.0.2
 
 - **DS Union Room: you see each other again (Black/White, from your running games).** When two players linked their
   running DS games, each game showed the other's chat messages in the Union Room (“I've entered the Union Room”) but
