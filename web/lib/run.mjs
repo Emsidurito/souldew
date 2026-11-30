@@ -13,6 +13,7 @@ import { moneyText } from '/shared/linkbattle.mjs';
 import { livesLeft, livesOf, deathsIn, poolOf } from '/shared/lives.mjs';
 import { hostSlotOf, canEditRules, SOULLINK_RULE_KEYS } from '/shared/hostrules.mjs';
 import { cleanSummary } from '/shared/monstats.mjs';
+import { clockMinutes, clockParts } from '/shared/clock.mjs';
 
 export { ALL_SLOTS, slotsOf, runMode, isNuzlocke, isTogether, othersOf, runSection, DEFAULT_RULES, RULE_PRESETS, NUZLOCKE_RULES, hostSlotOf, canEditRules };
 // Runs from before 1–4 players were always a pair – the default where no slots/manifest are passed.
@@ -433,7 +434,7 @@ const withFallback = (v, def) => ({ ...v, key: 'cheat.legacy', def: String(def),
 
 /**
  * `slot` used a cheat (`cheat`: an id of shared/live/cheats.mjs CHEATS): `added` of its item went into the bag (`gen`:
- * the game's generation – the item's number in it), or – the money – `added` ₽ more, `after` now. Everyone in the run
+ * the game's generation – the item's number in it), or – the money, the Battle Points – `added` more, `after` now. Everyone in the run
  * sees it in the log, naming what was added – that is the deal for allowing cheats at all. Refused (false) while the
  * run's rules don't allow this cheat (shared/rules.mjs cheats, cheatSet), and for a cheat it doesn't know. Rare Candies
  * and Max Repels keep the lines older apps know.
@@ -444,6 +445,7 @@ export function logCheat(doc, manifest, slot, { added, cheat = 'rareCandy', gen 
   const money = (v) => withFallback({ money: v }, moneyText(v, 'en'));
   const what = cheat === 'rareCandy' ? msg('cheat.rareCandies', '{n} Rare Candy|{n} Rare Candies', { n: added, count: added })
     : cheat === 'maxRepel' ? msg('cheat.maxRepels', '{n} Max Repel|{n} Max Repels', { n: added, count: added })
+      : c.bp ? (after !== null ? msg('cheat.bpNow', '+{n} Battle Points (now {total})', { n: added, total: after }) : msg('cheat.bp', '+{n} Battle Points', { n: added }))
       : c.money ? (after !== null ? msg('cheat.moneyNow', '+{money} money (now {total})', { money: money(added), total: money(after) }) : msg('cheat.money', '+{money} money', { money: money(added) }))
         : withFallback({ item: c.items[gen] || 0, gen, n: added, itemKey: c.key }, added > 1 ? `${added} × ${c.en}` : c.en);
   feedMsg(doc, manifest, { type: 'cheat', slot, cheat, count: added, msg: slotsOf(manifest).length === 1
@@ -473,6 +475,7 @@ export function cheatGroupMsg(g) {
     balls: msg('cheat.gBalls', 'Poké Balls and Ultra Balls'),
     healing: msg('cheat.gHealing', 'Full Restores and Revives'),
     money: msg('cheat.gMoney', 'Money'),
+    bp: msg('cheat.gBpRule', 'Battle Points (3DS)'),
   }[g] || msg('cheat.gOther', '{g}', { g });
 }
 
@@ -608,6 +611,34 @@ export function logTypeHelpRule(doc, manifest, by, on) {
 }
 
 /**
+ * The game clock setting (shared/clock.mjs: minutes on top of the computer's time) as a message every player renders in
+ * their own language: "2 days 3 h ahead", "5 h behind" – null at 0 (the computer's time).
+ */
+export function clockMsg(v) {
+  const m = clockMinutes(v);
+  if (!m) return null;
+  const { days, hours, minutes } = clockParts(m);
+  const d = Math.abs(days);
+  const h = Math.abs(hours);
+  const parts = [d && msg('clock.days', '{n} day|{n} days', { n: d, count: d }), h && msg('clock.hours', '{n} h', { n: h }),
+    !d && !h && msg('clock.minutes', '{n} min', { n: Math.abs(minutes) })].filter(Boolean);
+  const amount = parts.length > 1 ? msg('clock.both', '{a} {b}', { a: parts[0], b: parts[1] }) : parts[0];
+  return m > 0 ? msg('clock.ahead', '{amount} ahead', { amount }) : msg('clock.behind', '{amount} behind', { amount });
+}
+
+/** The game clock setting changed (`v`: the minutes now) – logged for everyone, like the cheats rule. */
+export function logClockRule(doc, manifest, by, v) {
+  const solo = slotsOf(manifest).length === 1;
+  const offset = clockMsg(v);
+  feedMsg(doc, manifest, { type: 'rule', slot: by, msg: !offset
+    ? solo ? msg('feed.clockOffSolo', 'Game clock back to the computer’s time') : msg('feed.clockOff', 'set the game clock back to the computer’s time for everyone')
+    : solo ? msg('feed.clockSolo', 'Game clock: {offset}', { offset }) : msg('feed.clock', 'set the game clock to {offset} for everyone', { offset }) });
+}
+
+/** A message of this module in the player's language (clockMsg in the play menu). */
+export const msgText = (doc, manifest, m) => (m ? renderMsg(doc, manifest, m) : '');
+
+/**
  * The stored rules `next` after a change on the board: when the lives (how many, or whose) change, `livesAt` – the
  * doc's clock – marks when (settleLives: deaths from before still count, but don't end the run by themselves).
  */
@@ -670,6 +701,7 @@ export function logRulesChange(doc, manifest, by, before, after) {
   if (after.cheats && (before.cheats ? groups.join() !== cheatGroups(before).join() : some)) logCheatSet(doc, manifest, by, groups);
   if ((after.typeHelp !== false) !== (before.typeHelp !== false)) logTypeHelpRule(doc, manifest, by, after.typeHelp !== false);
   if ((after.lives || 0) !== (before.lives || 0) || (after.lives > 0 && after.livesPool !== before.livesPool)) logLivesRule(doc, manifest, by, after);
+  if (clockMinutes(after.clock) !== clockMinutes(before.clock)) logClockRule(doc, manifest, by, after.clock);
   if (isNuzlocke(manifest)) return;
   const n = slotsOf(manifest).length;
   const switches = switchLabels(n);
@@ -1009,10 +1041,12 @@ export function checks(doc, manifest, rd) {
   const an = (k) => areaName(doc, manifest, k);
   const stateOf = (area) => pairState(doc, area, slots).state;
 
-  // one line per dead area, naming everyone who still carries it – four lines for one group would be noise
+  // one line per dead area, naming everyone who still carries it – four lines for one group would be noise. Only
+  // players whose game is read right now (liveFresh): a team last seen hours ago – a partner who stopped, tracking that
+  // doesn't arrive – says nothing about the team they play with (ticket #58: "dead pair still in team" for an old team)
   const deadHolders = new Map();
   const failedHolders = new Map();
-  for (const slot of slots) {
+  for (const slot of slots.filter((s) => liveFresh(doc, s))) {
     for (const area of parties[slot]) {
       const s = stateOf(area);
       if (s === 'dead') deadHolders.set(area, [...(deadHolders.get(area) || []), slot]);
@@ -1416,6 +1450,69 @@ export function applyTogether(doc, manifest, slot, snap) {
   return NOTHING();
 }
 
+/**
+ * A "Caught" entered by hand has no key – live tracking never followed its Pokémon: on the board it stood "unassigned",
+ * next to an empty slot, and the play view's pairs said "in the box" while it was in the team (ticket #51 – entries made
+ * in 3.0.0, which never linked them, or while the game wasn't read). → `link(mon, writes)`: the encounter of an untracked
+ * Pokémon of this game, now with its key (written to `writes`, added to `known`), or undefined. Linked only when it is
+ * clear: the same species or evolution line, met at that encounter's place (the starter: the only Pokémon of its line
+ * in the game), and no other untracked Pokémon of the game fits that encounter as well.
+ */
+function looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, extras, fromIntro, imp, pcKnown = false }) {
+  const loose = [];
+  for (const a of prog) {
+    if (a.kind && a.kind !== 'area') continue;
+    const e = encounter(doc, a.key, slot);
+    if (e?.outcome === 'caught' && !e.key && e.species) loose.push({ area: a.key, enc: e });
+  }
+  if (!loose.length || imp) return () => undefined;
+  const family = (id) => (rd?.familyRoot ? rd.familyRoot(id, slot) : id);
+  const untracked = all.filter((m) => m?.key && m.species && !m.isEgg && !known.has(m.key) && !ignored[m.key] && !extras[m.key] && !fromIntro.has(m.key));
+  const fits = (l, m) => {
+    if (m.species !== l.enc.species && family(m.species) !== family(l.enc.species)) return false;
+    if (l.area === 'starter') return untracked.filter((x) => family(x.species) === family(l.enc.species)).length === 1;
+    return m.metLocation != null && areaForCatch(doc, manifest, gen, m.metLocation, { create: false }) === l.area;
+  };
+  // #92 (Alpha Sapphire): the place the game recorded can be another area than the one the catch was entered under (the
+  // 3DS games name many places their own way). Then the encounter takes its Pokémon all the same when nothing else is
+  // possible: the only encounter of that line entered by hand, the only untracked Pokémon of that line in the game (no
+  // egg, no trade or event), a level that doesn't contradict the one entered (not below the level it was met at, not
+  // above the one it has), and a Pokémon that can't be an encounter where it was met – that area holds this player's
+  // encounter already, or the dupes clause gives that slot to this very encounter. Where the PC wasn't read (`pcKnown`
+  // false – the 3DS games, a Gen 1/2 game's other boxes) another Pokémon of that line could wait there: then the level
+  // entered must be the one the game says it was met at. (A Pokémon met at a free area is left to be filed there, as
+  // before; two that fit: nothing.)
+  const sameLine = (a, b) => a === b || family(a) === family(b);
+  const lines = new Map(loose.map((l) => [l, loose.filter((x) => sameLine(x.enc.species, l.enc.species)).length]));
+  const elsewhere = (l, m, writes) => {
+    if (l.area === 'starter' || lines.get(l) !== 1) return false;
+    const line = untracked.filter((x) => sameLine(x.species, l.enc.species));
+    if (line.length !== 1 || line[0] !== m || hatchedMon(gen, m) || m.metLocation == null) return false;
+    if ((gen === 4 || gen === 5) && m.metLocation >= 2000) return false; // (a trade or an event: Gen 4/5 special places)
+    if (gen >= 6 && m.metLocation >= 30000) return false; // (Gen 6/7: link trade 30001+, events 40001+, 60001+)
+    const lv = Number(l.enc.level) || 0;
+    if (lv && ((m.metLevel && lv < m.metLevel) || (m.level && lv > m.level))) return false;
+    if (!pcKnown && !(lv && lv === m.metLevel)) return false;
+    const met = areaForCatch(doc, manifest, gen, m.metLocation, { create: false });
+    if (!met || met === l.area) return false;
+    if (encounter(doc, met, slot) || writes[`enc:${met}:${slot}`]) return true;
+    const d = dupeInPass(doc, manifest, rd, m.species, slot, met, writes);
+    return !!d && !d.missed && d.area === l.area && d.slot === slot;
+  };
+  return (m, writes) => {
+    if (!untracked.includes(m)) return undefined;
+    let i = loose.findIndex((l) => fits(l, m) && untracked.filter((x) => fits(l, x)).length === 1);
+    if (i < 0) i = loose.findIndex((l) => elsewhere(l, m, writes));
+    if (i < 0) return undefined;
+    const [l] = loose.splice(i, 1);
+    const enc = { ...l.enc, key: m.key, ...(m.metLocation != null && l.enc.metLocation == null ? { metLocation: m.metLocation } : {}) };
+    writes[`enc:${l.area}:${slot}`] = enc;
+    const k = { area: l.area, enc };
+    known.set(m.key, k);
+    return k;
+  };
+}
+
 export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd = null, battle = null, held = null } = {}) {
   if (isTogether(manifest)) return applyTogether(doc, manifest, slot, snap);
   // The party is never empty once the game has started – an empty live party is the title screen, a reset or a
@@ -1521,6 +1618,7 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
   let caughtNew = false; // a new Pokémon that is no starter, egg or gift – it took a Poké Ball (the bag can't always be read)
   const autoDeath = auto && r.autoDeath && snap.source === 'live';
   const fellOnCatch = []; // new catches already at 0 HP: they die once their encounter is written
+  const linkLoose = looseLinker(doc, manifest, gen, slot, prog, all, known, { rd, ignored, extras, fromIntro, imp, pcKnown: Array.isArray(snap.boxes) });
 
   for (const m of all) {
     if (m.isEgg || !m.species) continue;
@@ -1528,7 +1626,8 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
     // party copy (first) is the one that counts – the second would land in the inbox a second time.
     if (seen.has(m.key)) continue;
     seen.add(m.key);
-    const k = known.get(m.key);
+    // (a "Caught" entered by hand – no key – for the place this Pokémon was met at: it is that encounter's Pokémon)
+    const k = known.get(m.key) || linkLoose(m, writes);
     if (k && imp) {
       // (a tracked Pokémon in the imported save: brought up to date quietly – no evolution in the log, no death; the
       // trophies don't take a level or a species it may have reached elsewhere – shared/trophies.mjs)

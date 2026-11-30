@@ -176,9 +176,57 @@ export function partyFromRegion(region, gen, bad = null) {
   return party.length ? party : null;
 }
 
-/** Memory regions of a 3DS address-table entry: the party at every known update's address. */
+// ---- the party's order and count ----------------------------------------------------------------------------------
+// The games keep the team as a party object { 6 pointers, u8 count } in front of six Pokémon objects { vtable, → box
+// data, → party stats, … } (checked live in Y 1.0, Omega Ruby 1.0, Sun 1.0 and Ultra Moon 1.0, US cartridges): the
+// party object 0x8C before the first slot's box data, each Pokémon object 0x40 before its own, the slots 0x1E4 apart
+// – the known party address is the first object's box data. The objects never move; rearranging the party in the game
+// (the party menu's "move", Sun 1.0) only swaps the pointers – and the empty slots' pointers too. Read in memory order,
+// the team showed in its old order, and a catch went into an object behind an empty one: it was never read (#79, #81
+// – and why "save, reset, load" helped in X and Omega Ruby, #37: a loaded save builds the objects in order again). So
+// the slots are taken in the order the party object says, as many as its count – when its six pointers point at the six
+// objects (one each) and each object at its own slot; anything else: memory order, as before.
+export const PARTY_LEAD = 0x8c;
+const MON_HEAD = 0x40;
+
+/**
+ * The six slots in the game's order (`whole`: PARTY_LEAD + PARTY_BYTES read at `addr` - PARTY_LEAD, `addr` the party
+ * address): → { region (PARTY_BYTES, the slots after the count empty), count, order (memory slot of each) } – or null
+ * when the party object in front of the slots isn't one.
+ */
+export function orderedSlots(whole, addr) {
+  if (!whole || whole.length < PARTY_LEAD + PARTY_BYTES) return null;
+  const count = whole[0x18];
+  if (count > 6) return null;
+  const order = [];
+  for (let i = 0; i < 6; i++) {
+    const off = u32(whole, i * 4) - (addr - MON_HEAD);
+    const j = off / SLOT_STRIDE;
+    if (off < 0 || !Number.isInteger(j) || j > 5 || order.includes(j)) return null;
+    // (the object points at its own box data and party stats)
+    const obj = PARTY_LEAD - MON_HEAD + j * SLOT_STRIDE;
+    if (u32(whole, obj + 4) !== ((addr + j * SLOT_STRIDE) >>> 0) || u32(whole, obj + 8) !== ((addr + j * SLOT_STRIDE + STATS_OFFSET) >>> 0)) return null;
+    order.push(j);
+  }
+  const region = new Uint8Array(PARTY_BYTES);
+  for (let i = 0; i < count; i++) region.set(whole.subarray(PARTY_LEAD + order[i] * SLOT_STRIDE, PARTY_LEAD + (order[i] + 1) * SLOT_STRIDE), i * SLOT_STRIDE);
+  return { region, count, order };
+}
+
+/** Memory regions of a 3DS address-table entry: the party at every known update's address, its party object in front. */
 export function regions67(entry) {
-  return (entry.partyAddrs || []).map((a) => ({ addr: hex(a.addr ?? a), len: PARTY_BYTES }));
+  return (entry.partyAddrs || []).map((a) => ({ addr: hex(a.addr ?? a) - PARTY_LEAD, len: PARTY_LEAD + PARTY_BYTES }));
+}
+
+/**
+ * The party's six slots at `addr` as the game orders them (orderedSlots), else in memory order – from the region with
+ * the party object when it was read, else the slots alone. → { region, ordered } (region null: nothing read there)
+ */
+function slotsAt(read, addr) {
+  const whole = read(addr - PARTY_LEAD, PARTY_LEAD + PARTY_BYTES);
+  const ord = orderedSlots(whole, addr);
+  if (ord) return { region: ord.region, ordered: ord };
+  return { region: whole ? whole.subarray(PARTY_LEAD) : read(addr, PARTY_BYTES), ordered: null };
 }
 
 // ---- finding the party object (Gen 6) -------------------------------------------------------------------------------
@@ -327,7 +375,12 @@ export function readGen67(entry, read, state = {}) {
   if (!addrs.length) return null;
   const seen = (state.g67Seen ||= {});
   const cands = addrs.map((a, i) => {
-    const region = read(hex(a.addr ?? a), PARTY_BYTES);
+    const { region, ordered } = slotsAt(read, hex(a.addr ?? a));
+    // (diagnostics: the party rearranged in the game – read in the game's order, not memory order; once per order)
+    if (ordered && ordered.order.some((j, k) => j !== k) && state.g67Order !== ordered.order.join('')) {
+      state.g67Order = ordered.order.join('');
+      (state.g67Log ||= []).push({ from: a.version || null, to: a.version || null, why: 'order', order: state.g67Order, count: ordered.count });
+    }
     // (Bad Egg counters per address: the update's addresses are tried in turn)
     const bad = ((state.g67Bad ||= {})[i] ||= {});
     const party = partyFromRegion(region, entry.gen, bad);
@@ -394,15 +447,31 @@ export function readGen67(entry, read, state = {}) {
 // per battle kind (wild / trainer) and clears it after the battle; Gen 7 uses one base for both and leaves the last
 // battle in memory, so two flags say whether a battle runs and whether it is a trainer's.
 const BATTLE_BLOCKS = 12;
+// Gen 6 keeps the battlers twice: the player's team and the opponents' (blocks 0…n-1), then the same again (n…2n-1) –
+// the battle's own copy, which changes ~4 s before the first one (the HP bar on screen follows the first). Read with
+// room for both of a 6-on-6 battle (checked live in Pokémon Y 1.0: 3 of the player's + Shauna's Chespin at 0–3, the
+// copy at 4–7; ticket #90's Omega Ruby wild battle: 6 + 1, the copy from block 7).
+const BATTLE_BLOCKS_6 = 24;
 // The battler's form right now (a Mega Evolution, Primal Reversion, a form the battle changes – Pokémon Stream Tool,
 // Readek: Raw Pokemon Battle.mjs formIndex, 1/2 for Mega X/Y): one byte at +0x14B (Gen 6) / +0x231 (Gen 7). Taken only
 // when it names a form shared/forms.mjs knows of that species – shown, never counted.
 const BATTLE_FORM = { 6: 0x14b, 7: 0x231 };
+// Who is out (Gen 6, found by souldew in Pokémon Y 1.0 with scripted switches – ticket #90): u16 at +0x152 is the turn
+// the battler was last sent out on – 0 for the lead, 10000 while it hasn't been out in this battle. Sending it in again
+// sets it anew, the one sent after a knockout too, so the one sent out last is the one out. (The block order and the
+// slot byte at +0x11 never change in a battle.) Gen 7 keeps it elsewhere – not known; there the HP and PP changes tell.
+const SENT_OUT = { 6: 0x152 };
+const NEVER_OUT = 10000;
+// The four moves' PP (Gen 6: 14 bytes a move from +0x10E, { u16 move, u8 PP, u8 max PP, … } twice): only the one out
+// uses them up (Pokémon Y 1.0: Scratch 35 → 34 in Fennekin's block alone).
+const MOVE_PP = { 6: { at: 0x110, step: 14 } };
+
+const blocksOf = (entry) => entry.battle.blocks || (entry.gen === 6 ? BATTLE_BLOCKS_6 : BATTLE_BLOCKS);
 
 export function battleRegions(entry) {
   const b = entry?.battle;
   if (!b) return [];
-  const len = (b.stride || 580) * (b.blocks || BATTLE_BLOCKS);
+  const len = (b.stride || 580) * blocksOf(entry);
   const bases = [b.wild, b.trainer].filter(Boolean).map(hex).filter((v, i, a) => a.indexOf(v) === i);
   return [
     ...bases.map((addr) => ({ addr, len, name: 'battle' })),
@@ -423,35 +492,113 @@ function battleMons(bytes, stride, gen, blocks = BATTLE_BLOCKS) {
     if (!species || species > (gen >= 7 ? 807 : 721) || !maxHp || maxHp > 999 || hp > maxHp || level < 1 || level > 100) continue;
     const f = BATTLE_FORM[gen] && BATTLE_FORM[gen] < stride ? bytes[o + BATTLE_FORM[gen]] : 0;
     const form = f > 0 && f < 32 && (formSpriteId(species, f) !== species || formKind(species, f, gen)) ? f : 0;
-    out.push({ species, maxHp, hp, level, slot, block: i, ...(form ? { form } : {}) });
+    const sent = SENT_OUT[gen] ? u16(bytes, o + SENT_OUT[gen]) : null;
+    const pp = MOVE_PP[gen] ? [0, 1, 2, 3].reduce((s, k) => s + bytes[o + MOVE_PP[gen].at + k * MOVE_PP[gen].step], 0) : null;
+    out.push({ species, maxHp, hp, level, slot, block: i, exp: u32(bytes, o), sent, pp, ...(form ? { form } : {}) });
   }
   return out;
 }
 
+const sameBattler = (a, b) => a.species === b.species && a.level === b.level && a.maxHp === b.maxHp && a.slot === b.slot;
+
+/**
+ * Gen 6: the first copy of the battlers, each with `sent` from whichever copy has it newest (the battle's own copy runs
+ * ahead). The copy starts at the first block that repeats block 0; a block counts as part of it only where it repeats
+ * its twin of the first copy (whatever lies behind the copy is no battler). No copy found: the first 12 blocks.
+ */
+function gen6Battlers(mons) {
+  const first = mons[0];
+  const n = first && first.block === 0 ? mons.find((m) => m.block > 0 && m.exp === first.exp && sameBattler(m, first))?.block : undefined;
+  if (!n) return mons.filter((m) => m.block < BATTLE_BLOCKS);
+  const byBlock = new Map(mons.filter((m) => m.block < n).map((m) => [m.block, { ...m }]));
+  for (const m of mons) {
+    const twin = m.block >= n && m.block < 2 * n ? byBlock.get(m.block - n) : null;
+    if (!twin || !sameBattler(twin, m)) continue;
+    const ok = (v) => v !== null && (v === NEVER_OUT || v < 1000);
+    if (ok(m.sent) && (!ok(twin.sent) || twin.sent === NEVER_OUT || (m.sent !== NEVER_OUT && m.sent > twin.sent))) twin.sent = m.sent;
+  }
+  return [...byBlock.values()];
+}
+
+/**
+ * Gen 6: the player's battler sent out last (+0x152) – or null when that doesn't single one out. Two can share the
+ * newest turn: one sent in on the very first turn shares the lead's 0 (seen in Omega Ruby: Pikachu for Torchic before
+ * either moved – the lead's block doesn't change at all), and a double battle's two leads do. The one whose turn was
+ * seen to change last breaks the tie (`seen`, kept per battle: slot → turn, `last`); unseen, it stays open.
+ */
+function sentOutLast(mine, seen) {
+  const ok = (m) => m.sent !== null && m.sent !== NEVER_OUT && m.sent < 1000;
+  for (const m of mine) {
+    if (m.sent === null) continue;
+    if (seen.sent[m.slot] !== undefined && seen.sent[m.slot] !== m.sent && ok(m)) seen.last = m.slot;
+    seen.sent[m.slot] = m.sent;
+  }
+  const out = mine.filter(ok);
+  if (!out.length) return null;
+  const top = Math.max(...out.map((m) => m.sent));
+  const at = out.filter((m) => m.sent === top);
+  return at.length === 1 ? at[0] : at.find((m) => m.slot === seen.last) || null;
+}
+
+/**
+ * Who is out where the battle doesn't say (Gen 7, or a Gen 6 battle whose +0x152 doesn't single one out): the lead at the
+ * start – the first of the party that can fight, as the game sends it – then the last one whose HP dropped or whose PP
+ * went down (only the one out takes hits and uses moves; a Potion or an Ether on another raises them); once it is down,
+ * the first one still standing. Kept in state.g67Out per battle (a new opponent line-up or a read without a battle
+ * starts anew). → the battler, or null.
+ */
+function outByChanges(mine, sig, state, partyIndex) {
+  let st = state.g67Out;
+  const standing = (m) => m.hp > 0;
+  const lead = () => [...mine].sort((a, b) => (partyIndex(a) < 0 ? 99 : partyIndex(a)) - (partyIndex(b) < 0 ? 99 : partyIndex(b)) || a.slot - b.slot).find(standing) || mine[0];
+  if (!st || st.sig !== sig) st = state.g67Out = { sig, hp: {}, pp: {}, out: lead().slot };
+  let pick = null;
+  for (const m of mine) {
+    const hpDrop = st.hp[m.slot] !== undefined && m.hp < st.hp[m.slot];
+    const ppDrop = m.pp !== null && st.pp[m.slot] !== undefined && m.pp < st.pp[m.slot];
+    if (ppDrop || (hpDrop && !pick)) pick = m;
+    st.hp[m.slot] = m.hp;
+    if (m.pp !== null) st.pp[m.slot] = m.pp;
+  }
+  if (pick) st.out = pick.slot;
+  let me = mine.find((m) => m.slot === st.out) || lead();
+  if (!standing(me) && mine.some(standing)) {
+    me = lead();
+    st.out = me.slot;
+  }
+  return me;
+}
+
 /**
  * The battle running now: { kind: 'wild' | 'trainer', enemy: { species, level, hp, maxHp }, active: { index, hp,
- * maxHp } | null } (the shape of shared/live/parse.mjs readLiveBattle) – or null outside battle. `party` maps the
- * player's battler to its party slot (species, level and max HP – the battle copy has no PID).
+ * maxHp, guess? } | null } (the shape of shared/live/parse.mjs readLiveBattle) – or null outside battle. `party` maps
+ * the player's battler to its party slot (species, level and max HP – the battle copy has no PID). `guess`: who is out
+ * is souldew's best guess (the battle doesn't say, and more than one could be out) – the battle helper lets the player
+ * tap the right one. `state` (kept across polls of one game): what the guess follows.
  */
-export function readGen67Battle(entry, read, party = null) {
+export function readGen67Battle(entry, read, party = null, state = {}) {
   const b = entry?.battle;
   if (!b) return null;
   const stride = b.stride || 580;
   // Gen 7 keeps the opponents' battlers after the player's 12 (Ultra Sun: a wild Yungoos at block 12, slot 12)
-  const blocks = b.blocks || BATTLE_BLOCKS;
+  const blocks = blocksOf(entry);
+  // (a reader that has only the first 12 blocks: those)
+  const readBlocks = (base) => read(hex(base), stride * blocks) || (blocks > BATTLE_BLOCKS ? read(hex(base), stride * BATTLE_BLOCKS) : null);
   let kind = null;
   let mons = [];
   if (b.inBattle) {
     // Gen 7: the flags decide, the one base holds wild and trainer battles alike
     const flag = read(hex(b.inBattle), 1);
-    if (!flag || !flag[0]) return null;
-    const trainer = b.isTrainer ? read(hex(b.isTrainer), 1) : null;
-    kind = trainer && trainer[0] ? 'trainer' : 'wild';
-    mons = battleMons(read(hex(b.wild || b.trainer), stride * blocks), stride, entry.gen, blocks);
+    const trainer = flag && flag[0] && b.isTrainer ? read(hex(b.isTrainer), 1) : null;
+    if (flag && flag[0]) {
+      kind = trainer && trainer[0] ? 'trainer' : 'wild';
+      mons = battleMons(readBlocks(b.wild || b.trainer), stride, entry.gen, blocks);
+    }
   } else {
     for (const [k, base] of [['wild', b.wild], ['trainer', b.trainer]]) {
       if (!base) continue;
-      const m = battleMons(read(hex(base), stride * blocks), stride, entry.gen, blocks);
+      let m = battleMons(readBlocks(base), stride, entry.gen, blocks);
+      if (entry.gen === 6) m = gen6Battlers(m);
       // a battle needs both sides
       if (m.some((x) => x.slot < 6) && m.some((x) => x.slot >= 12)) {
         kind = k;
@@ -460,16 +607,33 @@ export function readGen67Battle(entry, read, party = null) {
       }
     }
   }
-  const mine = mons.filter((x) => x.slot < 6);
+  // the player's battlers, one per slot (Gen 7 reads 24 blocks: the first of a slot)
+  const mine = mons.filter((x, i) => x.slot < 6 && mons.findIndex((y) => y.slot === x.slot) === i);
   const foes = mons.filter((x) => x.slot >= 12);
-  if (!kind || !mine.length || !foes.length) return null;
-  const me = mine[0];
+  if (!kind || !mine.length || !foes.length) {
+    state.g67Out = state.g67Sent = null;
+    return null;
+  }
+  const alike = (p, m) => p && p.species === m.species && p.level === m.level && p.maxHp === m.maxHp;
+  // two alike (same species, level and max HP): taken in the battle's slot order
+  const partyIndex = (m) => (party ? party.map((p, i) => (alike(p, m) ? i : -1)).filter((i) => i >= 0)[mine.filter((x) => alike(x, m) && x.slot < m.slot).length] ?? -1 : -1);
+  const standing = mine.filter((m) => m.hp > 0);
+  // (one battle: the same opponents – a trainer's whole team is there from the start)
+  const sig = `${kind}:${foes.map((f) => `${f.species}/${f.level}/${f.maxHp}`).join()}`;
+  if (state.g67Sent?.sig !== sig) state.g67Sent = { sig, sent: {}, last: null };
+  let me = sentOutLast(mine, state.g67Sent);
+  let guess = false;
+  if (me && me.hp === 0 && standing.length) me = null; // down: the next one is still to be chosen
+  if (!me) {
+    me = outByChanges(mine, sig, state, partyIndex);
+    guess = standing.length > 1;
+  } else state.g67Out = null;
   const foe = foes.find((x) => x.hp > 0) || foes[0];
-  const index = party ? party.findIndex((p) => p.species === me.species && p.level === me.level && p.maxHp === me.maxHp) : -1;
+  const index = partyIndex(me);
   return {
     kind,
     enemy: { species: foe.species, level: foe.level, hp: foe.hp, maxHp: foe.maxHp, ...(foe.form ? { form: foe.form } : {}) },
-    active: index >= 0 ? { index, hp: me.hp, maxHp: me.maxHp } : null,
+    active: index >= 0 ? { index, hp: me.hp, maxHp: me.maxHp, ...(guess ? { guess: true } : {}) } : null,
   };
 }
 
@@ -483,12 +647,18 @@ export function readGen67Battle(entry, read, party = null) {
  */
 export function probeGen67(entry, read) {
   const addrs = (entry?.partyAddrs || []).map((a) => {
-    const region = read(hex(a.addr ?? a), PARTY_BYTES);
+    const at = hex(a.addr ?? a);
+    const region = read(at, PARTY_BYTES);
     if (!region || region.length < PARTY_BYTES) return { version: a.version || null, slot0: 'unread' };
+    // (the party object in front, when it was read: the game's order of the memory slots and the count – '102/3' – or
+    // 'none' when it isn't one)
+    const whole = read(at - PARTY_LEAD, PARTY_LEAD + PARTY_BYTES);
+    const ord = whole ? orderedSlots(whole, at) : null;
+    const order = whole ? { order: ord ? `${ord.order.join('')}/${ord.count}` : 'none' } : {};
     const raw = slotBytes(region, 0);
-    if (raw.every((b) => b === 0)) return { version: a.version || null, slot0: 'empty' };
-    if (!decryptPK6(raw).checksumOk) return { version: a.version || null, slot0: 'checksum' };
-    return { version: a.version || null, slot0: pk6Mon(raw, entry.gen) ? 'ok' : 'invalid' };
+    if (raw.every((b) => b === 0)) return { version: a.version || null, slot0: 'empty', ...order };
+    if (!decryptPK6(raw).checksumOk) return { version: a.version || null, slot0: 'checksum', ...order };
+    return { version: a.version || null, slot0: pk6Mon(raw, entry.gen) ? 'ok' : 'invalid', ...order };
   });
   const z = entry?.zoneAddr ? read(hex(entry.zoneAddr), 2) : null;
   return { addrs, zone: z && z.length >= 2 ? u16(z, 0) : null };

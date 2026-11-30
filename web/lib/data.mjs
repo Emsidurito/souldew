@@ -168,6 +168,13 @@ export function spriteUrl(id, { gen = 4, shiny = false, form = 0 } = {}) {
 export function gameById(id) {
   return CATALOG.games?.find((g) => g.id === id) || null;
 }
+/** The release behind a CRC32 ("Pokemon - White Version (USA, Europe) (NDSi Enhanced)"), else null. */
+export function releaseOfCrc(crc) {
+  const c = String(crc || '').toUpperCase();
+  if (!/^[0-9A-F]{8}$/.test(c)) return null;
+  for (const g of CATALOG.games || []) for (const d of g.dumps || []) if (String(d.crc32 || '').toUpperCase() === c) return d.noIntroName || g.noIntroName || gameTitle(g);
+  return null;
+}
 export function hackById(id) {
   return CATALOG.hacks?.find((h) => h.id === id) || null;
 }

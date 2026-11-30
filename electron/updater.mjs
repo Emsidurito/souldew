@@ -32,7 +32,7 @@ function readUpdatesConfig() {
 }
 
 /** File name of this platform's download (the feed names it; older feeds only have the DMG's URL). */
-const assetName = (u) => basename(u.asset?.name || '') || (WIN ? winAssetName(u.version, process.arch) : LINUX ? linuxAssetName(u.version, process.arch) : dmgAssetName(u.version));
+const assetName = (u) => basename(u.asset?.name || '') || (WIN ? winAssetName(u.version, process.arch) : LINUX ? linuxAssetName(u.version, process.arch) : dmgAssetName(u.version, process.arch));
 
 /**
  * @param {{ send: Function, trusted: (e: Electron.IpcMainInvokeEvent) => boolean, autoCheck?: () => boolean }} opts
@@ -62,7 +62,8 @@ export function setupUpdater({ send, trusted = () => false, autoCheck = () => tr
       ? 'update: no updates.publicKey in package.json – this build cannot verify updates and will not install any (run `npm run release -- --init-key`)'
       : 'update: no updates.publicKey in package.json – the update feed is NOT signature-checked (development only; run `npm run release -- --init-key`)');
   }
-  const pageFor = (u) => u.page || (repo ? `https://github.com/${repo}/releases/tag/v${u.version}` : u.url);
+  // (last resort: this platform's own download – on an Intel Mac never the top-level arm64 DMG)
+  const pageFor = (u, asset) => u.page || (repo ? `https://github.com/${repo}/releases/tag/v${u.version}` : (asset || u).url);
   const target = { platform: process.platform, arch: process.arch };
 
   let state = {
@@ -136,7 +137,7 @@ export function setupUpdater({ send, trusted = () => false, autoCheck = () => tr
       const action = actionFor(feed, current, target); // (minVersion never sends Windows to the manual route)
       if (action === 'none') return set({ phase: 'uptodate', update: null, checkedAt: Date.now() });
       const asset = assetFor(feed, target.platform, target.arch);
-      return set({ phase: 'available', update: { ...feed, action, asset, page: pageFor(feed) }, error: null, errorCode: null, checkedAt: Date.now() });
+      return set({ phase: 'available', update: { ...feed, action, asset, page: pageFor(feed, asset) }, error: null, errorCode: null, checkedAt: Date.now() });
     } catch (e) {
       if (!manual || e.code === 'BAD_SIGNATURE' || e.code === 'NO_KEY') console.warn('update check failed:', e.code || '', e.message);
       // A refused signature is shown in the sidebar too (UpdateBanner); nothing of that feed is used.

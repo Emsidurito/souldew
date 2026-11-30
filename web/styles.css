@@ -252,6 +252,9 @@ label.check.locked input { cursor: default; }
 .seg button.on { background: var(--shell-4); color: var(--ink); box-shadow: var(--press); }
 /* "Who are you" with up to four long names: one pill row, names shortened (full name on hover) instead of a wrapped pill */
 .seg-who button { min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* "Which player are you?" (views/whoami.mjs): a run copied from another computer – one big button per player */
+.who-pick { margin: 14px 0 10px; gap: 12px; }
+.who-pick .btn { min-width: 8em; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; color: var(--ink-2); background: var(--sk-well, #15141a); border: 1px solid var(--sk-line, #0d0c10); }
 .chip.ok { color: var(--ok-ink); }
@@ -499,6 +502,8 @@ dialog.modal::backdrop { background: #07060acc; }
 .suggest-list button { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; padding: 4px 8px; cursor: pointer; }
 .suggest-list button:hover, .suggest-list button.hl { background: var(--shell-4); }
 .suggest-list img { width: 32px; height: 32px; }
+/* "Show all Pokémon" (lib/ui.mjs SpeciesPicker): the list's last row – later Pokémon than the run's game has */
+.suggest-list button.suggest-more { border-top: 1px solid var(--sk-line, #0d0c10); padding: 10px 12px; color: var(--ink-2); }
 .toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 80; max-width: 380px; }
 .toast { background: var(--shell-3); border: 1px solid #0d0c10; border-radius: var(--r-l); padding: 11px 14px; box-shadow: 0 14px 30px #000a; animation: toast-in 0.22s cubic-bezier(.2,.8,.2,1); display: grid; grid-template-columns: 10px 1fr; gap: 10px; }
 .toast .led { margin-top: 5px; }
@@ -719,6 +724,8 @@ details.group details.group { margin: 0 14px 8px; }
 .pair-who { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-family: var(--font-pixel); font-size: 17px; line-height: 1.2; }
 .pair-who > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pair-who > .tiny { flex: none; }
+/* a team not read for a while (views/board.mjs LiveTab): "last seen 2 hours ago", in the body font, quiet */
+.pair-who > .stale-team { font-family: var(--font-body); color: var(--warn, var(--ink-3)); white-space: nowrap; }
 .pair-knot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; font-size: 11.5px; color: var(--ink-3); text-align: center; }
 .pair-knot svg { width: calc(100% + 12px); margin: 0 -6px; height: 22px; display: block; }
 .pair-knot .strand { fill: none; stroke: var(--edge-hi); stroke-width: 2; stroke-linecap: round; }
@@ -777,6 +784,21 @@ details.group details.group { margin: 0 14px 8px; }
 .cheat-wrap { display: inline-flex; }
 .layout-wrap { display: inline-flex; }
 .cheat-pop.layout-pop .btn { justify-content: flex-start; }
+/* the game clock (views/clockmenu.mjs): a dot on the button while the clock is moved, the time it shows, two steppers */
+.session-bar .btn.icon.clock-on { position: relative; }
+.session-bar .btn.icon.clock-on::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--tri); }
+.cheat-pop.clock-pop { width: min(300px, calc(100vw - 32px)); gap: 12px; padding: 14px 16px; }
+.clock-now { display: flex; flex-direction: column; gap: 2px; }
+.clock-time { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.clock-steps { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
+.clock-rule { padding: 4px 0; }
+.clock-pop .clock-steps { max-width: none; padding: 10px 0; border-top: 1px solid var(--edge-hi); border-bottom: 1px solid var(--edge-hi); }
+.clock-step { display: flex; align-items: center; gap: 6px; }
+.clock-step > span { flex: 1 1 auto; color: var(--ink-2); }
+.clock-step .btn.icon { width: 28px; height: 28px; min-width: 28px; padding: 0; }
+.clock-step input[type="number"] { width: 64px; padding: 4px 6px; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.clock-step input[type="number"]::-webkit-inner-spin-button, .clock-step input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.clock-steps .btn.ghost { align-self: flex-start; }
 .screen-confirm.ctr-failed { top: 10px; align-content: center; background: #121116; z-index: 6; }
 .screen-confirm.ctr-failed > .grow { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; }
 .cheat-pop { position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 8; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: min(280px, calc(100vw - 32px));
@@ -922,6 +944,8 @@ ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .ps-btn:hover, .ps-x:hover { background: var(--shell-3); color: var(--ink); }
 .ps-screen { position: relative; flex: 1; min-height: 0; margin: 0 6px 6px; border-radius: 6px; background: #000; overflow: hidden; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #ffffff08; }
 .ps-screen img, .ps-screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; pointer-events: none; }
+/* the video comes at the game's own size: blown up pixel by pixel, not smeared (ticket #71) */
+.ps-screen video { image-rendering: pixelated; }
 .ps-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; text-align: center; color: var(--ink-3); font-size: 12px; line-height: 1.35; }
 /* a partner's last good frame (views/partnerscreen.mjs Picture): under a video / still that hasn't drawn yet, dimmed
    under the message when the picture stopped – never a black box while the picture is only late */
@@ -1592,3 +1616,5 @@ html.pad-nav .cart:focus .cart-title { color: var(--focus); }
 .link-result.won svg { color: var(--ok-ink); }
 .link-result.lost svg, .link-result.void svg { color: var(--ink-3); }
 .link-result .num { font-variant-numeric: tabular-nums; }
+/* the Files menu's note under "Save my save file": when the game last saved, and that saving in the game comes first */
+.run-menu .run-menu-note { display: flex; flex-direction: column; gap: 6px; width: 260px; max-width: calc(100vw - 48px); padding: 0 10px 10px; white-space: normal; line-height: 1.4; }

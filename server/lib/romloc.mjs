@@ -26,7 +26,7 @@ import { identifyCtr } from '../../shared/ctr.mjs';
 import { ctrZonePlaces } from '../../shared/live/ctrzones.mjs';
 import { musicIndex } from '../../shared/ctr/musicindex.mjs';
 
-const VERSION = 25; // bump when romData() / ctrData() change what they find or the shape of the result (13: types and level caps from the ROM, 14: 3DS zone tables, 15: their header, 16: Gen 3 hacks with moved RAM, badge flags by the leaders' order, 17: Black/White zone headers, 18: catch rates with the types, the Game Boy enemy's status / catch rate / battle type moved with a hack's RAM, 19: the Game Boy map headers, Gen 3 map headers, Black 2/White 2 zone headers – the place sign checks the game's copy of the current map's header against them, 20: Yellow's map headers (249 maps) and its memory table entry found from its ROM header, 21: Gen 5 forms' types, 22: a 3DS game's music streams – shared/ctr/musicindex.mjs, 23: GBA species' abilities and the ability names – romtypes.mjs gbaAbilities, 24: an expanded GBA engine's species after a gap of left-out ones and its Megas / Primal forms – romspecies.mjs gen3Forms, 25: Pokémon Quetzal – its own party struct (`layout3`), place names, item names and one species table, not two)
+const VERSION = 26; // bump when romData() / ctrData() change what they find or the shape of the result (13: types and level caps from the ROM, 14: 3DS zone tables, 15: their header, 16: Gen 3 hacks with moved RAM, badge flags by the leaders' order, 17: Black/White zone headers, 18: catch rates with the types, the Game Boy enemy's status / catch rate / battle type moved with a hack's RAM, 19: the Game Boy map headers, Gen 3 map headers, Black 2/White 2 zone headers – the place sign checks the game's copy of the current map's header against them, 20: Yellow's map headers (249 maps) and its memory table entry found from its ROM header, 21: Gen 5 forms' types, 22: a 3DS game's music streams – shared/ctr/musicindex.mjs, 23: GBA species' abilities and the ability names – romtypes.mjs gbaAbilities, 24: an expanded GBA engine's species after a gap of left-out ones and its Megas / Primal forms – romspecies.mjs gen3Forms, 25: Pokémon Quetzal – its own party struct (`layout3`), place names, item names and one species table, not two, 26: level caps of a randomized game whose trainer classes were renamed – Gen 3 leaders by their badge flags, Diamond/Pearl/Platinum by class number, #70)
 const memo = new Map(); // ROM id → { result, failedAt? }
 /** A scan that failed is tried again after this long (a file a scanner held, a drive that slept). */
 const RETRY_FAILED_MS = (process.env.NODE_TEST_CONTEXT && Number(process.env.SLS_ROMDATA_RETRY_MS)) || 30000;
@@ -57,8 +57,12 @@ export function romCrc(bytes) {
   return (v >>> 0).toString(16).toUpperCase().padStart(8, '0');
 }
 
-/** All results for a ROM's bytes: { data (locations or null), species, wram, gbMaps, types, caps, capsWhy, items, moves, vanilla }. */
-export function romData(u8, sharedDir) {
+/**
+ * What a ROM is, from its header and checksum alone – a moment's work even for a 32 MB hack: { header, vanilla }. The
+ * ROM data worker sends it ahead of the scan (romlight), so a scan that fails still says which game it was and whether
+ * the file is an unmodified retail ROM (a retail game is read with the app's own tables; a hack isn't – ticket #52).
+ */
+export function romLight(u8, sharedDir) {
   const o = opts(sharedDir);
   let vanilla = false;
   try {
@@ -66,9 +70,25 @@ export function romData(u8, sharedDir) {
   } catch {
     // no checksum: treated as modified
   }
+  const h = identifyRom(u8.subarray(0, 0x200));
+  return { header: h?.system ? { system: h.system, code: h.code || '', title: h.title || '' } : null, vanilla };
+}
+
+/**
+ * All results for a ROM's bytes: { data (locations or null), species, wram, gbMaps, types, caps, capsWhy, items, moves,
+ * vanilla }. `step()` is called after each part of the scan (the worker reports progress with it: a slow PC may take
+ * minutes for a 32 MB hack, and only a scan that stops making progress is given up – ticket #52); `light` = romLight()
+ * when the caller has it already.
+ */
+export function romData(u8, sharedDir, { step = () => {}, light = null } = {}) {
+  const o = opts(sharedDir);
+  const vanilla = (light || romLight(u8, sharedDir)).vanilla;
+  step();
   const data = romLocations(u8, o);
   if (data) data.vanilla = vanilla;
+  step();
   const species = romSpecies(u8, o);
+  step();
   // an expanded GBA engine moved gMapHeader: the place comes from SaveBlock1's map and the ROM's map table instead.
   // So did a decomp hack that kept the retail species but added variables of its own (its code never names the base
   // game's gPlayerParty): its team is searched for like an expanded engine's (`moved`, web/views/play.mjs)
@@ -80,21 +100,26 @@ export function romData(u8, sharedDir) {
   }
   // a retail engine's gMapHeader is checked against the ROM's own map headers (shared/live/location.mjs readGen3)
   if (data?.gen === 3 && !data.maps3) data.headers3 = gen3MapHeaders(u8);
+  step();
   // an expanded engine numbers its items and moves its own way (Complete FireRed Upgrade: Unbound, Radical Red): the
   // game's item names (held items by name) and its moves in the app's numbering (the battle helper's moves)
   const own = species?.engine === 'expanded' ? ownTables3(u8, o) : { items: null, moves: null };
+  step();
   // the game's types – names, each Pokémon's, the chart, the moves' (shared/live/romtypes.mjs): any ROM, so a hack that
   // changed them shows what it uses; a retail ROM reads as the app's own data
   const types = romTypes(u8, { gen3Charset: o.gen3Charset, speciesMap: species?.map ? species : null, vanillaIndex: o.gen3Index, baseTypes: o.baseTypes, moveMap: own.moves?.map || null, abilityNames: o.abilityNames });
+  step();
   // an expanded engine's alternate forms are species of their own, mapped to their species by name: which of them are
   // Megas and Primal forms (shown as such – the rules go by the species) comes from the base stats romTypes found
   if (species?.engine === 'expanded') {
     const forms = gen3Forms(u8, species, types?.source?.baseStats != null ? { offset: types.source.baseStats, stride: types.source.stride } : null);
     if (forms) species.forms = forms;
+    step();
   }
   // level caps from the game's trainers (shared/live/romcaps.mjs) – only a clean result; `capsWhy` says why not
   const c = romCaps(u8, { gen3Charset: o.gen3Charset, gen4Chars: o.gen4Chars });
   const caps = c.caps ? { caps: c.caps, leaders: c.leaders, final: c.final, badgeFlags: c.badgeFlags ?? null } : null;
+  step();
   // the header (system, game code, title): which memory table entry reads it (shared/live/features.mjs)
   const h = identifyRom(u8.subarray(0, 0x200));
   const header = h?.system ? { system: h.system, code: h.code || '', title: h.title || '' } : null;
@@ -192,14 +217,20 @@ export function ctrData(file) {
 export const isCtrFile = (file) => Boolean(file) && isCtrExt(extname(file).slice(1));
 
 /** What romDataFor finds when there's nothing to find – also the list of fields the disk cache must give back. */
-export const ROMDATA_NONE = Object.freeze({ data: null, species: null, wram: null, gbMaps: null, types: null, caps: null, capsWhy: null, items: null, moves: null, header: null, vanilla: null, music: null, layout3: null });
+// (`failed`: why a scan gave no data – 'timeout' or 'error' –, with the header and `vanilla` of romLight where the file
+// could be read that far; null for a scan that worked)
+export const ROMDATA_NONE = Object.freeze({ data: null, species: null, wram: null, gbMaps: null, types: null, caps: null, capsWhy: null, items: null, moves: null, header: null, vanilla: null, music: null, layout3: null, failed: null });
 /** A disk-cache entry back into romDataFor's result (every field of ROMDATA_NONE – a missing one would be lost on the
  * next start, as the own types of Too Many Types were). */
 export const fromRomCache = (v) => Object.fromEntries(Object.keys(ROMDATA_NONE).map((k) => [k, v[k] ?? null]));
 
 // ---- computed in a worker thread (server/lib/romdata-worker.mjs): a big ROM takes seconds – the server, which shares
 // its thread with the app in Electron, keeps answering every other request meanwhile. One ROM at a time; a scan that
-// fails or takes too long gives "unknown" (ROMDATA_NONE) – remembered in memory until the file changes, never on disk.
+// fails or stops making progress gives "unknown" (ROMDATA_NONE, `failed` set) – remembered in memory for a while, never
+// on disk. The time limit is for progress, not for the whole scan: the worker reports each part it finished (romData
+// `step`), and only a part that takes longer than the limit ends it. A 32 MB hack takes a few seconds on a fast PC and
+// minutes on a weak laptop with the game running – a limit for the whole scan gave up on it there, and the hack was
+// read as the game it was built from: no team, a wrong place (ticket #52).
 // (SLS_ROMDATA_TIMEOUT_MS only under node --test)
 const TIMEOUT_MS = (process.env.NODE_TEST_CONTEXT && Number(process.env.SLS_ROMDATA_TIMEOUT_MS)) || 180000;
 let worker = null;
@@ -214,7 +245,7 @@ function failAll(w, err) {
     if (j.w !== w) continue;
     clearTimeout(j.timer);
     jobs.delete(id);
-    j.reject(err);
+    j.reject(Object.assign(err, { light: j.light || null, why: 'error' }));
   }
 }
 
@@ -222,12 +253,18 @@ function getWorker() {
   if (worker) return worker;
   // (a damaged ROM must not take the app down with it: the worker's heap is capped – the ROM's bytes sit outside it)
   const w = new Worker(new URL('./romdata-worker.mjs', import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 1024, maxYoungGenerationSizeMb: 64 } });
-  w.on('message', ({ id, result, error }) => {
+  w.on('message', ({ id, result, error, step, light }) => {
     const j = jobs.get(id);
     if (!j) return;
+    // progress: the limit starts again; the header and checksum come first (kept for a scan that fails later)
+    if (light) j.light = light;
+    if (step || light) {
+      j.timer.refresh();
+      return;
+    }
     jobs.delete(id);
     clearTimeout(j.timer);
-    if (error) j.reject(new Error(error));
+    if (error) j.reject(Object.assign(new Error(error), { light: j.light || null, why: 'error' }));
     else j.resolve(result);
   });
   const gone = (err) => {
@@ -240,14 +277,19 @@ function getWorker() {
   return (worker = w);
 }
 
-/** One job in the worker, after the ones before it; rejects on an error or after `timeoutMs` (the worker is ended). */
+/**
+ * One job in the worker, after the ones before it; rejects on an error or when the worker made no progress for
+ * `timeoutMs` (the worker is ended). The error carries `why` ('timeout' | 'error') and `light` (romLight, when the worker
+ * sent it before).
+ */
 function runJob(msg, timeoutMs) {
   const run = () => new Promise((resolve, reject) => {
     const w = getWorker();
     const id = ++seq;
     const timer = setTimeout(() => {
+      const j = jobs.get(id);
       jobs.delete(id);
-      reject(new Error('ROM data took too long'));
+      reject(Object.assign(new Error('ROM data took too long'), { light: j?.light || null, why: 'timeout' }));
       if (worker === w) worker = null;
       w.terminate().catch(() => {});
     }, timeoutMs);
@@ -332,11 +374,14 @@ export async function romDataFor(src, { sharedDir, cacheDir, timeoutMs = TIMEOUT
       }
     }
     return r;
-  }, () => {
+  }, (err) => {
     // (remembered in memory only, and only for a while: the same damaged file isn't scanned again on every click – a
     // file that couldn't be read for a moment is read again later – and nothing about it lands in the disk cache)
-    memo.set(id, { result: none, failedAt: Date.now() });
-    return none;
+    // What is known of the file goes along: the play view reads a retail ROM with the app's own tables, and says it
+    // can't read a hack (web/views/play.mjs) instead of reading it as the game it was built from
+    const r = { ...none, ...(err?.light?.header ? { header: err.light.header, vanilla: !!err.light.vanilla } : {}), failed: err?.why || 'error' };
+    memo.set(id, { result: r, failedAt: Date.now() });
+    return r;
   }).finally(() => pending.delete(id));
   pending.set(id, p);
   return p;

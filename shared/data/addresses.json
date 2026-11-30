@@ -244,6 +244,16 @@
    "otNamesAddr": "0xD272",
    "nicknamesAddr": "0xD2B4",
    "nameLength": 11,
+   "box": {
+    "countAddr": "0xDA7F",
+    "speciesAddr": "0xDA80",
+    "monsAddr": "0xDA95",
+    "otNamesAddr": "0xDD29",
+    "nicknamesAddr": "0xDE05",
+    "structSize": 33,
+    "maxBox": 20,
+    "source": "pokeyellow.sym (pret symbols branch): wBoxDataStart (wNumInBox) 00:da7f, wBoxSpecies 00:da80, wBoxMons 00:da95, wBoxMonOT 00:dd29, wBoxMonNicks 00:de05 – the box chosen in the PC, one byte below Red/Blue's"
+   },
    "charset": "charset_gen1.json",
    "speciesTable": "gen1_index_to_dex.json",
    "inBattle": {
@@ -346,6 +356,17 @@
    "otNamesAddr": "0xDB4A",
    "nicknamesAddr": "0xDB8C",
    "nameLength": 11,
+   "box": {
+    "sram": true,
+    "countOffset": "0x2D6C",
+    "speciesOffset": "0x2D6D",
+    "monsOffset": "0x2D82",
+    "otNamesOffset": "0x3002",
+    "nicknamesOffset": "0x30DE",
+    "structSize": 32,
+    "maxBox": 20,
+    "source": "pokegold.sym: sBox / sBoxCount 01:ad6c, sBoxSpecies 01:ad6d, sBoxMons 01:ad82, sBoxMonOTs 01:b002, sBoxMonNicknames 01:b0de (pret symbols branch) – the box chosen in the PC lives in the cartridge's RAM, bank 1: offset in the battery save = 0x2000 + (address − 0xA000). A catch with a full party is written there at once (engine/pokemon/move_mon.asm SendMonIntoBox opens SRAM)."
+   },
    "charset": "charset_gen2.json",
    "speciesTable": "identity (species byte = National Dex)",
    "inBattle": {
@@ -449,6 +470,17 @@
    "otNamesAddr": "0xDB4A",
    "nicknamesAddr": "0xDB8C",
    "nameLength": 11,
+   "box": {
+    "sram": true,
+    "countOffset": "0x2D6C",
+    "speciesOffset": "0x2D6D",
+    "monsOffset": "0x2D82",
+    "otNamesOffset": "0x3002",
+    "nicknamesOffset": "0x30DE",
+    "structSize": 32,
+    "maxBox": 20,
+    "source": "pokesilver.sym: sBox / sBoxCount 01:ad6c, sBoxSpecies 01:ad6d, sBoxMons 01:ad82, sBoxMonOTs 01:b002, sBoxMonNicknames 01:b0de (pret symbols branch) – the box chosen in the PC lives in the cartridge's RAM, bank 1: offset in the battery save = 0x2000 + (address − 0xA000). A catch with a full party is written there at once (engine/pokemon/move_mon.asm SendMonIntoBox opens SRAM)."
+   },
    "charset": "charset_gen2.json",
    "speciesTable": "identity (species byte = National Dex)",
    "inBattle": {
@@ -560,6 +592,17 @@
    "otNamesAddr": "0xDDFF",
    "nicknamesAddr": "0xDE41",
    "nameLength": 11,
+   "box": {
+    "sram": true,
+    "countOffset": "0x2D10",
+    "speciesOffset": "0x2D11",
+    "monsOffset": "0x2D26",
+    "otNamesOffset": "0x2FA6",
+    "nicknamesOffset": "0x3082",
+    "structSize": 32,
+    "maxBox": 20,
+    "source": "pokecrystal.sym: sBox / sBoxCount 01:ad10, sBoxSpecies 01:ad11, sBoxMons 01:ad26, sBoxMonOTs 01:afa6, sBoxMonNicknames 01:b082 (pret symbols branch) – the box chosen in the PC lives in the cartridge's RAM, bank 1: offset in the battery save = 0x2000 + (address − 0xA000). A catch with a full party is written there at once (engine/pokemon/move_mon.asm SendMonIntoBox opens SRAM)."
+   },
    "charset": "charset_gen2.json",
    "speciesTable": "identity (species byte = National Dex)",
    "inBattle": {

@@ -15,6 +15,8 @@ import { sharpScale, dsTouchAt } from '/lib/pixelscale.mjs';
 
 const q = new URLSearchParams(location.search);
 const SYSTEM = q.get('system') || 'nds';
+// the game clock (shared/clock.mjs): minutes on top of the computer's time – the host's core keeps the game's clock there
+const CLOCK = Number(q.get('clock')) || 0;
 // A link session (trades and battles, docs/MULTIPLAYER.md): this page shows the local seat of the link host. No save
 // states, cheats or fast-forward there – every console of the session must stay the same on every player's computer.
 // The host's buttons for the partners and its hashes go to the play view (web/lib/linksession.mjs sends them on).
@@ -520,7 +522,8 @@ function onEvent(p) {
   } else if (e.event === 'written') written.shift()?.fn?.(!!e.ok);
   else if (e.event === 'stateLoaded') waiters.loaded.splice(0).forEach((f) => f(!!e.ok));
   else if (e.event === 'seatState' && !e.size) waiters.seatState.splice(0).forEach((f) => f(null));
-  else if (LINK_SESSION && (e.event === 'hash' || e.event === 'wait' || e.event === 'stuck')) post({ type: `emu-link-${e.event}`, ...e });
+  // (dsRestarted: a DS seat whose running game had another seat's wireless address starts from its battery save – #76)
+  else if (LINK_SESSION && (e.event === 'hash' || e.event === 'wait' || e.event === 'stuck' || e.event === 'dsRestarted')) post({ type: `emu-link-${e.event}`, ...e });
   else if (e.event === 'error') {
     st.error = e.message;
     fail(t('native.failed', 'The game can’t run in the fast player: {why}', { why: e.message }));
@@ -782,7 +785,9 @@ async function snapshot({ maxW = 192, type = 'image/jpeg', quality = 0.5 } = {})
   // at the game's own size at most (the canvas holds it blown up by a whole number, lib/pixelscale.mjs)
   const w0 = pic.w || canvas.width;
   const h0 = pic.h || canvas.height;
-  const k = Math.min(1, maxW / w0);
+  // maxW is the width of a 4:3 picture; a wider one (the DS / 3DS screens side by side) may be as tall as that one
+  // – a width cap alone made a side-by-side DS 192×72 for the partners, mush when blown up
+  const k = Math.min(1, maxW / Math.min(w0, (h0 * 4) / 3));
   const c = document.createElement('canvas');
   c.width = Math.round(w0 * k);
   c.height = Math.round(h0 * k);
@@ -1182,7 +1187,7 @@ async function startSolo({ state, save }) {
   st.switching = true;
   const res = await fetch('/api/native/start', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-soullink': '1' },
-    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save?.length ? b64(save) : null, saveUrl: q.get('save'), state: b64(state), model: st.model }),
+    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save?.length ? b64(save) : null, saveUrl: q.get('save'), state: b64(state), model: st.model, clock: CLOCK }),
   }).catch(() => null);
   const j = await res?.json().catch(() => ({}));
   if (!res?.ok) {
@@ -1227,7 +1232,7 @@ async function start() {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-soullink': '1' },
     // (saveUrl: where the server keeps a last battery save that comes after this page has gone – never when the save on
     // disk couldn't be read: the game started without it, and its save must not replace the real one)
-    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save.bytes ? b64(save.bytes) : null, saveUrl: save.state === 'failed' ? null : q.get('save') }),
+    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save.bytes ? b64(save.bytes) : null, saveUrl: save.state === 'failed' ? null : q.get('save'), clock: CLOCK }),
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) return fail(serverErrorText(j, res.status));

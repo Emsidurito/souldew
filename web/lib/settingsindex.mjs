@@ -50,16 +50,20 @@ export const SETTINGS = [
   { id: 'native', section: 'play', keys: ['set.native', 'set.nativeHint'], kw: 'fast player emulator melonds mgba sameboy libretro performance speed core schneller player lecteur rapide reproductor rápido' },
   { id: 'engine', section: 'play', keys: ['set.engine', 'set.engineHint'], kw: 'souldew engine beta trade battle link cable tausch kampf échange combat intercambio combate scambio lotta' },
   // Controls
-  { id: 'keyboard', section: 'controls', keys: ['set.keyboard', 'set.controlsText2', 'ctl.presets', 'guide.shortcuts', 'ctl.sneakHint'],
+  { id: 'keyboard', section: 'controls', keys: ['set.keyboard', 'set.controlsText2', 'ctl.presets', 'guide.shortcuts', 'ctl.sneakHint', 'ctl.stickHint'],
     kw: 'keys keyboard key bindings keybindings remap rebind wasd arrows zqsd azerty tastatur tasten tastenbelegung clavier touches teclado teclas tastiera tasti '
       + `shortcut shortcuts hotkey hotkeys ${TURBO} pause screenshot quick save load state mute fullscreen reset kurzbefehl tastenkürzel raccourci atajo scorciatoia `
-      + 'circle pad half tilt sneak walk slowly 3ds schleichen' },
+      + 'circle pad half tilt sneak walk slowly 3ds schleichen d-pad dpad steuerkreuz schiebepad croix pad circulaire cruceta run skates rollschuhe x y' },
   { id: 'controller', section: 'controls', keys: ['pad.title', 'pad.text', 'pad.use', 'pad.layouts', 'pad.sneak'],
     kw: 'gamepad game pad joystick joypad pad xbox playstation ps4 ps5 dualsense dualshock switch pro joy-con 8bitdo steam deck bluetooth usb bindings remap manette mando' },
   { id: 'pad-nav', section: 'controls', keys: ['pad.nav', 'pad.navHint'], kw: 'gamepad controller joystick navigate navigation menus couch big picture d-pad manette mando' },
   // Games
   { id: 'library', section: 'games', keys: ['set.library', 'set.libraryText', 'lib.reveal', 'set.addFolder'],
     kw: 'roms rom folder folders path location storage directory include scan ordner bibliothek dossier carpeta cartella' },
+  { id: 'data-folder', section: 'games', keys: ['set.storeTitle', 'set.dataTitle', 'set.dataMove', 'set.dataBack', 'set.storeText'],
+    kw: 'data folder location path move drive disk external usb ssd hdd space full c: d: e: appdata application support datenordner speicherort verschieben laufwerk festplatte dossier données emplacement déplacer disque carpeta datos ubicación mover disco cartella dati posizione spostare disco' },
+  { id: 'storage', section: 'games', keys: ['set.storeTitle', 'set.storeUse', 'set.storeCache', 'set.storeTrash', 'set.storeClean', 'set.storeBuilds'],
+    kw: 'storage disk space size full free clean up cleanup cache delete trash gigabytes gb speicher speicherplatz aufräumen platz frei espace disque nettoyer espacio disco limpiar spazio disco pulire' },
   { id: 'emulator-for', section: 'games', keys: ['set.useEmu', 'set.emuText', 'set.builtin', 'set.emulators'],
     kw: 'emulator external azahar mgba melonds built-in builtin system play with emulateur emulador emulatore' },
   { id: 'install', section: 'games', keys: ['set.install', 'set.emulators', 'set.mgbaScriptAgain'],

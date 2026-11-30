@@ -22,6 +22,8 @@ void seat_game_free(struct seat_game *g);
 extern const struct link_backend *B;
 extern int seats_n;     // seats now
 extern bool seats_solo; // one player's game alone (link_open.solo)
+extern const char *seats_mac; // this computer's DS wireless address for its game alone (link_open.mac, --mac) or NULL
+extern int64_t seats_clock_s; // the game clock setting for its game alone, seconds (link_open.clock_s, --clock)
 
 /**
  * The backend for these games: `forced` by name (tests: --backend), else the first whose probe takes every one of them

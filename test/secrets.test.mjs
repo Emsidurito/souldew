@@ -43,7 +43,9 @@ const PATTERNS = [
 // a bare 64-hex string is what a Live runs token looks like (and a SHA-256): nothing that ships may hold one but these
 // (the tests compare against known hashes and make their tokens at run time)
 const HEX64 = /\b[a-f0-9]{64}\b/i;
-const HEX_OK = new Set(['server/lib/toolchain.mjs']); // the pinned SHA-256 of a download (a checksum, public)
+// the pinned SHA-256 of a download (a checksum, public); the SHA-256 that recognises Azahar's built-in key blob in a 3DS
+// core (build-ctr.mjs --check refuses such a core – a fingerprint, not a secret; scripts/ only, nothing that ships)
+const HEX_OK = new Set(['server/lib/toolchain.mjs', 'scripts/ctrkeys.mjs']);
 
 test('no credentials anywhere in the app, the scripts or the tests', () => {
   const hits = [];

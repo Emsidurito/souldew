@@ -10,14 +10,16 @@
 // through SaveBlock1 (shared/live/parse.mjs, location.mjs, web/views/play.mjs) – or says the hack isn't supported.
 
 import { hasMega, megaXY } from '../forms.mjs';
+import { byteTable } from './charmap.mjs';
 
 /** Gen 3 text → string (null when a byte isn't a character of the table). */
 function decode(rom, o, n, table) {
+  const tb = byteTable(table);
   let s = '';
   for (let k = 0; k < n; k++) {
     const c = rom[o + k];
     if (c === 0xff) return s;
-    const ch = table[c.toString(16).toUpperCase().padStart(2, '0')];
+    const ch = tb[c];
     if (ch === undefined || ch.length !== 1) return null;
     s += ch;
   }

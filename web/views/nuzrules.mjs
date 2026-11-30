@@ -9,6 +9,7 @@ import { moneyText } from '/shared/linkbattle.mjs';
 import { RULE_PRESETS, presetOf } from '../lib/run.mjs';
 import { LIVES_DEFAULT, LIVES_MIN, LIVES_MAX, clampLives } from '/shared/lives.mjs';
 import { CHEAT_GROUPS, cheatGroups, cheatSetOf } from '/shared/rules.mjs';
+import { ClockRule } from './clockmenu.mjs';
 
 const presets = () => [
   ['classic', t('nzr.classic', 'Classic'), t('nzr.classicText', 'The two core rules – only the first Pokémon of each area, fainted means dead – plus the dupes clause (an evolution line you already caught doesn’t count, keep looking) and the shiny clause (a shiny is a free catch). A blackout ends the run.')],
@@ -73,6 +74,7 @@ export function cheatGroupLabel(g) {
     balls: t('cheat.gBalls', 'Poké Balls and Ultra Balls'),
     healing: t('cheat.gHealing', 'Full Restores and Revives'),
     money: t('cheat.gMoney', 'Money'),
+    bp: t('cheat.gBpRule', 'Battle Points (3DS)'),
   }[g] || g;
 }
 
@@ -340,6 +342,7 @@ export function SoulLinkRules({ value: r, onChange, players: n = 2, variant = 'b
         <div class="stack-s"><b class="small">${t('rules.type', 'Type rule')}</b>${typeRule}<span class="tiny faint">${t('rules.typeHint', 'Primary types may not repeat in the team.')}</span></div>
         <div class="stack-s"><b class="small">${t('rules.dupes', 'Dupes clause')}</b>${dupes}<span class="tiny faint">${dupesHint(r, n)}</span>${missed}</div>
         <div class="stack-s"><b class="small">${t('nzr.gifts', 'Gifts & eggs')}</b>${gifts}<span class="tiny faint">${giftsHint(n)}</span></div>
+        <${ClockRule} value=${r} onChange=${set} disabled=${disabled} />
       </div>
     </div>`;
   }
@@ -348,6 +351,7 @@ export function SoulLinkRules({ value: r, onChange, players: n = 2, variant = 'b
     <div class="stack-s"><h3>${t('rules.dupes', 'Dupes clause')}</h3><p class="small muted">${dupesHint(r, n)}</p>${dupes}${missed}</div>
     <div class="stack-s"><h3>${t('nzr.gifts', 'Gifts & eggs')}</h3><p class="small muted">${giftsHint(n)}</p>${gifts}</div>
     ${checks}
+    <${ClockRule} value=${r} onChange=${set} disabled=${disabled} heading=${true} />
   </div>`;
 }
 

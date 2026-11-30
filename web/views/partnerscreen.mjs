@@ -58,7 +58,8 @@ export function emuScreenSource(getEmu, system) {
   };
   return {
     system,
-    getStream: () => emu()?.captureStream?.(15) || null,
+    // 30 a second (15 looked choppy – ticket #71); the encoder still drops frames under load, never pixels
+    getStream: () => emu()?.captureStream?.(30) || null,
     getSnapshot: (opts) => emu()?.snapshot?.(opts) || null,
     isActive: () => !!emu(),
     // paused (the pause button, Shared World's A menu, rock-paper-scissors): the picture stands still but stays

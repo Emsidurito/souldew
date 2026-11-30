@@ -9,11 +9,13 @@ import {
   progression, pairState, setEncounter, markDead, revive, markExtraDead, party, live, counts, checks, feedList, feed, feedText, causeText, msg, areaName, joinNames,
   players as getPlayers, rules as getRules, levelCap, dupeOf, resumeRun, slotsOf, encounter, openAreas, runStats, isNuzlocke, logRulesChange,
   stampLivesChange, allowedRulesPatch, hostSlotOf, canEditRules, lives as getLives, livesFor, lastWildAt, genOfRun, shinyNote, beforeBalls, linkCandidates,
+  liveFresh,
 } from '../lib/run.mjs';
 import { writeHostRules } from '../lib/hostrules.mjs';
 import { PartyPanel, PartyGrid, TeamColumns, unhatched } from './party.mjs';
 import { MonDetail } from './mondetail.mjs';
 import { RunFriendInvites } from './friends.mjs';
+import { builtGameOf } from '/shared/restart.mjs';
 import { HostCode, PackVersionNote } from './invitecode.mjs';
 import { RestartModal } from './restart.mjs';
 import { KeepIntroItem } from './introsave.mjs';
@@ -245,35 +247,48 @@ function endReason(st) {
 
 /**
  * Export: my ROM, my save (only once one exists), the invite – plain downloads from the server. Import: a save file from
- * elsewhere into my game (web/views/saveimport.mjs – once the game is built).
+ * elsewhere into my game (web/views/saveimport.mjs – once the game is built). The save is the game's own battery save –
+ * what the game last wrote when the player saved in it (ticket #74: "not my recent save"), so the menu says when that
+ * was and that saving in the game comes first. A 3DS game's save comes as a zip of its save folder (#66 – PKHeX opens
+ * `main`, Checkpoint takes the folder). `together`: the Play together board (web/views/playtogether.mjs) – the save is
+ * the library game's own (imported in the library – shared/rules.mjs TOGETHER_FIXED); no ROM, intro save, import or
+ * invite file there (the board has its own invite).
  */
-function FilesMenu() {
+export function FilesMenu({ together = false }) {
   const { manifest, me } = useApp();
   const [open, setOpen] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [hasSave, setHasSave] = useState(false);
+  const [save, setSave] = useState(undefined); // { at: ms | null } once my save exists, false: none yet (undefined: asking)
   const [intro, setIntro] = useState(null); // can this save become the intro save of the game (KeepIntroItem)
   const base = `/api/runs/${manifest.id}/download`;
+  const ctr = manifest.game?.system === '3ds';
   useEffect(() => {
     if (!open) return;
     let off = false;
-    fetch(`${base}?what=save&slot=${me}`, { method: 'HEAD' }).then((r) => !off && setHasSave(r.ok)).catch(() => !off && setHasSave(false));
-    api.get(`/api/runs/${manifest.id}/intro/${me}`).then((r) => !off && setIntro(r), () => !off && setIntro(null));
+    fetch(`${base}?what=save&slot=${me}`, { method: 'HEAD' }).then((r) => {
+      const at = r.ok ? Date.parse(r.headers.get('last-modified') || '') : NaN;
+      if (!off) setSave(r.ok ? { at: Number.isFinite(at) ? at : null } : false);
+    }).catch(() => !off && setSave(false));
+    if (!together) api.get(`/api/runs/${manifest.id}/intro/${me}`).then((r) => !off && setIntro(r), () => !off && setIntro(null));
     return () => { off = true; };
   }, [open, manifest.id, me]);
-  const nothing = !manifest.outputs?.[me] && !hasSave && isNuzlocke(manifest);
+  const nothing = !manifest.outputs?.[me] && !save && (isNuzlocke(manifest) || together);
   // (closes when the pointer or the keyboard focus leaves it; `onfocusout` in lowercase – Preact only maps the camel-case
   // names the DOM has an on… property for, and focusin / focusout have none)
   return html`<div class="files-menu" onMouseLeave=${() => setOpen(false)} onKeyDown=${(e) => e.key === 'Escape' && setOpen(false)}
     onfocusout=${(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
     <button class="btn small ghost" aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(!open)}><${Icon} name="save" size=${14} />${t('board.files', 'Files')}</button>
     ${open && html`<div class="run-menu" role="menu">
-      ${manifest.outputs?.[me] && html`<a role="menuitem" href=${`${base}?what=rom&slot=${me}`} download>${t('board.fileRom', 'Save my game (ROM)')}</a>`}
-      ${hasSave && html`<a role="menuitem" href=${`${base}?what=save&slot=${me}`} download>${t('board.fileSave', 'Save my save file')}</a>`}
-      <${KeepIntroItem} manifest=${manifest} me=${me} state=${intro} onDone=${() => setOpen(false)} />
-      ${manifest.outputs?.[me] && html`<button role="menuitem" onClick=${() => { setOpen(false); setImporting(true); }}
+      ${!together && manifest.outputs?.[me] && html`<a role="menuitem" href=${`${base}?what=rom&slot=${me}`} download>${t('board.fileRom', 'Save my game (ROM)')}</a>`}
+      ${save && html`<a role="menuitem" href=${`${base}?what=save&slot=${me}`} download
+        title=${ctr ? t('board.fileSave3ds', 'A zip with the game’s save folder – PKHeX opens the file “main” in it, Checkpoint takes the folder.') : ''}>${t('board.fileSave', 'Save my save file')}</a>
+        <div class="run-menu-note small faint" role="note">${save.at ? html`<div>${t('board.fileSaveAt', 'Last saved in the game {date}', { date: new Date(save.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) })}</div>` : ''}
+          <div>${t('board.fileSaveHint', 'It holds what you last saved in the game’s own menu – save in the game first to bring your newest progress along.')}</div></div>`}
+      ${!together && html`<${KeepIntroItem} manifest=${manifest} me=${me} state=${intro} onDone=${() => setOpen(false)} />`}
+      ${!together && manifest.outputs?.[me] && html`<button role="menuitem" onClick=${() => { setOpen(false); setImporting(true); }}
         title=${t('simp.openHint', 'Replace this game’s save with one from another emulator, a flash cart or an older backup – the current one is backed up first.')}>${t('simp.open', 'Import a save file …')}</button>`}
-      ${!isNuzlocke(manifest) && html`<a role="menuitem" href=${`${base}?what=pack`} download>${t('board.filePack', 'Save invite')}</a>`}
+      ${!together && !isNuzlocke(manifest) && html`<a role="menuitem" href=${`${base}?what=pack`} download>${t('board.filePack', 'Save invite')}</a>`}
+      ${save === false && manifest.outputs?.[me] && html`<span class="run-menu-note small faint">${t('board.fileNoSave', 'No save file yet – save in the game first.')}</span>`}
       ${nothing && html`<span class="small faint" style="padding:7px 10px;white-space:nowrap">${t('board.filesNone', 'Nothing to save yet.')}</span>`}
     </div>`}
     ${importing && html`<${SaveImportDialog} target=${{ runId: manifest.id, slot: me, system: manifest.game?.system, label: manifest.name }}
@@ -417,7 +432,15 @@ function LiveTab({ warnings }) {
   const unassigned = slots.flatMap((s) => teams[s].filter((m) => !m.area).map((m) => ({ mons: { [s]: m } })));
   const deadPair = (m) => !!m.area && pairState(doc, m.area, slots).state === 'dead';
   const areaOf = (m) => (m.area ? areaName(doc, manifest, m.area) : t('board.unlinked', 'unassigned'));
-  const who = (s) => html`<div class=${`pair-who who-${s}`}><span title=${names[s].name}>${names[s].name}</span><span class="tiny faint">${teams[s].length}/6</span></div>`;
+  // a team not read for a while (the player stopped, their tracking doesn't arrive – #58): the team as last seen, said so
+  const staleNote = (s) => {
+    const at = live(doc, s)?.at;
+    return at && !liveFresh(doc, s) ? t('board.lastSeen', 'last seen {ago}', { ago: ago(at) }) : null;
+  };
+  const notes = Object.fromEntries(slots.map((s) => [s, staleNote(s)]));
+  const who = (s) => html`<div class=${`pair-who who-${s}`}><span title=${names[s].name}>${names[s].name}</span>
+    ${notes[s] && html`<span class="tiny stale-team" title=${t('board.lastSeenHint', 'The team as it was when this game was last read – it may have changed since.')}>${notes[s]}</span>`}
+    <span class="tiny faint">${teams[s].length}/6</span></div>`;
   const pairs = html`<div class="pairboard">
     ${slots.length === 2
       ? html`<div class="pair-row pair-head">${who(slots[0])}<span class="pair-gap"></span>${who(slots[1])}</div>`
@@ -425,7 +448,7 @@ function LiveTab({ warnings }) {
     ${rows.map((r) => html`<${GroupRow} key=${r.area} ...${r} leads=${leads} onPick=${pick} />`)}
     ${unassigned.map((r, i) => html`<${GroupRow} key=${`u${i}`} ...${r} leads=${leads} onPick=${pick} />`)}
   </div>`;
-  const teamsView = html`<${TeamColumns} slots=${slots} teams=${teams} names=${Object.fromEntries(slots.map((s) => [s, names[s].name]))} gen=${runData.gen} me=${me}
+  const teamsView = html`<${TeamColumns} slots=${slots} teams=${teams} names=${Object.fromEntries(slots.map((s) => [s, names[s].name]))} gen=${runData.gen} me=${me} notes=${notes}
     typesOf=${(id, s) => runData.types(id, s)} caption=${areaOf} isDead=${deadPair} onPick=${pick} />`;
   const empty = rows.length + unassigned.length === 0;
   const shown = detail && ((detail.key && teams[detail.slot]?.find((m) => m.key === detail.key)) || (!detail.key && detail.mon));
@@ -1040,14 +1063,23 @@ function SpoilerTab() {
     <button class="btn danger" onClick=${() => setShown(true)}>${t('spoiler.show', 'Show spoilers')}</button></div>`;
   // (the randomizer numbers alternate forms its own way: runData.uprMon)
   const up = (id) => runData.uprMon(id, slot);
-  const tables = runData.encounterTables(slot).filter((tb) => !q || tb.area.toLowerCase().includes(q.toLowerCase()) || tb.sets.some((s) => s.slots.some(([id]) => up(id).name.toLowerCase().includes(q.toLowerCase()))));
+  // A partner who plays the pair's other title (their join put it into the doc: player:<slot>.game) has a world of their
+  // own – a build of their seat here from our edition isn't their game, so its spoilers would be wrong.
+  const rootOf = (id) => gameById(id)?.variantOf || id;
+  const plays = names[slot]?.game;
+  const built = builtGameOf(manifest, slot);
+  const elsewhere = slot !== me && typeof plays === 'string' && !!built && rootOf(plays) !== rootOf(built);
+  const data = elsewhere ? null : runData.romData[slot];
+  const tables = (elsewhere ? [] : runData.encounterTables(slot)).filter((tb) => !q || tb.area.toLowerCase().includes(q.toLowerCase()) || tb.sets.some((s) => s.slots.some(([id]) => up(id).name.toLowerCase().includes(q.toLowerCase()))));
   return html`<div class="stack">
     <div class="row">${slots.length > 1 && html`<div class="seg">${slots.map((s) => html`<button class=${slot === s ? 'on' : ''} aria-pressed=${slot === s} onClick=${() => setSlot(s)}>${names[s].name}</button>`)}</div>`}
       <span class="spacer"></span><input type="search" value=${q} placeholder=${t('routes.search', 'Search route or Pokémon')} aria-label=${t('routes.search', 'Search route or Pokémon')} onInput=${(e) => setQ(e.target.value)} /></div>
-    ${!runData.romData[slot] && html`<p class="warning info">${slots.length > 2 && slot !== me
+    ${elsewhere ? html`<p class="warning info">${t('spoiler.otherEdition', '{name} plays {game} – a world of their own. Its spoilers are on their computer.',
+      { name: names[slot]?.name || '', game: gameById(rootOf(plays)) ? gameTitle(gameById(rootOf(plays))) : plays })}</p>`
+    : !data && html`<p class="warning info">${slots.length > 2 && slot !== me
       ? t('spoiler.otherDeviceName', 'This game was built on {name}’s computer – no spoiler data here.', { name: names[slot]?.name || '' })
       : t('spoiler.otherDevice', 'This game was built on the other computer – no spoiler data here.')}</p>`}
-    ${runData.romData[slot] && html`<section class="panel"><div class="panel-head"><h3>${t('spoiler.starters', 'Starters')}</h3></div>
+    ${data && html`<section class="panel"><div class="panel-head"><h3>${t('spoiler.starters', 'Starters')}</h3></div>
       <div class="row">${runData.starters(slot).map(up).map((m) => html`<div class="row" style="gap:6px"><${Sprite} id=${m.species} form=${m.form} size=${56} gen=${runData.gen} /><div><b>${m.name}</b><br /><${Types} types=${runData.types(m.species, slot, m.form)} /></div></div>`)}</div></section>`}
     <section class="panel"><table class="data"><tbody>
       ${tables.map((tb) => html`<tr><td class="spoiler-area"><b>${tb.area}</b></td><td>${tb.sets.map((s) => {

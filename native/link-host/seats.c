@@ -13,6 +13,8 @@ static const struct link_backend *backends[] = {&link_backend_sameboy, &link_bac
 const struct link_backend *B;
 int seats_n;
 bool seats_solo;
+const char *seats_mac;
+int64_t seats_clock_s;
 static struct seat_game games[LINK_MAX_SEATS];
 static struct sram_watch sram_w[LINK_MAX_SEATS];
 
@@ -60,7 +62,7 @@ bool seats_open(const struct link_backend *backend, int n, const struct seat_gam
   }
   seats_n = n;
   seats_solo = solo;
-  const struct link_open o = {n, cfg, rtc_ms, solo};
+  const struct link_open o = {n, cfg, rtc_ms, solo, seats_mac, solo ? seats_clock_s : 0};
   if (!B->open(&o)) {
     seats_close();
     return false;

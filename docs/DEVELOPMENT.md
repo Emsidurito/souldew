@@ -136,8 +136,13 @@ adds `souldew_read_memory`, `souldew_write_memory` and `souldew_title_id` to the
 what exists when the game loads, not the heaps where the Pokémon games keep their party, so without the patch the game
 runs but has no live data (the status says `liveMemory: false`). `souldew_write_memory` is the Rare Candy cheat's
 write – through the core's own page table, only into the game's heaps (a core without it falls back to ctrhost's page
-scan). MoltenVK comes from Azahar's macOS release. `npm run dist` checks the
-folder (`build-ctr.mjs --check`) and stops when it's incomplete or its core is out of date (`SOULDEW_CORE` names and
+scan). `native/azahar-patch/souldew-without-keys.patch` builds the core without keys: Azahar 2126.2 compiles an
+obfuscated blob of the console's AES keys in by default (`ENABLE_BUILTIN_KEYBLOB`); the patch turns that off and adds
+`SOULDEW_NO_KEYS` (on), which also stops the core reading an `aes_keys.txt` – every key slot stays empty, souldew plays
+decrypted games only and decrypts nothing. `build-ctr.mjs` and `ctr.yml` pass `-DENABLE_BUILTIN_KEYBLOB=OFF
+-DSOULDEW_NO_KEYS=ON` as well, and `build-ctr.mjs --check` fails on a core that still holds the blob
+(`scripts/ctrkeys.mjs` – it knows the blob only by a hash of its first bytes). MoltenVK comes from Azahar's macOS release. `npm run dist` checks the
+folder (`build-ctr.mjs --check`) and stops when it's incomplete, its core holds Azahar's key blob or its core is out of date (`SOULDEW_CORE` names and
 hashes the patches it was built with – a patch added or changed since means `npm run ctr` again); `SLS_NO_3DS=1 npm run dist` builds without it – 3DS
 games then open in the Azahar app.
 
@@ -243,7 +248,7 @@ app, the scripts and the tests for anything that looks like a credential.
 
 ## Releasing updates
 
-The app checks `https://github.com/souldewapp/souldew/releases/latest/download/latest.json` at start and every four hours (also via **Settings › About › Check for updates**). One feed serves every platform: the macOS DMG at the top level (all that souldew ≤ 2.0 reads), the Windows installer under `assets["win32-x64"]` and the Linux AppImage under `assets["linux-x64"]` (each `{ name, url, sha256, size }`). Older apps ignore `assets` (2.0) or the keys they don't know (2.1 drops `linux-x64`), and the signature covers every field, so they accept the new feed unchanged (proven in `test/update.test.mjs` and `test/linux.test.mjs` with the released code in `test/fixtures/update-2.0.0/` and `update-2.1.0/`). The .deb is uploaded to the release but isn't in the feed.
+The app checks `https://github.com/souldewapp/souldew/releases/latest/download/latest.json` at start and every four hours (also via **Settings › About › Check for updates**). One feed serves every platform: the macOS DMG at the top level (all that souldew ≤ 2.0 reads), the Windows installer under `assets["win32-x64"]` and the Linux AppImage under `assets["linux-x64"]` (each `{ name, url, sha256, size }`). Older apps ignore `assets` (2.0) or the keys they don't know (2.1 drops `linux-x64`), and the signature covers every field, so they accept the new feed unchanged (proven in `test/update.test.mjs` and `test/linux.test.mjs` with the released code in `test/fixtures/update-2.0.0/` and `update-2.1.0/`). The .deb is uploaded to the release but isn't in the feed. The Intel Mac DMG (since 3.0.1) is `assets["darwin-x64"]`: an Intel app updates only from that entry – a release without it is no update for Intel Macs, never the top-level arm64 DMG – while Apple Silicon apps (3.0.1 included, `test/fixtures/update-3.0.1/`) keep reading the top level. `npm run release` picks up `dist/souldew-<version>-x64.dmg` (or `--dmg-x64 path`; `--no-mac-x64` silences the warning when there is none).
 
 - **macOS:** downloads the DMG, verifies the feed's signature, size and SHA-256, puts the new app next to the old one and swaps them on restart.
 - **Linux (AppImage):** downloads `souldew-<version>-linux-x86_64.AppImage` into the folder of the running AppImage (`$APPIMAGE`, trusted only while the app runs from inside its mount `$APPDIR`) as a hidden `.<name>.update`, verifies signature, size and SHA-256 (again before "Restart now"), makes it executable and on restart – or when the app quits after "Later" – renames it over the old file and starts it. The file keeps its name and path, even when that name carries the old version number, so desktop entries and Steam shortcuts keep working. `minVersion` doesn't apply. A folder the user can't write to gets the verified AppImage in Downloads instead (shown in the file manager); a .deb install, an unpacked build and `npm run app` get the download page.
@@ -289,6 +294,11 @@ front of the keychain search list for the build and deleted afterwards – the l
 comes up; the certificate's name never appears in the output. `--out <dir>` builds
 elsewhere (a dry run), `--no-notarize` only signs, `--verify <souldew.app> [--dmg file] [--roms dir]` only checks. If
 `native/` changed since the parts in `tools/` were built, rebuild them first (`npm run native`, `npm run ctr`).
+**Intel Macs** (`--arch x64` → `dist/souldew-<version>-x64.dmg`): the same build from the parts in `tools/*/darwin-x64`,
+cross-built on the Apple Silicon Mac – `node scripts/fetch-jre.mjs x64`, `node scripts/build-native.mjs --platform
+darwin-x64`, `node scripts/build-ctr.mjs --platform darwin-x64` (Azahar's core like its own CI; MoltenVK thinned to
+x86_64). The checks run the app under Rosetta and refuse any Mach-O file with arm64 code in it; `npm run dist:x64` is the
+unsigned variant. `package.json` bundles `tools/*/darwin-${arch}`, so one config serves both.
 
 **By hand** (same result, no workflow): build the DMG (`npm run dist`) on the Mac, the installer (`npm run dist:win`) on Windows and the AppImage + .deb (`npm run dist:linux`) on Linux – or download them from a run of the [Windows](../.github/workflows/windows.yml) / [Linux workflow](../.github/workflows/linux.yml) – and put them into `dist/`. Then `npm run release` (or `npm run release -- --notes "…"`; `--dmg path` / `--win-exe path` / `--appimage path` / `--deb path` for other locations) hashes them, writes and signs `latest.json` and prints the `gh release create …` command with all files. Without a Windows installer or an AppImage in `dist/` it warns and leaves that platform out of the feed (those apps then don't see that version; `--no-win` / `--no-linux` silence the warning). The release must not be a draft or prerelease, otherwise "latest" doesn't point to it.
 

@@ -201,7 +201,8 @@ function readGB(entry, read, T, state = {}) {
   // that far reads as the incoming mon's species and HP under the old mon's key – a death or an "evolution" that
   // never happened. So a party that changed counts once it reads the same twice in a row (one poll later).
   // (Gen 1: the box chosen in the PC too – a catch sent there is written a byte at a time as well)
-  const boxHead = gen === 1 && entry.box?.countAddr ? read(hex(entry.box.countAddr), 22) : null;
+  // (Gen 2: the box is in the cartridge's RAM – the battery save the player handed over, state.gbSram: readBoxGB2)
+  const boxHead = gen === 1 && entry.box?.countAddr ? read(hex(entry.box.countAddr), 22) : gen === 2 ? sramBox2(entry, state.gbSram) : null;
   const sig = `${Array.prototype.join.call(head.subarray(0, 1 + count), ',')}|${Array.prototype.join.call(mons.subarray(0, count * size), ',')}|${Array.prototype.join.call(nicks.subarray(0, count * entry.nameLength), ',')}${boxHead ? `|${Array.prototype.join.call(boxHead, ',')}` : ''}`;
   const changed = state.gbSig !== undefined && state.gbSig !== sig;
   state.gbSig = sig;
@@ -244,7 +245,7 @@ function readGB(entry, read, T, state = {}) {
   }
   // No party = title screen / intro (WRAM cleared): the badge byte means nothing yet – a 0 here would
   // lower the level cap and make the real count look "newly earned" once the save is loaded.
-  const box = count ? readBoxGB(entry, read, T) : null;
+  const box = !count ? null : gen === 1 ? readBoxGB(entry, read, T) : readBoxGB2(entry, state.gbSram, T);
   return { party, badges: count ? readBadgeBits(entry, read) : undefined, ...(box ? { box } : {}) };
 }
 
@@ -281,6 +282,63 @@ function readBoxGB(entry, read, T) {
       species, nickname: decodeText(nicks.subarray(i * entry.nameLength, (i + 1) * entry.nameLength), T.cs1, 0x50),
       level, hp: 0, maxHp: 0, status: 0, item: 0, moves: [d[8], d[9], d[10], d[11]].filter(Boolean),
       shiny: false, metLocation: null, metLevel: null, isEgg: false, otId, inBox: true,
+    });
+  }
+  return out;
+}
+
+/**
+ * Gen 2 keeps the box chosen in the PC in the cartridge's RAM, not in WRAM (pokecrystal / pokegold sBox, bank 1 –
+ * addresses.json `box`: offsets in the battery save), and a catch with a full party is written there at once (#83 for
+ * Gen 2). The live reader gets it from the battery save the player sends whenever the game writes it (`sram`:
+ * state.gbSram, web/views/play.mjs). Not for a hack whose RAM moved (entry.wram): its cartridge RAM isn't known.
+ * → the box's bytes (count … nicknames) or null.
+ */
+function sramBox2(entry, sram) {
+  const b = entry.box;
+  if (entry.gen !== 2 || !b?.sram || entry.wram || !sram) return null;
+  const at = hex(b.countOffset);
+  const end = hex(b.nicknamesOffset) + entry.nameLength * (b.maxBox || 20);
+  return sram.length >= end ? sram.subarray(at, end) : null;
+}
+
+/**
+ * The Gen 2 box (sramBox2) as catches, like Gen 1's readBoxGB: sBoxCount, sBoxSpecies (20 + 0xFF; 0xFD an egg),
+ * sBoxMons (box_struct, 32 bytes: the party struct's first 32 – species, item, moves, OT ID at +0x06, DVs at +0x15,
+ * caught data at +0x1D (Crystal), level at +0x1F), sBoxMonOTs, sBoxMonNicknames. null when it doesn't read as a box.
+ */
+function readBoxGB2(entry, sram, T) {
+  const raw = sramBox2(entry, sram);
+  if (!raw) return null;
+  const b = entry.box;
+  const max = b.maxBox || 20;
+  const size = b.structSize || 32;
+  const base = hex(b.countOffset);
+  const n = raw[0];
+  if (n > max || raw[1 + n] !== 0xff) return null;
+  const monsAt = hex(b.monsOffset) - base;
+  const nicksAt = hex(b.nicknamesOffset) - base;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const d = raw.subarray(monsAt + i * size, monsAt + (i + 1) * size);
+    const species = d[0];
+    const isEgg = raw[1 + i] === 0xfd;
+    if (!species || species > 251 || (!isEgg && raw[1 + i] !== species)) return null;
+    const level = d[0x1f];
+    if (level < 1 || level > 100) return null;
+    const otId = u16be(d, 0x06);
+    const dv = u16be(d, 0x15);
+    const atk = d[0x15] >> 4;
+    const def = d[0x15] & 15;
+    const spe = d[0x16] >> 4;
+    const spc = d[0x16] & 15;
+    out.push({
+      key: `g2-${otId.toString(16)}-${dv.toString(16).padStart(4, '0')}`,
+      species, nickname: decodeText(raw.subarray(nicksAt + i * entry.nameLength, nicksAt + (i + 1) * entry.nameLength), T.cs2, 0x50),
+      level, hp: 0, maxHp: 0, status: 0, item: d[0x01], moves: [d[2], d[3], d[4], d[5]].filter(Boolean),
+      shiny: def === 10 && spe === 10 && spc === 10 && [2, 3, 6, 7, 10, 11, 14, 15].includes(atk),
+      metLocation: entry.caughtData ? d[0x1e] & 0x7f || null : null, metLevel: entry.caughtData ? d[0x1d] & 0x3f || null : null,
+      isEgg, otId, inBox: true,
     });
   }
   return out;
@@ -479,6 +537,18 @@ function findGen3Party(read, T, state, hint = null, base = null) {
     const r = pk3Run(b, 0, T, state);
     return !r.torn && r.n === n;
   };
+  // A team found by the search, not at the base game's address: while the game loads a save – the base game's count
+  // still 0 – a lone copy of a Pokémon with a byte from 1 to 6 in front of it passes for a team (Unbound keeps one of the
+  // party in a buffer: a team of one, Rillaboom, read for the whole session – the real six at FireRed's gPlayerParty
+  // never came in; the board saw no catches, no deaths, partners "in the box"). Every few seconds the base game's
+  // address is looked at again, and once it holds a whole team it is the team (Complete FireRed Upgrade keeps it there).
+  if (state.party3 && base?.party && base.count && state.party3 !== base.party && Date.now() - (state.baseCheck3 || 0) >= 3000) {
+    state.baseCheck3 = Date.now();
+    if (okBase(base.count, base.party)) {
+      Object.assign(state, { count3: base.count, enemy3: base.enemy || base.party + team });
+      return (state.party3 = base.party);
+    }
+  }
   if (state.party3) {
     if (state.count3 === null) {
       // (a static array: kept unless it holds no team any more – a torn read is read again by readGen3)
@@ -2443,7 +2513,7 @@ export function readLiveBattle(entry, read, T, state = {}, party = null) {
   try {
     if (entry.gen <= 2) return withCatchRates(holdEnemy(state, entry.battleEnemy && entry.inBattle ? battleGB(entry, read, T, state, party) : null), entry, T);
     if (entry.gen === 3) return withCatchRates(holdEnemy(state, entry.enemyPartyAddr && entry.inBattle ? battleGen3(entry, read, T, state) : null), entry, T);
-    if (entry.gen >= 6) return withCatchRates(readGen67Battle(entry, read, party), entry, T);
+    if (entry.gen >= 6) return withCatchRates(readGen67Battle(entry, read, party, state), entry, T);
     return withCatchRates(battleDS(entry, read, T, state, party), entry, T);
   } catch {
     return null;

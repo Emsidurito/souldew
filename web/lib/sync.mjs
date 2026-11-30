@@ -104,6 +104,11 @@ const P2P_RETRY = 90000; // P2P down while the relay hears a partner → rejoin 
 // P2P up to some partners but not to another one that the relay hears: rejoining drops the working links for a
 // moment (and their video), and the missing player retries from their side anyway – so only now and then.
 const P2P_PARTIAL_RETRY = 5 * 60000;
+// A direct link that says nothing for this long (every peer sends 'alive' every HEARTBEAT) no longer counts as one: after a
+// connection was built anew, Trystero can drop a peer without telling (a replaced connection whose handshake never
+// finished – no onPeerLeave), or keep a data channel that looks open but carries nothing. Messages sent "directly" then
+// vanished – a link invite went nowhere ("no answer"), nothing fell back to the relay. Anything heard again revives it.
+const P2P_SILENT = HEARTBEAT * 3;
 const ALL_SLOTS = ['p1', 'p2', 'p3', 'p4']; // when the caller doesn't pass the run's slots
 const RETAINED_FRESH = 35000; // a retained "online" counts only when it is younger than this (by its own timestamp)
 /** No sign of life for this long → the partner counts as gone (app.mjs uses the same window). */
@@ -198,6 +203,8 @@ export class SyncLink {
     this.onWantVis = null;
     this.iid = newId(); // this link instance – tells our own relay echo apart from another device of the same slot
     this.peers = new Map(); // P2P peer id → its slot (null until its hello arrived)
+    this.heard = new Map(); // P2P peer id → when it last sent anything over the direct link (or joined)
+    this.linkIds = new Set(); // ids of recent link-session control messages (they may come directly and over the relay)
     this.seenIds = new Set(); // ids of recent chat/screen messages (they may arrive over P2P and several brokers)
     this.clockOffsets = {}; // slot → our clock minus theirs, from their live messages
     this.clockOffset = 0; // the same for whoever spoke last (older callers)
@@ -306,6 +313,7 @@ export class SyncLink {
       this.linkAct = this.linkBinAct = null;
       this.worldAct = null;
       this.peers.clear();
+      this.heard.clear();
       this.peerId = null;
       this._set({ p2p: 'connecting' }); // no direct link to anybody until the room is joined again
       this.p2pRestarts = (this.p2pRestarts || 0) + 1;
@@ -484,6 +492,7 @@ export class SyncLink {
   /** Per player: no sign of life for PARTNER_TTL (and no direct link to them) → that player is gone. */
   _checkPartner() {
     if (this.stopped) return;
+    this._prunePeers();
     const now = Date.now();
     const direct = this._p2pSlots();
     for (const [slot, p] of Object.entries(this.status.partners)) if (!direct.has(slot) && !(now - p.seen <= PARTNER_TTL)) this._gone(slot);
@@ -588,9 +597,12 @@ export class SyncLink {
    * (invite, answer, bye) also go over the relay when there is no direct link; buttons never do (60 a second).
    * Returns true when it went out directly to every slot.
    */
-  sendLink(msg, slots, { relayToo = false } = {}) {
+  sendLink(msg, slots, { relayToo = false, always = false } = {}) {
     if (this.stopped) return false;
-    const m = { ...msg, from: this.slot, at: Date.now() };
+    // `always` (invite, answer, goodbye – a few a session): over the relay as well, even while the direct link looks
+    // fine – it can look fine and carry nothing (see P2P_SILENT); `lid` lets the receiver drop the second copy
+    const m = { ...msg, from: this.slot, at: Date.now(), ...(always ? { lid: newId() } : {}) };
+    if (relayToo) this._prunePeers();
     let all = true;
     for (const slot of slots) {
       const peers = this.linkAct && this.status.p2p === 'connected' ? this._peersOf(slot) : [];
@@ -603,7 +615,7 @@ export class SyncLink {
         }
       }
     }
-    if (!all && relayToo) this.sendMessage({ link: m });
+    if ((!all && relayToo) || always) this.sendMessage({ link: m });
     return all;
   }
 
@@ -628,6 +640,11 @@ export class SyncLink {
     if (this.stopped || !msg || typeof msg !== 'object' || typeof msg.from !== 'string' || msg.from === this.slot) return;
     if (!this.others.includes(msg.from)) return;
     if (peerId) this._peerSlot(peerId, msg.from);
+    if (typeof msg.lid === 'string' && msg.lid) { // (the same control message directly and over the relay: once)
+      if (this.linkIds.has(msg.lid)) return;
+      this.linkIds.add(msg.lid);
+      if (this.linkIds.size > 256) this.linkIds.delete(this.linkIds.values().next().value);
+    }
     for (const fn of this.linkListeners) {
       try {
         fn(msg, via);
@@ -735,6 +752,7 @@ export class SyncLink {
       room.onPeerJoin = (peerId) => {
         if (this.stopped) return;
         if (!this.peers.has(peerId)) this.peers.set(peerId, null);
+        this.heard.set(peerId, Date.now());
         if (!this.peerId) this.peerId = peerId;
         this._p2pStatus();
         try {
@@ -749,6 +767,7 @@ export class SyncLink {
         if (this.stopped) return;
         const slot = this.peers.get(peerId);
         this.peers.delete(peerId);
+        this.heard.delete(peerId);
         this._peerGone(peerId, slot);
         this._p2pStatus();
       };
@@ -771,12 +790,50 @@ export class SyncLink {
 
   /** A peer told us its slot (hello / any message): keep peerId pointing at a partner, not at our own twin. */
   _peerSlot(peerId, slot) {
+    // a sign of life over the direct link – also from a peer _prunePeers dropped while Trystero still has it: back in
+    if (!this.peers.has(peerId) && this.trysteroRoom && this._trysteroHas(peerId)) {
+      this.peers.set(peerId, null);
+      this.p2pRevived = (this.p2pRevived || 0) + 1;
+    }
+    if (this.peers.has(peerId)) this.heard.set(peerId, Date.now());
     if (!this.peers.has(peerId) || this.peers.get(peerId) === slot) return;
     const was = this.peers.get(peerId);
     this.peers.set(peerId, slot);
     if (slot !== this.slot && (!this.peerId || this.peers.get(this.peerId) === this.slot)) this.peerId = peerId;
     else if (slot === this.slot) this._peerGone(peerId, was);
     this._p2pStatus();
+  }
+
+  /** Does Trystero still have `peerId` as an active peer? (true when this Trystero build can't tell) */
+  _trysteroHas(peerId) {
+    const room = this.trysteroRoom;
+    if (typeof room?.getPeers !== 'function') return true;
+    try {
+      return Object.prototype.hasOwnProperty.call(room.getPeers() || {}, peerId);
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * Peers that no longer count as a direct link: gone from Trystero without an onPeerLeave, or silent for P2P_SILENT
+   * (every peer sends 'alive' every HEARTBEAT). Their messages then go over the relay; a later sign of life brings them
+   * back (_peerSlot), a link that stays down is rejoined (_checkPartner).
+   */
+  _prunePeers(now = Date.now()) {
+    if (this.stopped || !this.trysteroRoom || !this.peers.size) return;
+    let pruned = false;
+    for (const [peerId, slot] of [...this.peers]) {
+      const silent = now - (this.heard.get(peerId) ?? now) > P2P_SILENT;
+      if (!silent && this._trysteroHas(peerId)) continue;
+      this.peers.delete(peerId);
+      this.heard.delete(peerId);
+      this._peerGone(peerId, slot);
+      this.p2pPruned = (this.p2pPruned || 0) + 1;
+      this.lastP2PPrune = silent ? 'silent' : 'gone';
+      pruned = true;
+    }
+    if (pruned) this._p2pStatus();
   }
 
   /** A peer left (or turned out to be our own twin): forget it for the screen share on both sides. */
@@ -1107,8 +1164,11 @@ export class SyncLink {
         if (!sender) continue;
         const p = sender.getParameters();
         if (!p.encodings?.length) continue; // not negotiated yet → next tick
-        const w = track.getSettings?.().width || 0;
-        Object.assign(p.encodings[0], { maxBitrate, maxFramerate: 15, scaleResolutionDownBy: Math.max(1, w / 384) });
+        const set = track.getSettings?.() || {};
+        const w = set.width || 0;
+        // (like the still pictures: the width of a 4:3 picture – the DS side by side, 512×192, goes out at its own size)
+        const fit = set.height ? Math.min(w, (set.height * 4) / 3) : w;
+        Object.assign(p.encodings[0], { maxBitrate, maxFramerate: 30, scaleResolutionDownBy: Math.max(1, fit / 384) });
         s.limited.add(peer);
         sender.setParameters(p).catch(() => s.limited.delete(peer));
       } catch {

@@ -133,7 +133,10 @@ test('Gen 1: anything that is not a bag is left alone', () => {
   for (const [name, fill] of Object.entries(cases)) {
     const m = memory();
     fill(m);
-    assert.deepEqual(addRareCandies(e, m, {}), { error: 'notFound' }, name);
+    // (why not, for the report line: what didn't fit at the known address, and that nothing else fit either)
+    const r = addRareCandies(e, m, {});
+    assert.equal(r.error, 'notFound', name);
+    assert.match(r.why, /search none$/, name);
     assert.equal(m.writes, 0, name);
   }
   const full = memory();
@@ -161,7 +164,7 @@ test('Gen 2 (Crystal, Gold): items pocket, key items checked too', () => {
   const bad = memory();
   bad.poke(0xd5b7, [0, 0xff]);
   bad.poke(0xd5e1, [2, 0x07, 0x08, 0x00]);
-  assert.deepEqual(addRareCandies(g, bad, {}), { error: 'notFound' });
+  assert.deepEqual(addRareCandies(g, bad, {}), { error: 'notFound', why: 'keyItems · search none' });
 });
 
 test('Gen 3 Ruby/Sapphire (US + German): fixed SaveBlock1, plain quantities', () => {
@@ -320,10 +323,13 @@ function sunBag(base = 0x330d5934, { ptrs = true } = {}) {
 
 test('3DS: all four games can get Rare Candies – the bag is watched with the party', () => {
   for (const t of [XY, '0004000000055E00', ORAS, '000400000011C500', SM, '0004000000175E00', '00040000001B5000', USUM]) assert.ok(cheatSupported(ctr(t)), t);
-  assert.deepEqual(cheatRegions(ctr(XY)).map((r) => [r.addr, r.len]), [[0x08c67564, 0xb88 + 20], [0x08c67554, 0xb88 + 20]]);
-  assert.deepEqual(cheatRegions(ctr(ORAS)).map((r) => r.addr), [0x08c6ec70, 0x08c6ac80]);
-  assert.deepEqual(cheatRegions(ctr(SM)).map((r) => [r.addr, r.len]), [[0x330d5934, 0xde0 + 24]]);
-  assert.deepEqual(cheatRegions(ctr(USUM)).map((r) => [r.addr, r.len]), [[0x33011934, 0xe28 + 28]]);
+  const bags = (e) => cheatRegions(e).filter((r) => r.name === 'bag');
+  assert.deepEqual(bags(ctr(XY)).map((r) => [r.addr, r.len]), [[0x08c67564, 0xb88 + 20], [0x08c67554, 0xb88 + 20]]);
+  assert.deepEqual(bags(ctr(ORAS)).map((r) => r.addr), [0x08c6ec70, 0x08c6ac80]);
+  assert.deepEqual(bags(ctr(SM)).map((r) => [r.addr, r.len]), [[0x330d5934, 0xde0 + 24]]);
+  assert.deepEqual(bags(ctr(USUM)).map((r) => [r.addr, r.len]), [[0x33011934, 0xe28 + 28]]);
+  // (and the money's block behind the bag of the version it was checked in – test/cheatmenu.test.mjs)
+  for (const t of [XY, ORAS, SM, USUM]) assert.equal(cheatRegions(ctr(t)).filter((r) => r.name === 'money').length, 1, t);
   assert.deepEqual(cheatRegions(entry({ platform: 'nds', code: 'IPKE' })), []);
   // Medicine items only: nothing lands in the wrong pocket (Poké Balls: into Items, asked for as 'balls' or 'items')
   assert.deepEqual(addItem(ctr(SM), sunBag(), {}, 4, 5), { error: 'unsupported' });
@@ -615,7 +621,8 @@ test('3DS search: the windows – 64 KB, overlapping by more than a bag, a few p
     const e = ctr(t);
     const plan = ctrScanPlan(e);
     const wins = plan.flat();
-    const len = cheatRegions(e)[0].len;
+    const bagRegions = cheatRegions(e).filter((r) => r.name === 'bag');
+    const len = bagRegions[0].len;
     assert.ok(plan.every((r) => r.length <= 6), t);
     // next to the game's own regions: never more than the player reads (16)
     assert.ok(regionsFor(e).length + cheatRegions(e).length + 6 <= 16, t);
@@ -623,9 +630,9 @@ test('3DS search: the windows – 64 KB, overlapping by more than a bag, a few p
     const sorted = wins.map((w) => w.addr).sort((a, b) => a - b);
     for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i] - sorted[i - 1] <= CTR_WINDOW - len, `${t}: windows overlap by a bag`);
     // ±0x50000 around each known address, nearest first
-    for (const { addr } of cheatRegions(e)) {
+    for (const { addr } of bagRegions) {
       assert.ok(sorted[0] <= addr - 0x50000 && sorted.at(-1) + CTR_WINDOW >= addr + 0x50000 + len, t);
-      assert.ok(wins[0].addr <= addr + 0x8000 || cheatRegions(e).length > 1, t);
+      assert.ok(wins[0].addr <= addr + 0x8000 || bagRegions.length > 1, t);
     }
   }
   assert.deepEqual(ctrScanPlan(entry({ platform: 'nds', code: 'IPKE' })), []);

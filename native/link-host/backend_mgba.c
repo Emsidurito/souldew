@@ -116,12 +116,14 @@ static bool m_probe(const char *rom) {
 }
 
 static bool solo; // one player's game alone: the computer's clock, the fast player's state format
+static int64_t clock_s; // alone: the game clock setting (seconds on top of the computer's time, link_open.clock_s)
 
-/** The cartridge clock: alone it follows the computer's (as the fast player's mGBA); in a link session one shared start,
- *  then emulated time only (a real clock would differ between peers). */
+/** The cartridge clock: alone it follows the computer's plus the game clock setting (as the fast player's mGBA); in a
+ *  link session one shared start, then emulated time only (a real clock would differ between peers). */
 static void set_clock(struct mCore *c, int64_t rtc_ms) {
   if (solo) {
-    c->rtc.override = RTC_NO_OVERRIDE;
+    c->rtc.override = clock_s ? RTC_WALLCLOCK_OFFSET : RTC_NO_OVERRIDE;
+    c->rtc.value = clock_s * 1000;
   } else {
     c->rtc.override = RTC_FAKE_EPOCH;
     c->rtc.value = rtc_ms;
@@ -132,6 +134,7 @@ static bool m_open(const struct link_open *o) {
   mLogSetDefaultLogger(&logger);
   nseats = o->n;
   solo = o->solo;
+  clock_s = o->solo ? o->clock_s : 0;
   for (int s = 0; s < o->n; s++) {
     const struct link_seat_config *cfg = &o->seats[s];
     struct mseat *st = &seats[s];
@@ -392,6 +395,7 @@ static bool m_import(int seat, const void *in, size_t len) {
   if (!vf) return false;
   const bool ok = mCoreLoadStateNamed(seats[seat].core, vf, SAVESTATE_RTC);
   vf->close(vf);
+  if (solo) set_clock(seats[seat].core, 0); // (the state's clock setting never replaces the game's)
   return ok;
 }
 

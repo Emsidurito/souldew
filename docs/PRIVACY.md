@@ -90,7 +90,7 @@ next hour – nothing is queued). Only the installed app sends it, never a devel
 POST https://api.souldew.app/usage
 Content-Type: application/json
 
-{"day_id":"Jb3x1kz0QmW8bC2yT5nV0A","v":"3.0.1","os":"mac","arch":"arm64","first_week":"2026-W47","active7":3,"active28":9,"new":false}
+{"day_id":"Jb3x1kz0QmW8bC2yT5nV0A","v":"3.0.1","os":"mac","arch":"arm64","first_week":"2026-W47","active7":3,"active28":9,"new":false,"cohort":true}
 ```
 
 | Field        | What it is                                                                                          |
@@ -101,6 +101,7 @@ Content-Type: application/json
 | `first_week` | the calendar week souldew was first used on this computer (e.g. `2026-W47`) – to see how many people come back after their first week. |
 | `active7`    | on how many of the last 7 days souldew ran here (today included), 1–7; `active28` the same for 28 days. |
 | `new`        | `true` on the day of the first use.                                                                 |
+| `cohort`     | `true` when souldew was new on this computer when it started counting (so `first_week` is exact), `false` for an install from before. |
 
 To work these out, souldew keeps a small file next to `config.json`, `usage.json`, on your computer: the first-use date
 and the dates (no times) souldew ran in the last 28 days. It never leaves your computer as such. Nothing is recorded

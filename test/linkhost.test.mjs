@@ -165,7 +165,7 @@ test('link host: NEED answers with the seat\'s buttons it knows', { skip }, asyn
 });
 
 // ---- the DS (melonDS): a tiny homebrew cartridge – its ARM9 counts a word in main RAM up forever, its ARM7 waits ----------
-function dsRom() {
+function dsRom(mac = null) {
   const r = Buffer.alloc(0x20000);
   r.write('SOULDEWLINK', 0, 'latin1'), r.write('####', 0x0c, 'latin1'), r.write('00', 0x10, 'latin1');
   const w = (o, v) => r.writeUInt32LE(v >>> 0, o);
@@ -178,7 +178,13 @@ function dsRom() {
   r.writeUInt16LE(crc, 0x15e);
   // ldr r0,[pc,#12] (=0x02100000); loop: ldr r1,[r0]; add r1,r1,#1; str r1,[r0]; b loop; .word 0x02100000
   [0xe59f000c, 0xe5901000, 0xe2811001, 0xe5801000, 0xeafffffb, 0x02100000].forEach((x, i) => w(0x200 + i * 4, x));
-  w(0x400, 0xeafffffe); // ARM7: b .
+  if (!mac) w(0x400, 0xeafffffe); // ARM7: b .
+  else {
+    // ARM7, as a game sets up its wireless: the chip on (POWCNT2), the address into its MAC register (W_MACADDR) – the
+    // one the game read from its firmware when it started; then b .
+    [0xe59f0024, 0xe3a01003, 0xe1c010b0, 0xe59f001c, 0xe59f101c, 0xe1c010b0, 0xe59f1018, 0xe1c010b2, 0xe59f1014, 0xe1c010b4, 0xeafffffe,
+      0x04000304, 0x04808018, mac.readUInt16LE(0), mac.readUInt16LE(2), mac.readUInt16LE(4)].forEach((x, i) => w(0x400 + i * 4, x));
+  }
   return r;
 }
 const dsFile = join(dir, 'tiny.nds');
@@ -243,6 +249,57 @@ test('link host, DS: a session state (with the session clock) loads into a fresh
   await until(B, 370);
   assert.ok(ha[360] && ha[360] === hb[360], `hash at frame 360: ${ha[360]} / ${hb[360]}`);
   A.send(6), B.send(6);
+});
+
+test('link host, DS: two running games with ONE wireless address – the second starts from its battery save with its seat\'s (ticket #76)', { skip }, async () => {
+  // two games that set their wireless up with the address they read at their start: melonDS's default (every fast player
+  // before 3.0.2) in both, or two different ones (each computer's own – dsMac)
+  const files = {};
+  for (const [name, mac] of [['default', '0009bf112233'], ['other', '00534d0a0b0c'], ['seat1', '02504b534411']]) {
+    files[name] = join(dir, `mac-${name}.nds`);
+    writeFileSync(files[name], dsRom(Buffer.from(mac, 'hex')));
+  }
+  const running = async (file) => {
+    const S = startHost(host, ['--solo', '--rom', file]);
+    await S.loaded;
+    await S.step(600);
+    const st = join(dir, `${file.split(/[\\/]/).pop()}.state`);
+    writeFileSync(st, await S.saveState());
+    S.send(6);
+    return st;
+  };
+  const stDefault = await running(files.default), stOther = await running(files.other);
+  const session = async (romB, stB, romA = files.default, stA = stDefault) => {
+    const logs = [];
+    const events = [];
+    const L = startHost(host, ['--rom', romA, '--state', stA, '--rom', romB, '--state', stB, '--rtc', '1763200000000'],
+      { onMessage: (m) => (m.type === 6 ? logs.push(m.payload.toString()) : m.type === 7 && events.push(JSON.parse(m.payload.toString()))) });
+    await L.loaded;
+    await L.step(60);
+    const counts = [(await L.read(0, 0x02100000, 4)).readUInt32LE(0), (await L.read(1, 0x02100000, 4)).readUInt32LE(0)];
+    L.send(6);
+    return { counts, logs: logs.join('\n'), restarted: events.filter((e) => e.event === 'dsRestarted').map((e) => e.seat) };
+  };
+  // the same address: seat 0 goes on from its running game, seat 1 starts over from its battery save (its counter starts
+  // at 0) – its seat's own address
+  const same = await session(files.default, stDefault);
+  assert.ok(same.counts[0] > 5 * same.counts[1], `counters ${same.counts}`);
+  assert.match(same.logs, /seat 1: its running game has the same wireless address as an earlier seat \(00:09:BF:11:22:33\)/);
+  assert.match(same.logs, /seat 1: wireless address 02:50:4B:53:44:11 \(its own instead – from its battery save\)/);
+  // …and the page hears it (dsRestarted → web/lib/linksession.mjs: that seat's player is told their game went back to
+  // their last in-game save)
+  assert.deepEqual(same.restarted, [1]);
+  // different addresses: both go on from their running games
+  const differ = await session(files.other, stOther);
+  assert.ok(differ.counts[1] > differ.counts[0] / 2 && differ.counts[0] > 0, `counters ${differ.counts}`);
+  assert.doesNotMatch(differ.logs, /same wireless address/);
+  assert.deepEqual(differ.restarted, []);
+  assert.match(differ.logs, /seat 1: wireless address 00:53:4D:0A:0B:0C \(its running game's\)/);
+  // a running game that linked before as seat 1 (its address is that seat's) and a console that boots as seat 1: that one
+  // gets another address
+  const before = await session(files.default, '-', files.seat1, await running(files.seat1));
+  assert.match(before.logs, /seat 0: wireless address 02:50:4B:53:44:11 \(its running game's\)/);
+  assert.match(before.logs, /seat 1: wireless address 02:50:4B:53:44:14 \(the seat's\)/);
 });
 
 test('the link host build is there when the native part is (npm run native builds it)', { skip }, () => {
