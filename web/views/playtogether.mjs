@@ -61,6 +61,7 @@ export function pairNote(c) {
   if (c.why === 'system') return t('pt.noteSystem', 'These two consoles can’t link with each other – you can still chat, raid and play rock-paper-scissors.');
   if (c.why === 'hack') return t('pt.noteHack', 'This ROM hack changed its link too much to be sure it works.');
   if (c.trade === 'untested') return t('pt.noteTimeCapsule', 'Game Boy and Game Boy Color games meet in the Time Capsule (trades only) – souldew hasn’t tried that yet.');
+  if (c.worldWhy === 'language') return t('pt.noteWorldLang', 'Seeing each other walk needs the English (US) version of these games – trading and battling in the Union Room work in every language.');
   if (!c.world) return t('pt.noteWorld', 'Seeing each other walk needs two games with the same maps (Ruby and Sapphire, FireRed and LeafGreen, Gold, Silver and Crystal …).');
   return null;
 }

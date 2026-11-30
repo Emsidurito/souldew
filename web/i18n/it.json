@@ -791,6 +791,7 @@
   "link.waitingOne": "in attesa di {name}",
   "link.waitingPeer": "in attesa degli altri",
   "link.whoAmI": "Chi sei su questo computer?",
+  "pt.noteWorldLang": "Vedervi camminare richiede la versione inglese (USA) di questi giochi: scambi e lotte nella Sala Unione funzionano in tutte le lingue.",
   "who.title": "Quale giocatore sei?",
   "who.text": "souldew non sa ancora quale giocatore di «{run}» gioca su questo computer – per esempio perché la partita è stata copiata qui da un altro computer. Scegli il tuo: souldew mostrerà il tuo gioco e registrerà catture e morti per te.",
   "who.before": "Sull’altro computer questa partita era giocata come {name}.",

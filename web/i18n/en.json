@@ -2051,6 +2051,7 @@
   "link.waitingOne": "waiting for {name}",
   "link.waitingPeer": "waiting for the others",
   "link.whoAmI": "Who are you on this computer?",
+  "pt.noteWorldLang": "Seeing each other walk needs the English (US) version of these games – trading and battling in the Union Room work in every language.",
   "who.title": "Which player are you?",
   "who.text": "souldew doesn’t know yet which player of “{run}” plays on this computer – for example because the run was copied here from another computer. Pick yours: souldew then shows your game and records catches and deaths for you.",
   "who.before": "On the other computer this run was played as {name}.",

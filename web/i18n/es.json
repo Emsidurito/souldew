@@ -791,6 +791,7 @@
   "link.waitingOne": "esperando a {name}",
   "link.waitingPeer": "esperando a los demás",
   "link.whoAmI": "¿Quién eres en este ordenador?",
+  "pt.noteWorldLang": "Veros caminar necesita la versión inglesa (EE. UU.) de estos juegos: intercambiar y combatir en la Sala Unión funciona en todos los idiomas.",
   "who.title": "¿Qué jugador eres?",
   "who.text": "souldew aún no sabe qué jugador de «{run}» juega en este ordenador, por ejemplo porque la partida se copió aquí desde otro ordenador. Elige el tuyo: souldew mostrará tu juego y anotará capturas y muertes para ti.",
   "who.before": "En el otro ordenador esta partida se jugaba como {name}.",

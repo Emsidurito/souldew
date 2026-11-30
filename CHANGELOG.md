@@ -15,6 +15,10 @@
   driver, or one from Windows Update only), 3DS games opened in Azahar without a word – or not at all – and it looked
   like the game file was broken. Now souldew tells you: install the latest driver for your graphics card from NVIDIA,
   AMD or Intel; until then the game plays in Azahar. “Save diagnostics” notes it too.
+- **Play together with DS games in other languages: “See each other” says no, and why.** Seeing each other walk
+  around needs the English (US) version of Platinum or HeartGold/SoulSilver for now – the chips for a pair of, say,
+  French Platinums said “See each other” anyway. Now they say it needs the English (US) version; trading and battling
+  in the Union Room work in every language.
 - **Pokémon from later generations can be entered by hand.** The Pokémon list when entering an encounter only went
   up to the game's own generation – in a ROM hack with newer Pokémon (a Gen 5 hack with a Gen 6 starter, say) they
   couldn't be picked. Your game's Pokémon still come first; when your search also matches newer ones, “Show all
