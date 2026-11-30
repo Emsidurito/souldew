@@ -52,12 +52,19 @@ export async function describeState(id, slot, shot, info) {
 }
 
 /**
+ * The browser emulator's Game Boy core (web/player.html): mGBA since 3.0.2. Its Gambatte before saved states without a
+ * core id – for a Game Boy game a state without one is Gambatte's.
+ */
+export const BROWSER_GB_CORE = 'mgba-gb';
+
+/**
  * Why a save state can't be loaded with the running core (null: it can). A state only loads into the emulator – and, for
- * the Game Boy, the console model – that made it. States of the older Game Boy player (Gambatte) stay where they are.
+ * the Game Boy, the console model – that made it. States of the older Game Boy players (Gambatte: the fast player's
+ * before 3.0, the browser emulator's before 3.0.2) stay where they are.
  */
 export function otherCoreText(stateCore, core) {
   if ((stateCore || '') === (core || '')) return null;
-  if (stateCore === 'gambatte-native') return t('states.oldGb', 'This savestate was made with the previous Game Boy emulator – your in-game saves are unaffected');
+  if (stateCore === 'gambatte-native' || (core === BROWSER_GB_CORE && !stateCore)) return t('states.oldGb', 'This savestate was made with the previous Game Boy emulator – your in-game saves are unaffected');
   const sameboy = /^sameboy-(dmg-)?native$/;
   if (sameboy.test(stateCore || '') && sameboy.test(core || '')) return t('states.otherGbLook', 'Made with the other Game Boy look – switch Settings › Play › Game Boy look to load it');
   return t('states.otherCore', 'Made with another emulator core – can’t be loaded here');

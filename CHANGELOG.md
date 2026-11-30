@@ -118,6 +118,14 @@
   never showed and its route stayed open. Now souldew reads the box chosen in Bill's PC in these games too and files
   the catch under its route (in Gen 2 from the game's battery save, which the game writes at once when it sends a
   Pokémon to the PC).
+- **Game Boy games in the browser player now run on mGBA.** The browser player – the one souldew uses when the fast
+  player is switched off or can't start a game – played Red, Blue, Yellow, Gold, Silver and Crystal on Gambatte, whose
+  license doesn't allow shipping it together with the rest of that player. Now they run on mGBA, which already plays
+  the GBA games there: the same picture, sound, speed, fast-forward and live tracking, and your in-game saves carry
+  over as they are. New for Gold, Silver and Crystal: the game clock now travels with your save, so it keeps its time
+  when you switch between the browser player and the fast player or move to another computer (the clock the old player
+  kept is taken over the first time). Save states made with the old Game Boy player in the browser player stay in the
+  list, but can't be loaded any more – your in-game save is unaffected.
 - **Cheats in Yellow and Gen 2 ROM hacks: the bag is found (#94).** Rare Candies, balls and the other cheats said
   “Your bag wasn't found” in games whose bag isn't exactly where and as big as in the English retail games – Yellow
   Legacy keeps 59 items instead of 20, Crystal Legacy 84, so everything behind the bag moved. souldew now finds the
