@@ -52,6 +52,9 @@ export const DEFAULT_RULES = {
   // allows it only when the host switched it on; every import goes to the log, and what the save brings along doesn't
   // count (no catches, badges or trophies from it). A solo Nuzlocke asks its player instead.
   saveImports: false,
+  // the game clock (shared/clock.mjs): minutes on top of the computer's time for every player's DS / GBA / GBC game – the
+  // host's call in a SoulLink (everybody plays on the same clock, link sessions too); 0: the computer's time, as before
+  clock: 0,
   // (the Discord webhook is not a rule: it stays on this computer – GET/PUT /api/runs/:id/discord)
 };
 
@@ -116,7 +119,7 @@ export const NUZLOCKE_RULES = { ...CLASSIC, autoAssign: true, sounds: true };
 // only what the players can do together (TOGETHER_RULE_KEYS); everything a challenge counts is off for good
 // (TOGETHER_FIXED wins over anything stored – a doc value written by hand, or a SoulLink's rules carried over, can never
 // turn on deaths, encounters, caps or a run that fails).
-export const TOGETHER_RULE_KEYS = ['linkTrades', 'linkBattles', 'linkWagers', 'linkWagerCap', 'raids', 'itemGifts', 'cheats', 'cheatSet', 'typeHelp'];
+export const TOGETHER_RULE_KEYS = ['linkTrades', 'linkBattles', 'linkWagers', 'linkWagerCap', 'raids', 'itemGifts', 'cheats', 'cheatSet', 'typeHelp', 'clock'];
 export const TOGETHER_FIXED = {
   typeClause: 'off', dupes: 'off', missedDupes: false, shinyClause: false, gifts: 'free', giftsCount: false, levelCaps: false,
   failKillsPair: false, autoAssign: false, autoDeath: false, lives: 0, livesPool: 'shared', startAtBalls: false,

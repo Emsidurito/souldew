@@ -45,7 +45,7 @@ const MINE = {
   typeClause: 'party', dupes: 'both', missedDupes: true, failKillsPair: false, shinyClause: false, gifts: 'free', levelCaps: false,
   cheats: true, cheatSet: 'balls,money', lives: 3, livesPool: 'player', typeHelp: false, autoAssign: false, autoDeath: false, startAtBalls: false,
   linkTrades: 'off', linkBattles: 'on', linkBattleDeaths: true, linkWagers: 'off', linkWagerCap: 5000, itemGifts: 'off', raids: 'off', raidDeaths: false,
-  saveImports: true,
+  saveImports: true, clock: 1440 + 120,
 };
 
 function mkDoc(by, runId = 't') {
@@ -458,6 +458,7 @@ test('every change of the host goes to the log, in clear words', () => {
   assert.deepEqual(R.feedList(d).map((f) => `${f.type} ${f.slot} ${f.text}`).sort(), [
     'cheat p1 allowed cheats for this run',
     'cheat p1 set the cheats allowed for this run: Poké Balls and Ultra Balls, Money',
+    'rule p1 set the game clock to 1 day 2 h ahead for everyone',
     'rule p1 set the lives to 3 per player',
     'rule p1 set “Dupes clause” to For both for everyone',
     'rule p1 set “Gifts & eggs” to Free extra for everyone',

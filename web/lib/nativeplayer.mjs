@@ -15,6 +15,8 @@ import { sharpScale, dsTouchAt } from '/lib/pixelscale.mjs';
 
 const q = new URLSearchParams(location.search);
 const SYSTEM = q.get('system') || 'nds';
+// the game clock (shared/clock.mjs): minutes on top of the computer's time – the host's core keeps the game's clock there
+const CLOCK = Number(q.get('clock')) || 0;
 // A link session (trades and battles, docs/MULTIPLAYER.md): this page shows the local seat of the link host. No save
 // states, cheats or fast-forward there – every console of the session must stay the same on every player's computer.
 // The host's buttons for the partners and its hashes go to the play view (web/lib/linksession.mjs sends them on).
@@ -1185,7 +1187,7 @@ async function startSolo({ state, save }) {
   st.switching = true;
   const res = await fetch('/api/native/start', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-soullink': '1' },
-    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save?.length ? b64(save) : null, saveUrl: q.get('save'), state: b64(state), model: st.model }),
+    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save?.length ? b64(save) : null, saveUrl: q.get('save'), state: b64(state), model: st.model, clock: CLOCK }),
   }).catch(() => null);
   const j = await res?.json().catch(() => ({}));
   if (!res?.ok) {
@@ -1230,7 +1232,7 @@ async function start() {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-soullink': '1' },
     // (saveUrl: where the server keeps a last battery save that comes after this page has gone – never when the save on
     // disk couldn't be read: the game started without it, and its save must not replace the real one)
-    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save.bytes ? b64(save.bytes) : null, saveUrl: save.state === 'failed' ? null : q.get('save') }),
+    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save.bytes ? b64(save.bytes) : null, saveUrl: save.state === 'failed' ? null : q.get('save'), clock: CLOCK }),
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) return fail(serverErrorText(j, res.status));

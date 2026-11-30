@@ -52,6 +52,9 @@ import { presenceLoop, presenceBody } from '../lib/presence.mjs';
 import { resolveHotkeys, hotkeyOf, keyMatches } from '../lib/controls.mjs';
 import { uiScaleKeyDown, setPlayKeys } from '../lib/uiscale.mjs';
 import { hotkeyHint, comboLabel } from './guide.mjs';
+import { ClockMenu } from './clockmenu.mjs';
+import { targetClock, canSetClock, targetHasClock, saveClock, clockLabel } from '../lib/clock.mjs';
+import { hostSlotOf } from '/shared/hostrules.mjs';
 
 import { WagerPay } from '../lib/wagerpay.mjs';
 import { gameOfEntry, readMoney, moneyText, gameLinked } from '/shared/linkbattle.mjs';
@@ -291,7 +294,7 @@ const GEN = { gb: 1, gbc: 2, gba: 3, nds: 4 };
  * you open another section: `mode` "full" fills the Play page, "mini" floats in the corner.
  */
 export function GameSession({ session, mode }) {
-  const { manifest, doc, me, applySnap, revealDeaths, ballsSeen, toast, docVersion, onlineSlots, navigate, closeSession, link, status, reloadStatus, runData, linkSessions, linkPlay, linkStatus, library, wagerRef, lastMoment } = useApp();
+  const { manifest, doc, me, applySnap, revealDeaths, ballsSeen, toast, docVersion, onlineSlots, navigate, closeSession, reopenSession, link, status, reloadStatus, runData, linkSessions, linkPlay, linkStatus, library, wagerRef, lastMoment } = useApp();
   const payRef = useRef(null); // link battle wagers into this game (web/lib/wagerpay.mjs) – only the player's own run game
   const target = session.target;
   // the launch animation (Settings › Play › Launch animation) – what the membership allows at this moment (shared/
@@ -351,6 +354,10 @@ export function GameSession({ session, mode }) {
   // 3DS screens (shared/ctrlayout.mjs): the player page arranges them, switchable while playing
   const [layout3ds, setLayout3dsState] = useState(() => (CTR_LAYOUTS.includes(ls.get('sl-3ds-layout', 'tb')) ? ls.get('sl-3ds-layout', 'tb') : 'tb'));
   const [layoutOpen, setLayoutOpen] = useState(false);
+  // The game clock (views/clockmenu.mjs): the offset this game started with (its player page has it – a change counts
+  // from the next start), and the menu
+  const [startClock] = useState(() => targetClock(target, { doc, manifest }));
+  const [clockOpen, setClockOpen] = useState(false);
   // 3DS: the screens scaled smoothly (linear filtering) instead of crisp pixels – switchable while playing
   const [smooth3ds, setSmooth3dsState] = useState(() => ls.get('sl-3ds-smooth', false) === true);
   const [ctrFail, setCtrFail] = useState(null); // the 3DS player stopped: { message } – offers Azahar instead
@@ -1626,6 +1633,7 @@ export function GameSession({ session, mode }) {
     const q = new URLSearchParams({ system: target.system, rom: target.rom, key: target.soloKey || target.key, name: target.name, save: target.saveUrl });
     if (layout === 'lr') q.set('layout', 'left');
     if (wholePixels) q.set('px', 'whole');
+    if (startClock) q.set('clock', String(startClock)); // (the game clock: minutes on top of the computer's time)
     // (a link session's page also gets the game itself: once the session is over it goes on alone from there)
     if (target.link) {
       q.set('link', '1');
@@ -1644,7 +1652,7 @@ export function GameSession({ session, mode }) {
     const romUrl = `/rom/g${romKey}.${target.system}?src=${encodeURIComponent(target.rom)}`;
     const lay = layout === 'lr' ? '&layout=Left%2FRight&dlayout=left%2Fright' : '';
     const wcore = isDs && /^(IPK|IPG|IRB|IRA|IRE|IRD)/.test(target.code || '') ? 'desmume' : '';
-    return `/player.html?system=${target.system}${wcore ? `&core=${wcore}` : ''}${lay}${fullTurbo ? '' : '&fullturbo=0'}${wholePixels ? '&px=whole' : ''}&rom=${encodeURIComponent(romUrl)}&name=${encodeURIComponent(target.name)}&save=${encodeURIComponent(target.saveUrl)}&tap=${encodeURIComponent(t('play.tapToStart', 'Click to start'))}`;
+    return `/player.html?system=${target.system}${wcore ? `&core=${wcore}` : ''}${lay}${fullTurbo ? '' : '&fullturbo=0'}${wholePixels ? '&px=whole' : ''}${startClock ? `&clock=${startClock}` : ''}&rom=${encodeURIComponent(romUrl)}&name=${encodeURIComponent(target.name)}&save=${encodeURIComponent(target.saveUrl)}&tap=${encodeURIComponent(t('play.tapToStart', 'Click to start'))}`;
   });
   const src = nativeOn && target.system !== '3ds' ? nativeSrc : wasmSrc;
   const arn = target.system === '3ds' ? ctrLayoutAspect(layout3ds) : isDs ? (layout === 'lr' ? 512 / 192 : 256 / 384) : target.system === 'gba' ? 3 / 2 : 10 / 9;
@@ -1909,6 +1917,23 @@ export function GameSession({ session, mode }) {
             ready=${phase !== 'loading'} cover=${insertCover(library, target, manifest)} cartColor=${game?.color} title=${target.label}
             onDone=${() => { setLaunching(false); focusGame(); }} />`}
         </div>`;
+  // The game clock: DS games, and Ruby/Sapphire/Emerald and Gold/Silver/Crystal (their cartridge clocks) – not in a link
+  // session (its consoles share the run's clock) and not on the 3DS (its own system clock)
+  const clockable = target.system !== '3ds' && !target.link && targetHasClock(target, manifest);
+  const clockNow = clockable ? targetClock(target, { doc, manifest }) : 0;
+  const clockEditable = canSetClock(target, manifest);
+  const clockTitle = startClock || clockNow ? `${t('clock.title', 'Game clock')}: ${clockLabel(startClock)}` : t('clock.title', 'Game clock');
+  const useClock = async (m) => {
+    if (clockEditable && m !== clockNow) {
+      try {
+        await saveClock(target, { doc, manifest, me }, m);
+      } catch (e) {
+        toast({ kind: 'death', title: t('clock.notSaved', 'Game clock not changed'), text: e.code === 'notHost' ? t('rules.notHostHere', 'Only the computer that created this run can change its rules.') : e.message });
+        return;
+      }
+    }
+    reopenSession(); // (the new clock counts from the start – the game comes back where it is)
+  };
   const barEl = html`<div class="session-bar" ref=${barRef} role="toolbar" aria-label=${t('play.controls', 'Game controls')}>
 ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.pause', 'Pause / resume') + hint('pause'), actions.pause, { 'data-pad-first': '' })}
           ${btn('reset', t('keys.reset', 'Reset the game (asks first)') + hint('reset'), actions.reset)}
@@ -1936,6 +1961,11 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
           </span>`}
           ${isDs && btn(layout === 'lr' ? 'layoutTb' : 'layoutLr', layout === 'lr' ? t('play.layoutTb', 'Screens on top of each other') : t('play.layoutLr', 'Screens side by side'), actions.layout)}
           ${btn('camera', t('keys.screenshot', 'Screenshot') + hint('screenshot'), actions.screenshot)}
+          ${clockable && html`<span class="layout-wrap">
+            ${btn('clock', clockTitle, () => setClockOpen(!clockOpen), { 'aria-expanded': clockOpen, 'aria-haspopup': 'dialog', class: `btn icon ${clockNow ? 'clock-on' : ''}` })}
+            ${clockOpen && html`<${ClockMenu} value=${clockNow} started=${startClock} editable=${clockEditable} hostName=${names?.[hostSlotOf(manifest)]?.name || ''}
+              onUse=${useClock} onClose=${() => { setClockOpen(false); focusGame(); }} />`}
+          </span>`}
           <span class="cheat-wrap">
             ${btn('candy', t('cheat.title', 'Cheats'), () => setCheatOpen(!cheatOpen), { 'aria-expanded': cheatOpen, 'aria-haspopup': 'dialog' })}
             ${cheatOpen && html`<${CheatMenu} ids=${cheatShown} why=${cheatWhy} amount=${cheatAmount} onAmount=${setCheatAmount}

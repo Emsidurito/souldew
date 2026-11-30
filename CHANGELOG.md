@@ -30,6 +30,13 @@
 - **DS games keep the right time after “Where you left off”.** Resuming put the DS clock back to the moment the game
   was saved – after a night, White 2 said 8 PM in the morning, and time-based evolutions and events came at the wrong
   hour. Now the DS clock always follows your computer's clock, also when you load a save state.
+- **Set the game clock forward or back (DS games, Ruby/Sapphire/Emerald, Gold/Silver/Crystal).** The games always
+  took your computer's time, so another season in Black/White 2, Pokémon that only appear at night or an event on a
+  certain weekday meant waiting for it. Now the clock button in the play bar moves the game's clock by days and hours
+  and reopens the game where you are; the clock keeps running from there, also after “Where you left off”, and “Back
+  to computer time” undoes it. In a SoulLink the host sets it for everyone (it shows in the log), and trades and
+  battles between you run on that same clock. FireRed, LeafGreen, Red, Blue and Yellow have no clock in the cartridge;
+  3DS games keep the 3DS clock.
 - **Level caps in randomized games with renamed trainer classes (#70).** With “Randomize trainer class names” on, a
   random route class could be called “Leader” – in a randomized FireRed the level cap then stayed at 5 for “Gym 1”
   even after the rival. Now souldew finds the gym leaders of FireRed, LeafGreen, Ruby, Sapphire, Emerald and Gen 3

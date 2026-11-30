@@ -123,6 +123,7 @@ std::condition_variable cv;
 int baton = -1;       // which seat runs; -1 = the caller of run_frame
 bool quitting = false;
 bool solo = false;    // one console alone (see the header)
+int64_t clockSecs = 0; // alone: the game clock setting – seconds on top of the computer's time (link_open.clock_s)
 int lastHost = -1;    // the seat that sent the last CMD frame (LocalMP's LastHostID)
 
 /** Pick the console that runs next (lock held). Returns -1 when the session frame is over. */
@@ -229,10 +230,11 @@ std::optional<Packet> waitFor(Seat &me, std::unique_lock<std::mutex> &lk, int ki
  * Alone, the console's clock follows the computer's local time every frame – as the fast player's melonDS DS does with
  * melonds_start_time_mode "sync" (server/lib/native.mjs). A save state carries the clock: set once at boot, "where you
  * left off" would put it back to when the state was taken (a DS game at 8 PM in the morning). A link session's consoles
- * keep their shared clock (rtc_ms) – every peer must compute the same.
+ * keep their shared clock (rtc_ms) – every peer must compute the same. The game clock setting (clockSecs) moves it
+ * forward or back from the computer's time, every frame as well.
  */
 void localClock(melonDS::NDS &nds) {
-  const time_t now = time(nullptr);
+  const time_t now = time(nullptr) + static_cast<time_t>(clockSecs);
   struct tm tm;
 #ifdef _WIN32
   localtime_s(&tm, &now);
@@ -415,9 +417,10 @@ bool d_open(const struct link_open *o) {
   if (n < 1 || n > LINK_MAX_SEATS) return false;
   nseats = n;
   solo = o->solo;
+  clockSecs = o->solo ? o->clock_s : 0;
   // the consoles' clock: a link session's agreed start (UTC, the same on every peer); alone, the computer's local time
   // (as melonDS DS sets it)
-  const time_t secs = solo ? time(nullptr) : static_cast<time_t>(o->rtc_ms / 1000);
+  const time_t secs = solo ? time(nullptr) + static_cast<time_t>(clockSecs) : static_cast<time_t>(o->rtc_ms / 1000);
   struct tm tm;
 #ifdef _WIN32
   if (solo) localtime_s(&tm, &secs);
