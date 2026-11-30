@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node
 import { join, dirname } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { createHash, randomBytes } from 'node:crypto';
-import { BUNDLED_TOOLS, TOOLS_DIR, DATA_DIR, DEV, APP_ROOT } from './paths.mjs';
+import { BUNDLED_TOOLS, TOOLS_DIR, DATA_DIR, DEV, APP_ROOT, stableKey } from './paths.mjs';
 import { httpError } from './fsutil.mjs';
 import { CtrSessions, MSG, splitMessages, PLATFORM_DIR, command } from './ctr.mjs';
 import { LINK_SYSTEMS, MAX_LINK_SEATS, LINK_CMD, LINK_MSG } from '../../shared/link.mjs';
@@ -77,6 +77,11 @@ export const NATIVE_CORES = {
       melonds_show_bios_warnings: 'disabled',
       melonds_network_mode: 'disabled',
       melonds_mic_input: 'silence',
+      // the console's clock follows the computer's all the time ("Synchronized"), not only at boot: a save state carries
+      // the clock, so "where you left off" put it back to when the state was taken – White 2 said 8 PM in the morning,
+      // time-based evolutions and events came at the wrong hour. (A link session's consoles get their shared clock from
+      // the link host – `--rtc`, native/link-host – not from this.)
+      melonds_start_time_mode: 'sync',
     },
   },
   gba: {
@@ -161,7 +166,8 @@ export function nativeTools({ dirs = nativeDirs(), exists = existsSync } = {}) {
 
 /** The core folder of a game / run slot (cores keep a few files there; the battery save itself goes through souldew). */
 export function nativeSaveDir(key) {
-  const h = createHash('sha1').update(String(key)).digest('hex').slice(0, 16);
+  // (stableKey: a library game's key holds its path – the same folder after the data folder moved)
+  const h = createHash('sha1').update(String(stableKey(key))).digest('hex').slice(0, 16);
   return join(DATA_DIR, DEV ? 'runs/.native' : 'native', 'saves', h);
 }
 

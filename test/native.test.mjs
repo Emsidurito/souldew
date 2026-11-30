@@ -69,6 +69,10 @@ test('the host\'s arguments: the core, the RAM the live reader needs, souldew\'s
   assert.equal(opts.melonds_jit_enable, 'enabled');
   assert.equal(opts.melonds_network_mode, 'disabled'); // never online through the core
   assert.equal(opts.melonds_console_mode, 'ds');
+  // the DS clock follows the computer's all the time – not only at boot: a state ("where you left off") carries the
+  // clock, and resuming put it back to when the state was taken (White 2 at 8 PM in the morning). melonDS DS v1.4.0
+  // names that mode 'sync' (config/constants.hpp values::SYNC, StartTimeMode::Sync: RTC set to local time every frame)
+  assert.equal(opts.melonds_start_time_mode, 'sync');
   // GBA: EWRAM and IWRAM, as player.html maps them
   assert.deepEqual(hostArgs({ system: 'gba', core: 'c', rom: 'r', saveDir: 's', systemDir: 'y' }).filter((x, i, l) => l[i - 1] === '--ram'), ['0x2000000:0x40000', '0x3000000:0x8000']);
   assert.ok(!hostArgs({ system: 'gb', core: 'c', rom: 'r', saveDir: 's', systemDir: 'y' }).includes('--sram')); // no save: none given

@@ -123,6 +123,7 @@ const TEXTS = {
   confirmMissing: () => t('err.confirmMissing', 'Please confirm first'),
   badRomUrl: () => t('err.badRomUrl', 'Invalid game address'),
   romNotFound: () => t('err.romNotFound', 'Game file not found'),
+  ctrNoVulkan: () => t('err.ctrNoVulkan', 'Your graphics driver has no Vulkan, which souldew’s 3DS player needs – install the latest driver for your graphics card from NVIDIA, AMD or Intel and restart the computer. Until then, 3DS games can play in Azahar (Settings › Games).'),
   ctrMissing: () => t('err.ctrMissing', 'The 3DS part of souldew is missing – reinstall souldew, or play 3DS games in Azahar (Settings › Games)'),
   badKey: () => t('err.badKey', 'Invalid save key'),
   noCtrSession: () => t('err.noCtrSession', 'No 3DS game is running'),
@@ -156,7 +157,7 @@ const TEXTS = {
   ctrInArchive: () => t('err.ctrInArchive', 'Unpack the 3DS game from its archive into the library first'),
   shinyUnsupported: () => t('err.shinyUnsupported', 'This run changes the shiny rate, and souldew can’t build that into this copy of the game – it needs an original Gen 3–5 game (Game Boy Advance or DS).'),
 // (one text for playing and randomizing: the player, the randomizer and Azahar all need a decrypted dump)
-  ctrEncrypted: () => t('err.ctrEncrypted', 'This 3DS game file is encrypted. souldew and Azahar only play decrypted games, and the randomizer needs a decrypted copy too (.3ds, .cci or .cxi) – souldew doesn’t decrypt games. Dump your cartridge decrypted (for example with GodMode9 on your 3DS) and add that file.'),
+  ctrEncrypted: () => t('err.ctrEncrypted', 'This 3DS game file is encrypted. souldew and Azahar only play decrypted copies of your own games (.3ds, .cci or .cxi), and the randomizer needs a decrypted copy too – souldew doesn’t decrypt games.'),
   ctrIncomplete: () => t('err.ctrIncomplete', 'This 3DS game file is incomplete – part of the game is missing, so it would only show a black screen. This happens when copying it was interrupted (souldew or the computer closed meanwhile) or a download stopped. Remove it from the library and add the game again.'),
   notCtr: () => t('err.notCtr', 'Not a Nintendo 3DS game'),
   notCtrUpdate: () => t('err.notCtrUpdate', 'Not a 3DS game update'),
@@ -213,6 +214,10 @@ const TEXTS = {
   patchResult: (v) => t('err.patchResult', 'Patching gave another game than {name} should (CRC32 {found} instead of {expected}) – is it the right base ROM?', v),
   // Java starts and crashes (#40: macOS 27 on Apple Silicon with System Integrity Protection off – every HotSpot JVM)
   javaCrash: () => javaCrashText(),
+  // Settings › Games › Storage (server/lib/storage.mjs)
+  storageBusy: () => t('err.storageBusy', 'Close the game first – souldew doesn’t clean up while a game or a build is running.'),
+  storageWhat: () => t('err.storageWhat', 'There’s nothing to clean up there.'),
+  storageDev: () => t('err.storageDev', 'Storage isn’t shown when souldew runs from its source folder.'),
   javaMissing: () => t('err.javaMissing', 'Java wasn’t found, so the randomizer can’t run. Install Java (e.g. Temurin 21 from adoptium.net) and restart the app.'),
   uprMissing: () => t('err.uprMissing', 'The randomizer (Universal Pokémon Randomizer ZX) is missing – reinstall souldew, or play without the randomizer.'),
   uprDownload: (v) => t('err.uprDownload', 'Downloading the randomizer failed ({detail}) – check the internet connection and try again.', v),

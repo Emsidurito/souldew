@@ -426,19 +426,23 @@ test('calibration: no slice of the work takes long; a track that never matches b
   rm.game.at = SR * 4;
   rm.game.frameAt = SR * 4;
   const p = { key: '1:7', pos: SR * 20, u: SR * 20, info: { codec: 'cstm', rate: SR } };
-  // every step between two yields is short (the slices are ~6 ms of them) – one outlier allowed (a GC pause isn't ours)
+  // every step between two yields is short (the slices are ~6 ms of them) – one outlier allowed (a GC pause isn't ours).
+  // Measured in this thread's own CPU time where Node has it: the work a step does, not how long the machine was busy
+  // with other test files meanwhile (wall time failed twice under the full suite with steps of 30–37 ms of ~500).
+  const cpuMs = typeof process.threadCpuUsage === 'function'
+    ? () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000; }
+    : () => performance.now();
   const steps = [];
   for (const opts of [{ range: 0.8 }, { range: 3.5, win: 2.5, decim: 32, margin: true }]) {
     const gen = rm.calibrateSteps(p, t, opts);
     for (;;) {
-      const t0 = performance.now();
+      const t0 = cpuMs();
       const x = gen.next();
-      steps.push(performance.now() - t0);
+      steps.push(cpuMs() - t0);
       if (x.done) break;
     }
   }
-  // (on a busy machine – the whole suite runs files side by side – everything takes longer: then no step may be more
-  // than a twentieth of the whole)
+  // (a slow or busy machine takes longer for everything: then no step may be more than a twentieth of the whole)
   const total = steps.reduce((x, y) => x + y, 0);
   steps.sort((x, y) => y - x);
   assert.ok(steps.length > 50 && (steps[1] < 8 || steps[1] < total / 20), `longest steps ${steps.slice(0, 3).map((x) => x.toFixed(1)).join(', ')} of ${total.toFixed(0)} ms`);

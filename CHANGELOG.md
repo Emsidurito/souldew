@@ -4,6 +4,78 @@
 
 ## Unreleased
 
+- **Choose where souldew keeps its data (#38).** Everything – runs, saves, the library, settings – always lived on
+  the system drive, and a big library or a few 3DS runs could fill a small C: drive with no way out. Now Settings ›
+  Games › Storage moves it to any folder or drive: souldew checks the free space first, restarts, copies everything,
+  checks every copy against its original and only then switches over – a move cut off by a crash or power cut goes on
+  where it was, and until it's done your data stays where it was. The old copy is removed only when you say so. The
+  new place survives updates and new shortcuts; if it's on a drive that isn't plugged in, souldew asks instead of
+  starting empty. Storage also shows what takes how much space and empties the cache and deleted runs.
+- **3DS: save your in-game save as a file (#66).** “Save my save file” was missing for 3DS games – there was no way to
+  take your Sun, Moon or X/Y save to PKHeX. Now the run's Files menu and the library's “Save game file” give you a zip
+  with the game's save folder: PKHeX opens the file “main” in it, Checkpoint takes the folder, and souldew's own
+  “Import a save file …” takes the zip back as it is.
+- **Play together: a Files menu with your save (#74).** The Play together board had no Files menu, so the save of a
+  together game was only in the library. Now it has one, and every Files menu says when the game last saved and that
+  the file holds your last in-game save – save in the game first to bring your newest progress along.
+- **3DS without Vulkan: souldew says why (#72).** On a PC whose graphics driver has no Vulkan (an old or generic
+  driver, or one from Windows Update only), 3DS games opened in Azahar without a word – or not at all – and it looked
+  like the game file was broken. Now souldew tells you: install the latest driver for your graphics card from NVIDIA,
+  AMD or Intel; until then the game plays in Azahar. “Save diagnostics” notes it too.
+- **Play together with DS games in other languages: “See each other” says no, and why.** Seeing each other walk
+  around needs the English (US) version of Platinum or HeartGold/SoulSilver for now – the chips for a pair of, say,
+  French Platinums said “See each other” anyway. Now they say it needs the English (US) version; trading and battling
+  in the Union Room work in every language.
+- **“Save diagnostics” knows more about the game file.** The session entry now has the game file's fingerprint (SHA-1)
+  and whether “where you left off” was loaded – a modified game file or a frozen moment that keeps coming back shows
+  up right away.
+- **At start, “Find a partner” no longer asks you to sign in for a moment** while your saved sign-in is still being read.
+- **Pokémon from later generations can be entered by hand.** The Pokémon list when entering an encounter only went
+  up to the game's own generation – in a ROM hack with newer Pokémon (a Gen 5 hack with a Gen 6 starter, say) they
+  couldn't be picked. Your game's Pokémon still come first; when your search also matches newer ones, “Show all
+  Pokémon” at the end of the list opens all 1025.
+- **No more false “dead pair still in the team” for a partner who isn't playing (#58).** The Live tab showed every
+  player's last known team as their current one, however old it was – when a partner had stopped playing (or their
+  tracking wasn't arriving), long-gone dead pairs stood “in the team” and each raised a red rule warning. Now these
+  warnings only count teams that are being read right now, and a team that hasn't been read for a while says so in the
+  Pairs and Teams views: “last seen 2 hours ago”.
+- **A run copied to another computer keeps your progress (#58).** Which player you are in a run was only remembered by
+  the app on that computer. Copy the run folder to a new computer and souldew guessed the first player – and showed
+  another player's game, as if all progress was gone. Now your player is kept in the run folder too (each computer its
+  own, so two computers sharing a folder don't mix up), and when souldew doesn't know it asks “Which player are you?” –
+  with the player the other computer played as offered first – instead of guessing. (“Where you left off” is not part
+  of the run folder yet: the game continues from your last in-game save there.)
+- **3DS on the keyboard: walk with the D-pad in X / Y and Omega Ruby / Alpha Sapphire (#69).** The arrow keys pressed
+  the D-pad and tilted the Circle Pad all the way at the same time – made for Sun / Moon, which walk with the Circle
+  Pad. In X / Y and Omega Ruby / Alpha Sapphire that meant running or roller skates all the time, never walking. Now the
+  arrow keys press only the D-pad there, and still move the Circle Pad in Sun / Moon and Ultra Sun / Ultra Moon. The
+  Circle Pad can also have keys of its own (Settings › Controls, “Circle Pad ↑ ↓ ← →”) – to run or skate in X / Y; then
+  the arrow keys are only the D-pad in every game. Your own key settings stay as they were, the half-tilt key still
+  sneaks, and controllers work as before.
+- **Level caps in randomized games with renamed trainer classes (#70).** With “Randomize trainer class names” on, a
+  random route class could be called “Leader” – in a randomized FireRed the level cap then stayed at 5 for “Gym 1”
+  even after the rival. Now souldew finds the gym leaders of FireRed, LeafGreen, Ruby, Sapphire, Emerald and Gen 3
+  hacks by the badges their battles give, and Diamond, Pearl and Platinum by who they are in the game, whatever their
+  class is called. The caps are right again (with the leader names your game shows); with renamed classes there is no
+  cap after the last badge, because the Elite Four and the champion can't be told apart from other trainers then. A
+  “gym leader” at level 5 found only by the class name is no longer used for a cap.
+- **DS games keep the right time after “Where you left off”.** Resuming put the DS clock back to the moment the game
+  was saved – after a night, White 2 said 8 PM in the morning, and time-based evolutions and events came at the wrong
+  hour. Now the DS clock always follows your computer's clock, also when you load a save state.
+- **Link invites get through after the connection was rebuilt.** After sleep, a network change or Disconnect and
+  Connect, the direct connection to a partner could look fine but carry nothing – an invite to trade or battle then
+  ended with “didn't answer”. Invites, answers and goodbyes now also travel the backup way, and souldew notices a direct
+  connection that has gone quiet instead of sending into it.
+- **DS link: a game that has to start again from its save says so.** When two running DS games still share one
+  wireless address (both running since before this update), the second one starts again from its last in-game save so
+  the games can see each other in the Union Room. That player is now told what happened and what to do (Continue, back
+  to the Union Room, and save before linking next time) – and the partner, that it takes a moment.
+- **3DS: the picture keeps coming when souldew's own connection to the game breaks (#77).** On a Windows PC with
+  security software the 3DS game stayed black with “…”, or said “stopped” after a second while it was still running.
+  Now souldew connects again by itself, switches to a slower but sturdier way when no picture arrives, and if nothing
+  gets through it says what usually causes it (security software's web protection or HTTPS scanning) and what helps.
+  “Save diagnostics” records how the connection ended.
+
 - **Big ROM hacks are tracked on slower PCs too (Unbound, Radical Red).** Before live tracking starts, souldew reads
   the game file once (its Pokémon, places, items and types). For a 32 MB hack that took a few seconds on a fast PC but
   could take minutes on a weak laptop while the game was running – and after 3 minutes souldew gave up and read the
@@ -59,6 +131,8 @@
   Pokémon Y (a trainer battle) and Omega Ruby (a wild battle). Where the game doesn't say it (Sun / Moon, Ultra Sun /
   Ultra Moon, and right after a knockout until you pick the next one), souldew follows whoever takes a hit – and when it
   isn't sure, you can tap the right one in “Your team against …” to mark it as out until the battle ends.
+- **3DS: a plainer note for an encrypted game file.** It now just says that souldew and Azahar play decrypted copies
+  of your own games (.3ds, .cci or .cxi) and that souldew doesn't decrypt anything.
 
 ## 3.0.1
 

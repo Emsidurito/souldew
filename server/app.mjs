@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { upgradeStep, backupInfo, majorOf } from './lib/upgrade.mjs';
 import { AUTO_SLOT, STATE_EXT, mtimeOf, statePath as statePathIn, rotateAutoState as rotateAutoStateIn } from './lib/statefiles.mjs';
-import { WEB_DIR, SHARED_DIR, CACHE_DIR, DATA_DIR, CONFIG_PATH, NODE_MODULES, DEV, LIBRARY_DIR } from './lib/paths.mjs';
+import { WEB_DIR, SHARED_DIR, CACHE_DIR, DATA_DIR, CONFIG_PATH, NODE_MODULES, DEV, LIBRARY_DIR, RUNS_DIR, stableKey } from './lib/paths.mjs';
+import { storageReport, cleanStorage, CLEANABLE } from './lib/storage.mjs';
 import { writeFileAtomic, httpError, safeFileName, safeJoin, realInside, logLine, readRange } from './lib/fsutil.mjs';
 import { detectJava, uprStatus, installUpr, runBridge, inspectRom, javaDiagnostics, missingToolNow } from './lib/toolchain.mjs';
 import { preparePatchedRom, KNOWN_PATCHES } from './lib/roms.mjs';
@@ -24,6 +25,7 @@ import { packFormatState, packMinVersion } from '../shared/runpack.mjs';
 import { okLibraryId } from '../shared/playtogether.mjs';
 import { isHostKey, unsigned } from '../shared/hostrules.mjs';
 import { signRules, isHostComputer } from './lib/hostkey.mjs';
+import { myRunSlot, setMyRunSlot } from './lib/runme.mjs';
 import { shinyThreshold } from '../shared/shiny.mjs';
 import { buildRun, listRuns, readManifest, writeManifest, runDir, runPack, runSummary, trashRun, checkPack, stripLocalRules, isDiscordWebhook, mergeDocEntries, renamePlayers } from './lib/build.mjs';
 import { SaveWatcher, saveParser, isHgssGame } from './lib/savewatch.mjs';
@@ -56,7 +58,7 @@ import { COFFEE_CORNERS } from '../shared/coffee.mjs';
 import { LINKS } from '../shared/links.mjs';
 import { randomBytes } from 'node:crypto';
 import { syncTrophies } from './lib/trophies.mjs';
-import { checkImport, replaceSave, undoImport, lastImport, unzipSingleSave, readZipFiles, checkCtrImport, replaceCtrSave, undoCtrImport, ctrSaveArchives } from './lib/saveimport.mjs';
+import { checkImport, replaceSave, undoImport, lastImport, unzipSingleSave, readZipFiles, checkCtrImport, replaceCtrSave, undoCtrImport, ctrSaveArchives, ctrSaveExport } from './lib/saveimport.mjs';
 import { listIntroSaves, introFor, introKeyFor, introKeyForLibrary, publicIntro, keepIntroSave, removeIntroSave, applyIntroSave, introState } from './lib/introsave.mjs';
 import * as liveRuns from './lib/liveruns.mjs';
 import { createAccounts } from './lib/accounts/index.mjs';
@@ -232,7 +234,8 @@ export function runPath(runId, name) {
   return p && realInside(p, dir) ? p : null;
 }
 
-const keyOf = (s) => createHash('sha1').update(String(s)).digest('hex').slice(0, 16);
+// (stableKey: a library game keeps its saves when the data folder moves – server/lib/paths.mjs)
+const keyOf = (s) => createHash('sha1').update(String(stableKey(s))).digest('hex').slice(0, 16);
 
 /** Save files of solo games (not part of a run) live here, keyed by the library id. */
 const SOLO_SAVES = join(DATA_DIR, DEV ? 'runs/.saves' : 'Saves');
@@ -338,7 +341,7 @@ function attachmentHeader(name) {
 }
 
 /** Send a file (absolute path) or an in-memory buffer as a download. HEAD only sends the headers. */
-function sendDownload(req, res, name, source) {
+function sendDownload(req, res, name, source, { mtime = null } = {}) {
   const headers = {
     'Content-Type': 'application/octet-stream',
     'Content-Disposition': attachmentHeader(name),
@@ -359,7 +362,7 @@ function sendDownload(req, res, name, source) {
     return;
   }
   const buf = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
-  res.writeHead(200, { ...headers, 'Content-Length': buf.length });
+  res.writeHead(200, { ...headers, 'Content-Length': buf.length, ...(mtime ? { 'Last-Modified': new Date(mtime).toUTCString() } : {}) });
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
@@ -398,6 +401,19 @@ function patchedTitle(patchId, config) {
   return idFileName(patchId).replace(/\.\w+$/, '').replace(/[\s_-]*patch$/i, '').trim() || 'Patched';
 }
 
+/** A 3DS game's save folder (data/00000001) in the 3DS player's save folder of `key` – its catalog title ids pick it. */
+const ctrArchiveFor = (key, gameId) => {
+  const titles = (catalog().games || []).find((g) => g.id === gameId)?.titleIds || null;
+  return ctrSaveArchives(join(saveDirFor(key), 'Azahar', 'sdmc', 'Nintendo 3DS'), titles)[0] || null;
+};
+
+/** A 3DS game's save as a download (#66): a zip with its save folder (ctrSaveExport), or 404 while there is none. */
+function sendCtrSave(req, res, baseName, archive) {
+  const zip = ctrSaveExport(archive);
+  if (!zip) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
+  return sendDownload(req, res, `${baseName || 'Save'} (3DS save).zip`, zip.bytes, { mtime: zip.at });
+}
+
 /**
  * GET/HEAD export routes. Returns false when the path isn't one of them.
  *   /api/library/download?id=<romId>              raw ROM (extracted from its zip if needed)
@@ -428,9 +444,14 @@ function handleExport(req, res, path, url) {
     const id = q('id');
     if (!id) return send(res, 400, { error: 'ID missing', code: 'idMissing' });
     const file = join(SOLO_SAVES, `${keyOf(id)}.sav`);
-    if (!existsSync(file)) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
     const [romId, patchId] = id.split('|');
     const base = patchId ? patchedTitle(patchId, loadConfig()) : idFileName(romId).replace(/\.\w+$/, '');
+    // a 3DS game keeps its save in the 3DS player's save folder of its library id (a folder, not one .sav)
+    if (!existsSync(file) && isCtrExt(idExt(romId))) {
+      const rom = scanLibrary(loadConfig()).roms.find((r) => r.id === romId);
+      if (rom?.system === '3ds') return sendCtrSave(req, res, base, ctrArchiveFor(id, rom.gameId));
+    }
+    if (!existsSync(file)) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
     return sendDownload(req, res, `${base || 'Save'}.sav`, file);
   }
   const run = path.match(/^\/api\/runs\/([a-f0-9]{8})\/download$/);
@@ -446,6 +467,11 @@ function handleExport(req, res, path, url) {
     if (what === 'rom') name = out?.rom;
     else if (what === 'spoiler') name = out?.log;
     else if (what === 'save') {
+      // a 3DS game: its save folder in the 3DS player (the run's key, as web/views/play.mjs starts it), zipped
+      if (manifest.game?.system === '3ds') {
+        if (!out) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
+        return sendCtrSave(req, res, String(out.rom || manifest.name || 'Save').replace(/\.\w+$/, ''), ctrArchiveFor(`run-${run[1]}-${slot}`, manifest.game?.id));
+      }
       const sav = defaultSavePath(manifest, slot);
       // (Play together: the library game's own save, outside the run folder – named after the run's game file)
       if (sav && runMode(manifest) === 'together') {
@@ -721,6 +747,37 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       return f;
     }
     throw httpError(400, 'Invalid game address', 'badRomUrl');
+  };
+  /** SHA-1 and size of a game file the play view plays (romPathFromUrl's addresses, a patched game too), cached per stamp. */
+  const romHashes = new Map();
+  const romSha1 = async (src) => {
+    let u;
+    try {
+      u = new URL(String(src || ''), 'http://localhost');
+    } catch {
+      throw httpError(400, 'Invalid game address', 'badRomUrl');
+    }
+    let path = null;
+    let entry = null;
+    if (u.pathname === '/api/library/patched') path = preparePatchedRom(u.searchParams.get('romId'), u.searchParams.get('patchId'), () => {}, loadConfig()).path;
+    else if (u.pathname === '/api/library/rom') ({ abs: path, entry } = resolveId(u.searchParams.get('id'), loadConfig()));
+    else path = romPathFromUrl(src);
+    if (isCtrExt(extname(entry || path).slice(1))) return { sha1: null, skipped: '3ds' };
+    const st = statSync(path);
+    const stamp = `${path}\0${entry || ''}\0${st.size}\0${st.mtimeMs}`;
+    if (romHashes.has(stamp)) return romHashes.get(stamp);
+    let out;
+    if (entry) {
+      const bytes = loadFile(u.searchParams.get('id'), loadConfig());
+      out = { sha1: createHash('sha1').update(bytes).digest('hex'), size: bytes.length };
+    } else {
+      const h = createHash('sha1');
+      await new Promise((ok, fail) => createReadStream(path).on('data', (c) => h.update(c)).on('end', ok).on('error', fail));
+      out = { sha1: h.digest('hex'), size: st.size };
+    }
+    if (romHashes.size > 20) romHashes.delete(romHashes.keys().next().value);
+    romHashes.set(stamp, out);
+    return out;
   };
   // The native host opens the game from a file: a ROM inside an archive and a ROM patched on the fly are written to a
   // cache file first (the two newest stay – DS games are up to 512 MB). Plain library files and runs' games as they are.
@@ -1032,7 +1089,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       java: detectJava(),
       upr: uprStatus(),
       emulators: Object.fromEntries(Object.entries(EMULATORS).map(([id, e]) => [id, { name: e.name, systems: e.systems, live: e.live, ...detectEmulator(id, config.emulatorPaths?.[id]) }])),
-      runs: listRuns().map((m) => ({ id: m.id, name: m.name, createdAt: m.createdAt, updatedAt: m.updatedAt, mode: runMode(m), players: m.players, outputs: m.outputs, imported: !!m.imported, game: m.game || null, randomized: m.randomizer?.enabled !== false, summary: runSummary(m.id, m) })),
+      runs: listRuns().map((m) => ({ id: m.id, name: m.name, createdAt: m.createdAt, updatedAt: m.updatedAt, mode: runMode(m), players: m.players, outputs: m.outputs, imported: !!m.imported, game: m.game || null, randomized: m.randomizer?.enabled !== false, summary: runSummary(m.id, m), me: myRunSlot(m) })),
       live: live.status(),
       ctr: (() => {
         const tl = ctrToolsNow();
@@ -1341,6 +1398,8 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   });
 
   const building = new Set(); // run ids with a build in progress
+  /** A game or a build is going (a session of the built-in 3DS / fast player, a randomizer build): no cleaning up, no moving the data. */
+  const gameBusy = () => (!!ctr.current && !ctr.current.exit) || (!!native.current && !native.current.exit) || building.size > 0;
   // A build's log and progress while it runs (a 3DS game takes minutes): the page sends its own `progressId` with the
   // build and polls GET /api/runs/progress/<id>. Kept a minute after the build ended.
   const buildProgress = new Map();
@@ -1423,7 +1482,12 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     const manifest = readManifest(m[1]);
     if (!manifest) throw httpError(404, 'Run not found', 'runNotFound');
     const defaultSaves = Object.fromEntries(slotsOf(manifest).map((s) => [s, defaultSavePath(manifest, s)]));
-    return { ...manifest, pack: runPack(manifest), watch: watchStatus(m[1], manifest), defaultSaves };
+    return { ...manifest, pack: runPack(manifest), watch: watchStatus(m[1], manifest), defaultSaves, me: myRunSlot(manifest) };
+  });
+  // which player plays the run on this computer (server/lib/runme.mjs – kept in the run folder, ticket #58): { slot }
+  route('PUT', /^\/api\/runs\/([a-f0-9]{8})\/me$/, async (req, m) => {
+    const { slot } = await readBody(req);
+    return setMyRunSlot(m[1], String(slot || ''));
   });
 
   // Delete = move the run folder to runs/.trash (recoverable by hand), forget watches / lastRun.
@@ -1818,10 +1882,40 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // "Save diagnostics": the graphics card, how the last 3DS / fast-player game ended and what its host wrote last
   // "Save diagnostics": the Java check – every candidate's path (home shortened), how it ended, its first lines (#40)
   route('GET', /^\/api\/diagnostics\/java$/, () => javaDiagnostics());
+
+  // ---- Settings › Games › Storage: what each part of the data folder takes, emptying the cache / deleted runs -----------
+  // (server/lib/storage.mjs; moving the whole folder is the desktop app's – electron/main.mjs, server/lib/datamove.mjs)
+  const storageRuns = () => listRuns().map((m) => ({ id: m.id, game: m.game, outputs: m.outputs, ended: !!runSummary(m.id, m).status }));
+  const storageDeps = () => ({ dataDir: DATA_DIR, runsDir: RUNS_DIR, cacheDir: CACHE_DIR, runs: storageRuns() });
+  let storageCache = null; // { at, report } – walking a big library takes a moment; a minute old is fine
+  route('GET', /^\/api\/storage$/, async (req, m, url) => {
+    if (DEV) return { dev: true };
+    if (!storageCache || Date.now() - storageCache.at > 60000 || url.searchParams.get('fresh') === '1') {
+      storageCache = { at: Date.now(), report: await storageReport(storageDeps()) };
+    }
+    return { ...storageCache.report, free: freeBytes(DATA_DIR), dataDir: DATA_DIR, cleanable: CLEANABLE };
+  });
+  route('POST', /^\/api\/storage\/clean$/, async (req) => {
+    if (DEV) throw httpError(400, 'Not in development', 'storageDev');
+    const { what } = await readBody(req);
+    const list = (Array.isArray(what) ? what : [what]).filter((w) => CLEANABLE.includes(w));
+    if (!list.length) throw httpError(400, 'Nothing to clean up', 'storageWhat');
+    // the cache holds the running game's unpacked copy and a build's work folder – never while one is going
+    if (gameBusy()) throw httpError(409, 'Close the game first', 'storageBusy');
+    const r = await cleanStorage(list, storageDeps());
+    storageCache = { at: Date.now(), report: r.report };
+    return { freed: r.freed, ...r.report, free: freeBytes(DATA_DIR), dataDir: DATA_DIR, cleanable: CLEANABLE };
+  });
+  // "Save diagnostics" (ticket #56): the SHA-1 of the game file a session plays (?rom=<the play view's ROM address>) – a
+  // modified or bad dump shows up next to the known one. Not for 3DS games (GBs; their own hashes are in the file report).
+  route('GET', /^\/api\/diagnostics\/romhash$/, async (req, m, url) => romSha1(url.searchParams.get('rom')));
   route('GET', /^\/api\/diagnostics\/players$/, () => JSON.parse(redactHome(JSON.stringify({ ctr: { tools: ctrToolsNow(), inventory: ctrInventory(), ...ctr.diagnostics() }, native: native.diagnostics() }))));
   route('POST', /^\/api\/ctr\/start$/, async (req) => {
     const { rom, key, scale } = await readBody(req);
     const tools = ctrToolsNow();
+    // no Vulkan loader on this computer (Windows: no System32\vulkan-1.dll – an old, generic or Windows-Update-only
+    // graphics driver; ticket #72): the parts are all there, the graphics driver isn't – say that, not "missing"
+    if (!tools.ok && tools.missing === 'vulkan') throw httpError(409, 'Your graphics driver has no Vulkan', 'ctrNoVulkan');
     if (!tools.ok) throw httpError(409, 'The 3DS part of souldew is missing', 'ctrMissing');
     if (typeof key !== 'string' || !key || key.length > 600) throw httpError(400, 'Invalid save key', 'badKey');
     const romPath = romPathFromUrl(rom);
@@ -2303,6 +2397,8 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         }
         // 3DS: the host's messages to the player page, and the page's commands to the host (binary)
         if (path === '/api/ctr/stream' && req.method === 'GET') return ctr.attach(url.searchParams.get('id'), res);
+        // (the fallback when the WebSocket can't deliver – #77: one short response at a time, server/lib/wsstream.mjs)
+        if (path === '/api/ctr/pull' && req.method === 'GET') return ctr.pull(url.searchParams.get('id'), url.searchParams.get('pull'), res);
         if (path === '/api/ctr/cmd' && req.method === 'POST') {
           ctr.send(url.searchParams.get('id'), await readRaw(req, 300 * 1024 * 1024));
           return send(res, 200, { ok: true });
@@ -2324,6 +2420,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         }
         // DS / GBA / GB native host: the same two binary channels
         if (path === '/api/native/stream' && req.method === 'GET') return native.attach(url.searchParams.get('id'), res);
+        if (path === '/api/native/pull' && req.method === 'GET') return native.pull(url.searchParams.get('id'), url.searchParams.get('pull'), res);
         if (path === '/api/native/cmd' && req.method === 'POST') {
           native.send(url.searchParams.get('id'), await readRaw(req, 80 * 1024 * 1024));
           return send(res, 200, { ok: true });
@@ -2435,12 +2532,14 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       }
       if (!deferAccount) setTimeout(() => accounts.loadSession(), 0).unref?.();
       // goOffline: the desktop app awaits it (bounded) before it quits – friends see the player go offline at once
-      resolvePromise({ server, port: actual, url: `http://localhost:${actual}`, goOffline: () => accounts.goOffline(), loadAccount: () => accounts.loadSession() });
+      // busy: a game or build is going, or an outside emulator is open – the desktop app doesn't move the data folder then
+      resolvePromise({ server, port: actual, url: `http://localhost:${actual}`, goOffline: () => accounts.goOffline(), loadAccount: () => accounts.loadSession(),
+        busy: () => (gameBusy() ? 'game' : emulatorRunning() ? 'emulator' : null) });
     });
   });
 }
 
-/** What config.pads.map may bind (web/lib/controls.mjs): the game buttons (BUTTONS) and the controller shortcuts
+/** What config.pads.map may bind (web/lib/controls.mjs): the game buttons (BUTTONS – not the 3DS Circle Pad keys, keyboard only) and the controller shortcuts
  *  (PAD_HOTKEY_IDS – fast-forward hold/toggle, turbo, pause). test/server-fixes.test.mjs keeps the two lists equal. */
 export const PAD_MAP_IDS = new Set(['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'start', 'select', 'sneak', 'ffHold', 'ffToggle', 'turbo', 'pause']);
 

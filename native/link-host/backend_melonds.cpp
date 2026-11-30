@@ -34,8 +34,9 @@
 //
 // Alone (the souldew engine's solo seat, link_open.solo) the console is set up as the fast player's melonDS DS: the JIT
 // on, the 3D picture drawn on its own thread, melonDS DS's firmware (its default MAC, the nickname "melonDS DS") and the
-// computer's local time. Nothing there has to match another computer; a link session re-forms the consoles from their
-// states with the interpreter and the per-seat firmware before anyone links.
+// computer's local time, kept every frame (localClock – a loaded state doesn't put it back). Nothing there has to match
+// another computer; a link session re-forms the consoles from their states with the interpreter and the per-seat
+// firmware before anyone links.
 #include <NDS.h>
 #include <NDSCart.h>
 #include <Platform.h>
@@ -224,6 +225,23 @@ std::optional<Packet> waitFor(Seat &me, std::unique_lock<std::mutex> &lk, int ki
   return std::nullopt; // timed out
 }
 
+/**
+ * Alone, the console's clock follows the computer's local time every frame – as the fast player's melonDS DS does with
+ * melonds_start_time_mode "sync" (server/lib/native.mjs). A save state carries the clock: set once at boot, "where you
+ * left off" would put it back to when the state was taken (a DS game at 8 PM in the morning). A link session's consoles
+ * keep their shared clock (rtc_ms) – every peer must compute the same.
+ */
+void localClock(melonDS::NDS &nds) {
+  const time_t now = time(nullptr);
+  struct tm tm;
+#ifdef _WIN32
+  localtime_s(&tm, &now);
+#else
+  localtime_r(&now, &tm);
+#endif
+  nds.RTC.SetDateTime(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+}
+
 void seatMain(Seat *s) {
   std::unique_lock<std::mutex> lk(lock);
   for (;;) {
@@ -237,6 +255,7 @@ void seatMain(Seat *s) {
     if (in & LINK_TOUCH) s->nds->TouchScreen((in >> 16) & 0xFF, (in >> 24) & 0xFF);
     else s->nds->ReleaseScreen();
     lk.unlock();
+    if (solo) localClock(*s->nds);
     s->nds->RunFrame();
     lk.lock();
     void *top = nullptr, *bottom = nullptr;
@@ -426,6 +445,8 @@ bool d_open(const struct link_open *o) {
       const MacAddress m = macOf(seats[i]);
       if (std::find(taken.begin(), taken.end(), m) != taken.end()) {
         host_log("ds: seat %d: its running game has the same wireless address as an earlier seat (%s) – the consoles couldn't see each other; it starts from its battery save", i, macText(m.data()).c_str());
+        // (the page tells that seat's player: their game jumped back to their last in-game save – linksession.mjs)
+        host_event("{\"event\":\"dsRestarted\",\"seat\":%d}", i);
         seats[i].nds.reset();
         boot[i] = true;
         continue;

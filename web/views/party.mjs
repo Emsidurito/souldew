@@ -136,11 +136,12 @@ export function PartyGrid({ party, gen = 4, compact, accent, emptySlots = true, 
  * Props: slots (['p1', …]), teams ({ slot: [mon] }), names ({ slot: name }), gen, typesOf(species, slot),
  * caption(mon, slot), isDead(mon, slot), me (marks the own column), head (false → no header), onPick(mon, slot).
  */
-export function TeamColumns({ slots, teams, names, gen = 4, typesOf, caption, isDead, me, head = true, onPick }) {
+export function TeamColumns({ slots, teams, names, gen = 4, typesOf, caption, isDead, me, head = true, onPick, notes = null }) {
   return html`<div class=${`team-cols n${slots.length}`}>
     ${slots.map((s) => html`<div class="team-col stack-s" key=${s}>
       ${head && html`<div class=${`pair-who who-${s}`}><span>${names?.[s] || s.toUpperCase()}</span>
         ${s === me && slots.length > 1 && html`<span class="tiny faint">(${t('common.you', 'you')})</span>`}
+        ${notes?.[s] && html`<span class="tiny stale-team">${notes[s]}</span>`}
         <span class="tiny faint">${(teams?.[s] || []).filter((m) => m?.species && !unhatched(m)).length}/6</span></div>`}
       <${PartyGrid} party=${teams?.[s] || []} gen=${gen} accent=${`var(--${s})`} label=${names?.[s] || ''}
         typesOf=${typesOf ? (id) => typesOf(id, s) : null} caption=${caption ? (m) => caption(m, s) : null} isDead=${isDead ? (m) => isDead(m, s) : null}

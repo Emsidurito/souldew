@@ -271,13 +271,14 @@ test('link host, DS: two running games with ONE wireless address – the second 
   const stDefault = await running(files.default), stOther = await running(files.other);
   const session = async (romB, stB, romA = files.default, stA = stDefault) => {
     const logs = [];
+    const events = [];
     const L = startHost(host, ['--rom', romA, '--state', stA, '--rom', romB, '--state', stB, '--rtc', '1763200000000'],
-      { onMessage: (m) => m.type === 6 && logs.push(m.payload.toString()) });
+      { onMessage: (m) => (m.type === 6 ? logs.push(m.payload.toString()) : m.type === 7 && events.push(JSON.parse(m.payload.toString()))) });
     await L.loaded;
     await L.step(60);
     const counts = [(await L.read(0, 0x02100000, 4)).readUInt32LE(0), (await L.read(1, 0x02100000, 4)).readUInt32LE(0)];
     L.send(6);
-    return { counts, logs: logs.join('\n') };
+    return { counts, logs: logs.join('\n'), restarted: events.filter((e) => e.event === 'dsRestarted').map((e) => e.seat) };
   };
   // the same address: seat 0 goes on from its running game, seat 1 starts over from its battery save (its counter starts
   // at 0) – its seat's own address
@@ -285,10 +286,14 @@ test('link host, DS: two running games with ONE wireless address – the second 
   assert.ok(same.counts[0] > 5 * same.counts[1], `counters ${same.counts}`);
   assert.match(same.logs, /seat 1: its running game has the same wireless address as an earlier seat \(00:09:BF:11:22:33\)/);
   assert.match(same.logs, /seat 1: wireless address 02:50:4B:53:44:11 \(its own instead – from its battery save\)/);
+  // …and the page hears it (dsRestarted → web/lib/linksession.mjs: that seat's player is told their game went back to
+  // their last in-game save)
+  assert.deepEqual(same.restarted, [1]);
   // different addresses: both go on from their running games
   const differ = await session(files.other, stOther);
   assert.ok(differ.counts[1] > differ.counts[0] / 2 && differ.counts[0] > 0, `counters ${differ.counts}`);
   assert.doesNotMatch(differ.logs, /same wireless address/);
+  assert.deepEqual(differ.restarted, []);
   assert.match(differ.logs, /seat 1: wireless address 00:53:4D:0A:0B:0C \(its running game's\)/);
   // a running game that linked before as seat 1 (its address is that seat's) and a console that boots as seat 1: that one
   // gets another address

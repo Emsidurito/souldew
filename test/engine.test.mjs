@@ -431,7 +431,13 @@ test('the engine alone: WATCHED right before each picture; fast-forward sound sp
     await new Promise((r) => setTimeout(r, 500));
     const fast = await second();
     assert.ok(fast > rate * 0.5 && fast <= rate * 1.2, `4×: ${fast}`);
-    assert.ok(h.ev('stats').at(-1).speed > 3, 'it reaches 4×');
+    // (the speed the engine reports is what it really managed: on a machine busy with the whole suite a single report
+    // can come in under 3× – any report since the speed change reaching it shows fast-forward works; a few seconds more
+    // for it on a busy machine, never a lower bar)
+    const since = h.ev('stats').length;
+    const at4 = () => h.ev('stats').slice(Math.max(0, since - 3)).some((e) => e.speed > 3);
+    await h.until(at4, 5000).catch(() => {});
+    assert.ok(at4(), `it reaches 4× (${h.ev('stats').slice(-5).map((e) => e.speed).join(', ')})`);
     const pictures = h.videos.length;
     await new Promise((r) => setTimeout(r, 1000));
     assert.ok(h.videos.length - pictures < 75, 'about 60 pictures a second while fast-forwarding');

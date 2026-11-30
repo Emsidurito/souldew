@@ -168,9 +168,9 @@ test('Settings › Controller: the half tilt has no button by default, can take 
 
 test('the 3DS player sends the capped Circle Pad and reads the half-tilt key and button from the settings', () => {
   const src = read('web/lib/ctrplayer.mjs');
-  assert.match(src, /import \{ CTR_BIT, ctrInput \} from '\/shared\/ctrinput\.mjs';/);
+  assert.match(src, /import \{ CTR_BIT, ctrInput, dpadTilts \} from '\/shared\/ctrinput\.mjs';/);
   assert.match(src, /ctrInput\(\{ \.\.\.inp, slow: inp\.slowKey \|\| inp\.slowPad \|\| inp\.slowTest \}\)/);
-  assert.match(src, /halfTiltKey = controls\.resolve\(config\?\.controls\)\.sneak;/);
+  assert.match(src, /const resolved = controls\.resolve\(config\?\.controls\);\n\s+halfTiltKey = resolved\.sneak;/);
   assert.match(src, /inp\.slowPad = !controls\.appHasPad\(\) && slow !== undefined/);
   // a controller binding that is no joypad button never presses one (1 << undefined is B)
   assert.match(src, /pad\.buttons\[i\]\?\.pressed && btn in BIT\) bits \|= 1 << BIT\[btn\]/);
