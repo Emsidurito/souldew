@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { upgradeStep, backupInfo, majorOf } from './lib/upgrade.mjs';
 import { AUTO_SLOT, STATE_EXT, mtimeOf, statePath as statePathIn, rotateAutoState as rotateAutoStateIn } from './lib/statefiles.mjs';
-import { WEB_DIR, SHARED_DIR, CACHE_DIR, DATA_DIR, CONFIG_PATH, NODE_MODULES, DEV, LIBRARY_DIR } from './lib/paths.mjs';
+import { WEB_DIR, SHARED_DIR, CACHE_DIR, DATA_DIR, CONFIG_PATH, NODE_MODULES, DEV, LIBRARY_DIR, RUNS_DIR, stableKey } from './lib/paths.mjs';
+import { storageReport, cleanStorage, CLEANABLE } from './lib/storage.mjs';
 import { writeFileAtomic, httpError, safeFileName, safeJoin, realInside, logLine, readRange } from './lib/fsutil.mjs';
 import { detectJava, uprStatus, installUpr, runBridge, inspectRom, javaDiagnostics, missingToolNow } from './lib/toolchain.mjs';
 import { preparePatchedRom, KNOWN_PATCHES } from './lib/roms.mjs';
@@ -233,7 +234,8 @@ export function runPath(runId, name) {
   return p && realInside(p, dir) ? p : null;
 }
 
-const keyOf = (s) => createHash('sha1').update(String(s)).digest('hex').slice(0, 16);
+// (stableKey: a library game keeps its saves when the data folder moves – server/lib/paths.mjs)
+const keyOf = (s) => createHash('sha1').update(String(stableKey(s))).digest('hex').slice(0, 16);
 
 /** Save files of solo games (not part of a run) live here, keyed by the library id. */
 const SOLO_SAVES = join(DATA_DIR, DEV ? 'runs/.saves' : 'Saves');
@@ -1396,6 +1398,8 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   });
 
   const building = new Set(); // run ids with a build in progress
+  /** A game or a build is going (a session of the built-in 3DS / fast player, a randomizer build): no cleaning up, no moving the data. */
+  const gameBusy = () => (!!ctr.current && !ctr.current.exit) || (!!native.current && !native.current.exit) || building.size > 0;
   // A build's log and progress while it runs (a 3DS game takes minutes): the page sends its own `progressId` with the
   // build and polls GET /api/runs/progress/<id>. Kept a minute after the build ended.
   const buildProgress = new Map();
@@ -1878,6 +1882,30 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // "Save diagnostics": the graphics card, how the last 3DS / fast-player game ended and what its host wrote last
   // "Save diagnostics": the Java check – every candidate's path (home shortened), how it ended, its first lines (#40)
   route('GET', /^\/api\/diagnostics\/java$/, () => javaDiagnostics());
+
+  // ---- Settings › Games › Storage: what each part of the data folder takes, emptying the cache / deleted runs -----------
+  // (server/lib/storage.mjs; moving the whole folder is the desktop app's – electron/main.mjs, server/lib/datamove.mjs)
+  const storageRuns = () => listRuns().map((m) => ({ id: m.id, game: m.game, outputs: m.outputs, ended: !!runSummary(m.id, m).status }));
+  const storageDeps = () => ({ dataDir: DATA_DIR, runsDir: RUNS_DIR, cacheDir: CACHE_DIR, runs: storageRuns() });
+  let storageCache = null; // { at, report } – walking a big library takes a moment; a minute old is fine
+  route('GET', /^\/api\/storage$/, async (req, m, url) => {
+    if (DEV) return { dev: true };
+    if (!storageCache || Date.now() - storageCache.at > 60000 || url.searchParams.get('fresh') === '1') {
+      storageCache = { at: Date.now(), report: await storageReport(storageDeps()) };
+    }
+    return { ...storageCache.report, free: freeBytes(DATA_DIR), dataDir: DATA_DIR, cleanable: CLEANABLE };
+  });
+  route('POST', /^\/api\/storage\/clean$/, async (req) => {
+    if (DEV) throw httpError(400, 'Not in development', 'storageDev');
+    const { what } = await readBody(req);
+    const list = (Array.isArray(what) ? what : [what]).filter((w) => CLEANABLE.includes(w));
+    if (!list.length) throw httpError(400, 'Nothing to clean up', 'storageWhat');
+    // the cache holds the running game's unpacked copy and a build's work folder – never while one is going
+    if (gameBusy()) throw httpError(409, 'Close the game first', 'storageBusy');
+    const r = await cleanStorage(list, storageDeps());
+    storageCache = { at: Date.now(), report: r.report };
+    return { freed: r.freed, ...r.report, free: freeBytes(DATA_DIR), dataDir: DATA_DIR, cleanable: CLEANABLE };
+  });
   // "Save diagnostics" (ticket #56): the SHA-1 of the game file a session plays (?rom=<the play view's ROM address>) – a
   // modified or bad dump shows up next to the known one. Not for 3DS games (GBs; their own hashes are in the file report).
   route('GET', /^\/api\/diagnostics\/romhash$/, async (req, m, url) => romSha1(url.searchParams.get('rom')));
@@ -2504,7 +2532,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       }
       if (!deferAccount) setTimeout(() => accounts.loadSession(), 0).unref?.();
       // goOffline: the desktop app awaits it (bounded) before it quits – friends see the player go offline at once
-      resolvePromise({ server, port: actual, url: `http://localhost:${actual}`, goOffline: () => accounts.goOffline(), loadAccount: () => accounts.loadSession() });
+      // busy: a game or build is going, or an outside emulator is open – the desktop app doesn't move the data folder then
+      resolvePromise({ server, port: actual, url: `http://localhost:${actual}`, goOffline: () => accounts.goOffline(), loadAccount: () => accounts.loadSession(),
+        busy: () => (gameBusy() ? 'game' : emulatorRunning() ? 'emulator' : null) });
     });
   });
 }

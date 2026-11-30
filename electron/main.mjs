@@ -4,6 +4,7 @@ import { app, BrowserWindow, Menu, dialog, ipcMain, shell, nativeTheme, session,
 import { join, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, mkdirSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { setupUpdater } from './updater.mjs';
 import { appImageFromEnv, appImageRelaunch, autoCheckOn } from './update-core.mjs';
 import { applyInstallerChoices } from './installerchoices.mjs';
@@ -15,6 +16,9 @@ import { chromiumSwitches, startDecision, crashDecision, gpuInfoSummary, safeGra
 import { sameOrigin, safeExternalUrl, subframeNavigationAllowed, permissionAllowed, isTrustedIpcSender, titleBarColors, initialWindowSize, signInUrl } from './guards.mjs';
 import { appLang, textsFor } from './texts.mjs';
 import { validUiScale, fitUiScale, windowChromeAt } from '../shared/uiscale.mjs';
+import { startMode, readPointer, writePointer, targetFor, planCopy, freeSpace, oldCopyInfo, removeOldCopy, forgetMovedAway, HEADROOM } from '../server/lib/datamove.mjs';
+import { samePath } from '../server/lib/fsutil.mjs';
+import { runMove, askMissing } from './maintenance.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // An installed app takes no account service, dev pack or dev key from the environment (server/app.mjs DEV_SWITCHES –
@@ -31,7 +35,26 @@ if (WIN) app.setAppUserModelId('studio.soullink.app');
 // web storage (localStorage, EmulatorJS' IndexedDB) carry over after the rename. (macOS: ~/Library/Application
 // Support/SoulLink Studio, Windows: %APPDATA%\SoulLink Studio, Linux: ~/.config/SoulLink Studio – $XDG_CONFIG_HOME.)
 // An explicit --user-data-dir (tests, a second profile) still wins.
-if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'SoulLink Studio'));
+// Settings › Games › Data folder can move it anywhere (server/lib/datamove.mjs): a small pointer file next to the
+// standard folder names the place – read here, before anything opens the data, so it survives updates, shortcuts and
+// deep links. A move itself happens on the next start, before the data is opened (electron/maintenance.mjs: a window
+// with its own empty browser profile shows it), as does the question when the chosen folder isn't there (a drive not
+// plugged in). SOULDEW_APPDATA_DIR (development only) puts the standard folder and the pointer elsewhere – tests.
+const APP_DATA = (!app.isPackaged && process.env.SOULDEW_APPDATA_DIR) || app.getPath('appData');
+const DEFAULT_DATA = join(APP_DATA, 'SoulLink Studio');
+const OWN_DATA_DIR = app.commandLine.hasSwitch('user-data-dir');
+let start = { mode: 'normal', dir: DEFAULT_DATA };
+if (!OWN_DATA_DIR) {
+  try {
+    start = startMode({ appData: APP_DATA, defaultDir: DEFAULT_DATA });
+  } catch (e) {
+    console.warn('data folder pointer unreadable:', e.message);
+  }
+  app.setPath('userData', start.mode === 'normal' ? start.dir : join(APP_DATA, 'souldew-maintenance'));
+}
+const MAINTENANCE = start.mode !== 'normal';
+// the data-move start's own browser profile is no longer needed once a normal start is under way
+if (!MAINTENANCE && !OWN_DATA_DIR) rm(join(APP_DATA, 'souldew-maintenance'), { recursive: true, force: true }).catch(() => {});
 // Boot chime + emulator audio without a prior click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // The game must keep running when the window is covered by another app: without these Chromium treats an
@@ -87,7 +110,7 @@ function patchConfig(patch) {
 // Windows: what the player ticked on the installer's privacy page ("playing now", automatic update check) – into
 // config.json once, before the update check and the local server read it (electron/installerchoices.mjs). A silent
 // install (the in-app update) leaves no choices, so it changes nothing.
-if (primary) {
+if (primary && !MAINTENANCE) {
   const applied = applyInstallerChoices({ dir: app.getPath('userData'), readConfig, patchConfig });
   if (applied) console.log('installer choices applied:', JSON.stringify(applied));
 }
@@ -98,7 +121,9 @@ if (primary) {
 // A safe start (--safe-graphics, shared/gpu.mjs) draws without the graphics card and leaves the setting and its start
 // count alone: it is how a player whose window stays blank gets to Settings to pick another backend.
 const gpu = { backend: 'auto', switches: [], pending: false, safe: safeGraphicsRequested(process.argv, process.env) };
-if (primary) {
+// (the data-move window needs no graphics card – and must show on a computer whose chosen backend leaves windows blank)
+if (primary && MAINTENANCE) app.disableHardwareAcceleration();
+else if (primary) {
   if (gpu.safe) {
     app.disableHardwareAcceleration();
   } else {
@@ -155,6 +180,7 @@ async function boot() {
   });
   serverUrl = started.url;
   goOffline = started.goOffline;
+  serverBusy = started.busy || null;
   await session.defaultSession.cookies.set({ url: serverUrl, name: RENDERER_COOKIE, value: rendererSecret, httpOnly: true, sameSite: 'strict', path: '/' });
   createWindow();
   started.loadAccount(); // in the background: the page shows "signed out" until it is done
@@ -556,6 +582,82 @@ handle('reveal', (e, path) => {
 });
 handle('open-external', (e, url) => openExternalSafe(url));
 handle('app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged, dataDir: app.getPath('userData'), platform: process.platform }));
+
+// ---- Settings › Games › Data folder (server/lib/datamove.mjs) ------------------------------------------------------------
+// The page asks what the folder is, picks a new place (the native dialog – the page never hands in a path), and confirms
+// what it was told; the move happens on the next start. Never while a game or a build is going.
+let dataTarget = null; // { kind: 'move' | 'adopt', to } – the last checked place, the only one "apply" acts on
+let moveScheduled = null; // the pointer as it was before a move was put in it (a quit that's called off puts it back)
+function dataFolderInfo() {
+  const dir = app.getPath('userData');
+  const p = OWN_DATA_DIR ? null : readPointer(APP_DATA);
+  const old = OWN_DATA_DIR ? null : oldCopyInfo(dir);
+  return {
+    available: !OWN_DATA_DIR,
+    dir,
+    defaultDir: DEFAULT_DATA,
+    isDefault: samePath(dir, DEFAULT_DATA),
+    oldCopy: old && p?.previous && samePath(p.previous, old.from) ? old : null,
+  };
+}
+const busyNow = () => (awake !== null ? 'game' : serverBusy?.() || null);
+let serverBusy = null;
+handle('data-folder', () => dataFolderInfo());
+handle('data-folder-pick', async (e, which) => {
+  dataTarget = null;
+  if (OWN_DATA_DIR) return { ok: false, reason: 'ownDir' };
+  const from = app.getPath('userData');
+  let picked = DEFAULT_DATA;
+  if (which !== 'default') {
+    const t = mainTexts();
+    const r = await dialog.showOpenDialog(win, {
+      title: t('set.dataPickTitle', 'Choose where souldew keeps its data'),
+      buttonLabel: t('set.dataPickButton', 'Choose'),
+      properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
+    });
+    if (r.canceled || !r.filePaths?.[0]) return { ok: false, reason: 'cancelled' };
+    picked = r.filePaths[0];
+  }
+  const target = targetFor({ from, picked });
+  if (target.reason === 'hasData') {
+    dataTarget = { kind: 'adopt', to: target.to };
+    return { ok: false, reason: 'hasData', to: target.to };
+  }
+  if (!target.ok) return { ok: false, reason: target.reason, to: target.to };
+  const plan = await planCopy(from);
+  const free = freeSpace(target.to);
+  const fits = free == null || free >= plan.bytes + HEADROOM;
+  if (fits) dataTarget = { kind: 'move', to: target.to };
+  return { ok: fits, reason: fits ? null : 'space', to: target.to, need: plan.bytes, free, files: plan.files.length };
+});
+handle('data-folder-apply', (e, kind) => {
+  const target = dataTarget;
+  if (!target || target.kind !== kind) return { ok: false, reason: 'nothing' };
+  const busy = busyNow();
+  if (busy) return { ok: false, reason: busy };
+  const p = readPointer(APP_DATA);
+  moveScheduled = p;
+  if (target.kind === 'move') writePointer(APP_DATA, { dir: p.dir, previous: p.previous, move: { from: app.getPath('userData'), to: target.to, at: Date.now() } });
+  else {
+    writePointer(APP_DATA, { dir: samePath(target.to, DEFAULT_DATA) ? null : target.to, previous: null, move: null });
+    forgetMovedAway(target.to);
+  }
+  dataTarget = null;
+  relaunching = true;
+  app.quit();
+  return { ok: true };
+});
+app.on('sls-quit-cancelled', () => {
+  if (!moveScheduled) return;
+  writePointer(APP_DATA, moveScheduled); // (the folder stays as it was)
+  moveScheduled = null;
+});
+handle('data-folder-remove-old', async () => {
+  const info = dataFolderInfo();
+  if (!info.oldCopy) return { ok: false, reason: 'noOldCopy' };
+  const r = await removeOldCopy({ dataDir: info.dir, appData: APP_DATA });
+  return { ok: true, ...r };
+});
 // The graphics backend this session runs with (Settings compares it with the saved one) and, for "Save diagnostics",
 // the switches, Chromium's feature status and the graphics cards with their drivers.
 handle('gpu-info', async () => {
@@ -650,8 +752,26 @@ function setupPermissions() {
   ses.setDevicePermissionHandler(() => false);
 }
 
+/** Start again at once (the data-move start is done, or the folder it waited for is there): Linux' AppImage as the updater does. */
+function relaunchNow() {
+  const appImage = app.isPackaged && LINUX ? appImageFromEnv() : null;
+  if (appImage) app.relaunch(appImageRelaunch(appImage, process.argv));
+  else app.relaunch();
+  app.exit(0);
+}
+
 app.whenReady().then(async () => {
   if (!primary) return;
+  if (MAINTENANCE) {
+    try {
+      if (start.mode === 'move') await runMove({ appData: APP_DATA, defaultDir: DEFAULT_DATA, move: start.move, relaunch: relaunchNow });
+      else await askMissing({ appData: APP_DATA, defaultDir: DEFAULT_DATA, dir: start.dir, relaunch: relaunchNow });
+    } catch (e) {
+      dialog.showErrorBox(mainTexts()('app.startFailed', 'souldew couldn’t start'), String(e?.stack || e));
+      app.exit(1);
+    }
+    return;
+  }
   setupPermissions();
   buildMenu();
   setupUpdater({ send, trusted, autoCheck: () => autoCheckOn(readConfig()) });

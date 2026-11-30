@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node
 import { join, dirname } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { createHash, randomBytes } from 'node:crypto';
-import { BUNDLED_TOOLS, TOOLS_DIR, DATA_DIR, DEV, APP_ROOT } from './paths.mjs';
+import { BUNDLED_TOOLS, TOOLS_DIR, DATA_DIR, DEV, APP_ROOT, stableKey } from './paths.mjs';
 import { httpError } from './fsutil.mjs';
 import { CtrSessions, MSG, splitMessages, PLATFORM_DIR, command } from './ctr.mjs';
 import { LINK_SYSTEMS, MAX_LINK_SEATS, LINK_CMD, LINK_MSG } from '../../shared/link.mjs';
@@ -166,7 +166,8 @@ export function nativeTools({ dirs = nativeDirs(), exists = existsSync } = {}) {
 
 /** The core folder of a game / run slot (cores keep a few files there; the battery save itself goes through souldew). */
 export function nativeSaveDir(key) {
-  const h = createHash('sha1').update(String(key)).digest('hex').slice(0, 16);
+  // (stableKey: a library game's key holds its path – the same folder after the data folder moved)
+  const h = createHash('sha1').update(String(stableKey(key))).digest('hex').slice(0, 16);
   return join(DATA_DIR, DEV ? 'runs/.native' : 'native', 'saves', h);
 }
 

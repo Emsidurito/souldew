@@ -214,6 +214,10 @@ const TEXTS = {
   patchResult: (v) => t('err.patchResult', 'Patching gave another game than {name} should (CRC32 {found} instead of {expected}) – is it the right base ROM?', v),
   // Java starts and crashes (#40: macOS 27 on Apple Silicon with System Integrity Protection off – every HotSpot JVM)
   javaCrash: () => javaCrashText(),
+  // Settings › Games › Storage (server/lib/storage.mjs)
+  storageBusy: () => t('err.storageBusy', 'Close the game first – souldew doesn’t clean up while a game or a build is running.'),
+  storageWhat: () => t('err.storageWhat', 'There’s nothing to clean up there.'),
+  storageDev: () => t('err.storageDev', 'Storage isn’t shown when souldew runs from its source folder.'),
   javaMissing: () => t('err.javaMissing', 'Java wasn’t found, so the randomizer can’t run. Install Java (e.g. Temurin 21 from adoptium.net) and restart the app.'),
   uprMissing: () => t('err.uprMissing', 'The randomizer (Universal Pokémon Randomizer ZX) is missing – reinstall souldew, or play without the randomizer.'),
   uprDownload: (v) => t('err.uprDownload', 'Downloading the randomizer failed ({detail}) – check the internet connection and try again.', v),

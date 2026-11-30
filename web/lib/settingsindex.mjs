@@ -60,6 +60,10 @@ export const SETTINGS = [
   // Games
   { id: 'library', section: 'games', keys: ['set.library', 'set.libraryText', 'lib.reveal', 'set.addFolder'],
     kw: 'roms rom folder folders path location storage directory include scan ordner bibliothek dossier carpeta cartella' },
+  { id: 'data-folder', section: 'games', keys: ['set.storeTitle', 'set.dataTitle', 'set.dataMove', 'set.dataBack', 'set.storeText'],
+    kw: 'data folder location path move drive disk external usb ssd hdd space full c: d: e: appdata application support datenordner speicherort verschieben laufwerk festplatte dossier données emplacement déplacer disque carpeta datos ubicación mover disco cartella dati posizione spostare disco' },
+  { id: 'storage', section: 'games', keys: ['set.storeTitle', 'set.storeUse', 'set.storeCache', 'set.storeTrash', 'set.storeClean', 'set.storeBuilds'],
+    kw: 'storage disk space size full free clean up cleanup cache delete trash gigabytes gb speicher speicherplatz aufräumen platz frei espace disque nettoyer espacio disco limpiar spazio disco pulire' },
   { id: 'emulator-for', section: 'games', keys: ['set.useEmu', 'set.emuText', 'set.builtin', 'set.emulators'],
     kw: 'emulator external azahar mgba melonds built-in builtin system play with emulateur emulador emulatore' },
   { id: 'install', section: 'games', keys: ['set.install', 'set.emulators', 'set.mgbaScriptAgain'],

@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+- **Choose where souldew keeps its data (#38).** Everything – runs, saves, the library, settings – always lived on
+  the system drive, and a big library or a few 3DS runs could fill a small C: drive with no way out. Now Settings ›
+  Games › Storage moves it to any folder or drive: souldew checks the free space first, restarts, copies everything,
+  checks every copy against its original and only then switches over – a move cut off by a crash or power cut goes on
+  where it was, and until it's done your data stays where it was. The old copy is removed only when you say so. The
+  new place survives updates and new shortcuts; if it's on a drive that isn't plugged in, souldew asks instead of
+  starting empty. Storage also shows what takes how much space and empties the cache and deleted runs.
 - **3DS: save your in-game save as a file (#66).** “Save my save file” was missing for 3DS games – there was no way to
   take your Sun, Moon or X/Y save to PKHeX. Now the run's Files menu and the library's “Save game file” give you a zip
   with the game's save folder: PKHeX opens the file “main” in it, Checkpoint takes the folder, and souldew's own
