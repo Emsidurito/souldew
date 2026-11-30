@@ -351,7 +351,7 @@
   "err.confirmMissing": "Bitte erst bestätigen",
   "err.coverTooLarge": "Bild zu groß (höchstens 4 MB)",
   "err.coverType": "Nur Bilder im Format PNG, JPEG oder WebP",
-  "err.ctrEncrypted": "Diese 3DS-Spieldatei ist verschlüsselt. souldew und Azahar spielen nur entschlüsselte Spiele, und auch der Randomizer braucht eine entschlüsselte Kopie (.3ds, .cci oder .cxi) – souldew entschlüsselt keine Spiele. Lies dein Modul entschlüsselt aus (zum Beispiel mit GodMode9 auf deinem 3DS) und füge diese Datei hinzu.",
+  "err.ctrEncrypted": "Diese 3DS-Spieldatei ist verschlüsselt. souldew und Azahar spielen nur entschlüsselte Kopien deiner eigenen Spiele (.3ds, .cci oder .cxi), und auch der Randomizer braucht eine entschlüsselte Kopie – souldew entschlüsselt keine Spiele.",
   "err.ctrEnded": "Das 3DS-Spiel wurde beendet",
   "err.ctrInArchive": "Entpacke das 3DS-Spiel zuerst aus dem Archiv in die Bibliothek",
   "err.ctrMissing": "Der 3DS-Teil von souldew fehlt – installiere souldew neu oder spiele 3DS-Spiele in Azahar (Einstellungen › Spiele)",

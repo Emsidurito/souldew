@@ -2,7 +2,9 @@
 //   ctrhost[.exe]            native/ctr-host/ctrhost.c – the host that runs the core with Vulkan (needs the Vulkan headers)
 //   azahar_libretro.*        Azahar's libretro core with native/azahar-patch/*.patch applied (live data: reading game
 //                            memory; music from the ROM: the game's RomFS reads; sound effects in fast-forward: the
-//                            game's sound without the voices that play its streamed music)
+//                            game's sound without the voices that play its streamed music) – and without keys: no
+//                            built-in key blob, no key file read (souldew-without-keys.patch, -DENABLE_BUILTIN_KEYBLOB=OFF;
+//                            --check fails on a core that still holds the blob, scripts/ctrkeys.mjs)
 //   libMoltenVK.dylib        macOS only – Vulkan on Metal, from Azahar's own macOS release
 //   SOULDEW_CORE             marker: the core has the souldew patch
 //
@@ -26,6 +28,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { prefixMapFlags, prefixMapEnv, prefixMapCmake, filesWithPath } from './buildpaths.mjs';
+import { hasKeyBlob } from './ctrkeys.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -47,7 +50,7 @@ const out = join(root, 'tools', 'ctr', plat);
 const ext = os === 'win32' ? 'dll' : os === 'darwin' ? 'dylib' : 'so';
 // native/azahar-patch/*.patch, applied in name order: souldew-memory (live data), souldew-romfs (music from the ROM),
 // souldew-sfx (the sound effects without the music while fast-forwarding), souldew-state (save states that stop the game
-// only while its memory is copied – zstd runs on a thread)
+// only while its memory is copied – zstd runs on a thread), souldew-without-keys (no built-in key blob, no key file)
 const PATCH_NAMES = readdirSync(join(root, 'native', 'azahar-patch')).filter((n) => n.endsWith('.patch')).sort();
 const PATCHES = PATCH_NAMES.map((n) => join(root, 'native', 'azahar-patch', n));
 const coreStamp = () => stampOf(TAG, PATCH_NAMES, (n) => readFileSync(join(root, 'native', 'azahar-patch', n), 'utf8'));
@@ -59,6 +62,12 @@ if (has('check')) {
   const leaks = existsSync(out) ? filesWithPath(out) : [];
   if (leaks.length) {
     console.error(`3DS part: ${leaks.join(', ')} in ${out} contain this computer's home folder – rebuild them with \`npm run ctr\` (it maps the paths away).`);
+    process.exit(1);
+  }
+  // (a core with Azahar's built-in key blob never ships – not even with SLS_NO_3DS: the folder would be bundled as it is)
+  const core = join(out, `azahar_libretro.${ext}`);
+  if (existsSync(core) && hasKeyBlob(core)) {
+    console.error(`3DS part: ${core} holds Azahar's built-in key blob – rebuild it with \`npm run ctr\` (souldew's core is built without keys).`);
     process.exit(1);
   }
   if (!missing.length && !stale) {
@@ -124,11 +133,16 @@ function buildCore() {
     if (cross && !MAC_CROSS) throw new Error('building the core for another platform: use --core with a built one (.github/workflows/ctr.yml builds them)');
     const extra = process.platform === 'darwin' ? [`-DCMAKE_OSX_ARCHITECTURES=${MAC_ARCH}`, ...(MAC_CROSS ? [`-DCMAKE_APPLE_SILICON_PROCESSOR=${MAC_ARCH}`, '-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0'] : [])]
       : process.platform === 'linux' ? ['-DENABLE_LTO=OFF'] : [];
-    run('cmake', ['-G', 'Ninja', '-DENABLE_LIBRETRO=ON', '-DCMAKE_BUILD_TYPE=Release', ...prefixMapCmake(PREFIX_MAP), ...extra, '-S', src, '-B', build]);
+    // no keys: no built-in key blob, no key file (souldew-without-keys.patch makes these the defaults; said here as well)
+    run('cmake', ['-G', 'Ninja', '-DENABLE_LIBRETRO=ON', '-DCMAKE_BUILD_TYPE=Release', '-DENABLE_BUILTIN_KEYBLOB=OFF', '-DSOULDEW_NO_KEYS=ON', ...prefixMapCmake(PREFIX_MAP), ...extra, '-S', src, '-B', build]);
     run('cmake', ['--build', build, '--target', 'citra_libretro', '--config', 'Release']);
     const found = [join(build, 'bin', 'Release', `azahar_libretro.${ext}`), join(build, 'bin', `azahar_libretro.${ext}`)].find(existsSync);
     if (!found) throw new Error('built core not found');
     copyFileSync(found, target);
+  }
+  if (hasKeyBlob(target)) {
+    rmSync(target, { force: true });
+    throw new Error(`the core ${given ? `(${given}) ` : ''}holds Azahar's built-in key blob – build it with -DENABLE_BUILTIN_KEYBLOB=OFF and native/azahar-patch/souldew-without-keys.patch`);
   }
   writeFileSync(join(out, 'SOULDEW_CORE'), coreStamp());
 }
@@ -192,7 +206,7 @@ writeFileSync(join(out, 'LICENSES.txt'), `souldew's Nintendo 3DS part
 ctrhost – native/ctr-host/ctrhost.c, souldew (GPL-3.0); libretro headers MIT
 azahar_libretro – Azahar ${TAG} (GPL-2.0-or-later), https://github.com/azahar-emu/azahar, built with
   ${PATCH_NAMES.map((n) => `native/azahar-patch/${n}`).join(' and ')} from the souldew repository (the corresponding
-  source: that tag + the patches)
+  source: that tag + the patches), configured with -DENABLE_BUILTIN_KEYBLOB=OFF -DSOULDEW_NO_KEYS=ON (no keys)
 libMoltenVK – MoltenVK (Apache-2.0), https://github.com/KhronosGroup/MoltenVK, from Azahar's macOS release
 `);
 if (!has('host-only')) {
