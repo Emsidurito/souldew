@@ -344,7 +344,7 @@
   "err.confirmMissing": "Confirme d’abord",
   "err.coverTooLarge": "Image trop grande (4 Mo maximum)",
   "err.coverType": "Uniquement des images PNG, JPEG ou WebP",
-  "err.ctrEncrypted": "Ce fichier de jeu 3DS est chiffré. souldew et Azahar ne lancent que des jeux déchiffrés, et le randomizer a lui aussi besoin d’une copie déchiffrée (.3ds, .cci ou .cxi) – souldew ne déchiffre pas les jeux. Copie ta cartouche déchiffrée (par exemple avec GodMode9 sur ta 3DS) et ajoute ce fichier.",
+  "err.ctrEncrypted": "Ce fichier de jeu 3DS est chiffré. souldew et Azahar ne lancent que des copies déchiffrées de tes propres jeux (.3ds, .cci ou .cxi), et le randomizer a lui aussi besoin d’une copie déchiffrée – souldew ne déchiffre pas les jeux.",
   "err.ctrEnded": "Le jeu 3DS s’est arrêté",
   "err.ctrInArchive": "Extrais d’abord le jeu 3DS de son archive dans la bibliothèque",
   "err.ctrMissing": "La partie 3DS de souldew manque – réinstalle souldew ou joue aux jeux 3DS dans Azahar (Paramètres › Jeux)",

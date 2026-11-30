@@ -105,6 +105,8 @@
   Pokémon Y (a trainer battle) and Omega Ruby (a wild battle). Where the game doesn't say it (Sun / Moon, Ultra Sun /
   Ultra Moon, and right after a knockout until you pick the next one), souldew follows whoever takes a hit – and when it
   isn't sure, you can tap the right one in “Your team against …” to mark it as out until the battle ends.
+- **3DS: a plainer note for an encrypted game file.** It now just says that souldew and Azahar play decrypted copies
+  of your own games (.3ds, .cci or .cxi) and that souldew doesn't decrypt anything.
 
 ## 3.0.1
 

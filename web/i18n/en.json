@@ -934,7 +934,7 @@
   "err.confirmMissing": "Please confirm first",
   "err.coverTooLarge": "Picture too large (4 MB at most)",
   "err.coverType": "Only PNG, JPEG or WebP pictures",
-  "err.ctrEncrypted": "This 3DS game file is encrypted. souldew and Azahar only play decrypted games, and the randomizer needs a decrypted copy too (.3ds, .cci or .cxi) – souldew doesn’t decrypt games. Dump your cartridge decrypted (for example with GodMode9 on your 3DS) and add that file.",
+  "err.ctrEncrypted": "This 3DS game file is encrypted. souldew and Azahar only play decrypted copies of your own games (.3ds, .cci or .cxi), and the randomizer needs a decrypted copy too – souldew doesn’t decrypt games.",
   "err.ctrEnded": "The 3DS game has stopped",
   "err.ctrInArchive": "Unpack the 3DS game from its archive into the library first",
   "err.ctrIncomplete": "This 3DS game file is incomplete – part of the game is missing, so it would only show a black screen. This happens when copying it was interrupted (souldew or the computer closed meanwhile) or a download stopped. Remove it from the library and add the game again.",
