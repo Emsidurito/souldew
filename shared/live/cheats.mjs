@@ -801,15 +801,17 @@ function ctrAdd(L, entry, mem, state, item, count, pocketName = 'medicine') {
   }
   const { addr, slots, g7, slot, idOf, countOf } = bag;
   const enc = (v) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff];
-  for (let i = 0; i < slots; i++) {
-    const v = slot(i);
-    if (idOf(v) !== item) continue;
+  // its stack – or, in Gen 7, the slot the game (or a gift) emptied and kept its id in (count 0): it goes back there
+  const own = Array.from({ length: slots }, (_, i) => i).filter((i) => idOf(slot(i)) === item);
+  const at = own.find((k) => countOf(slot(k)) > 0) ?? own[0];
+  if (at !== undefined) {
+    const v = slot(at);
     const before = countOf(v);
     const after = Math.min(999, before + count);
     if (after === before) return { error: 'max', before };
     // the count only – Gen 7 keeps its sort index and NEW mark
-    return g7 ? commit(mem, [[addr + i * 4, enc(((v & ~(0x3ff << 10)) | (after << 10)) >>> 0)]], before, after)
-      : commit(mem, [[addr + i * 4 + 2, le16(after)]], before, after);
+    return g7 ? commit(mem, [[addr + at * 4, enc(((v & ~(0x3ff << 10)) | (after << 10)) >>> 0)]], before, after)
+      : commit(mem, [[addr + at * 4 + 2, le16(after)]], before, after);
   }
   for (let i = 0; i < slots; i++) {
     if (idOf(slot(i))) continue;
@@ -858,6 +860,39 @@ function commit(mem, writes, before, after) {
   }
   // the 3DS player answers once its host has written (between two frames)
   return results.some((r) => typeof r?.then === 'function') ? Promise.all(results).then(check, () => ({ error: 'write' })) : check(results);
+}
+
+/** The most the 3DS host writes at once: 256 bytes inside one 4 KB page (native/ctr-host/ctrhost.c MAX_WRITE). */
+export const CTR_WRITE_MAX = 256;
+/** `bytes` at `addr` as writes the 3DS host takes: none longer than CTR_WRITE_MAX, none across a 4 KB page. */
+export function ctrPieces(addr, bytes) {
+  const out = [];
+  for (let o = 0; o < bytes.length;) {
+    const a = addr + o;
+    const len = Math.min(bytes.length - o, CTR_WRITE_MAX, 0x1000 - (a & 0xfff));
+    out.push([a, bytes.slice(o, o + len)]);
+    o += len;
+  }
+  return out;
+}
+/**
+ * `val` over `old` at `addr` in pieces (ctrPieces), read back like commit. A refused piece puts the pieces that went in
+ * back the way they were (a pocket half moved up would show an item twice).
+ */
+function commitPieces(mem, addr, old, val, before, after) {
+  const pieces = ctrPieces(addr, val);
+  if (pieces.length === 1) return commit(mem, pieces, before, after);
+  const undo = (res) => {
+    if (res?.ok) return res;
+    const back = [];
+    for (const [a, bytes] of pieces) {
+      const got = mem.read(a, bytes.length);
+      if (got && bytes.every((x, k) => got[k] === x)) back.push(mem.write(a, Uint8Array.from(old.slice(a - addr, a - addr + bytes.length))));
+    }
+    return back.length ? Promise.all(back).then(() => res, () => res) : res;
+  };
+  const r = commit(mem, pieces, before, after);
+  return typeof r?.then === 'function' ? r.then(undo) : undo(r);
 }
 
 /**
@@ -1183,12 +1218,20 @@ export function removeItem(entry, mem, state, item, count = 1, { pocket = null }
     const { bag } = p;
     const enc = (v) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff];
     const v = bag.slot(i);
-    if (after > 0) {
-      return then(bag.g7 ? commit(mem, [[bag.addr + i * 4, enc(((v & ~(0x3ff << 10)) | (after << 10)) >>> 0)]], before, after)
-        : commit(mem, [[bag.addr + i * 4 + 2, le16(after)]], before, after));
-    }
-    const rest = Array.from(bag.bytes.subarray((i + 1) * 4, bag.slots * 4));
-    return then(commit(mem, [[bag.addr + i * 4, [...rest, 0, 0, 0, 0]]], before, after));
+    // Sun/Moon, Ultra Sun/Ultra Moon: one slot, one write. A stack that runs out keeps its id with count 0 – the way the
+    // game empties a slot itself (#45: a Quick Claw given to a Pokémon left exactly its id) –, never the rest of the pocket
+    // moved up: that was one write of up to 1.7 KB (427 Items slots), and the 3DS host takes 256 bytes inside one 4 KB
+    // page at most (CTR_WRITE_MAX) – every gift of a last one from the Items pocket was refused (3.0.1)
+    if (bag.g7) return then(commit(mem, [[bag.addr + i * 4, enc(after > 0 ? ((v & ~(0x3ff << 10)) | (after << 10)) >>> 0 : bag.idOf(v))]], before, after));
+    if (after > 0) return then(commit(mem, [[bag.addr + i * 4 + 2, le16(after)]], before, after));
+    // X/Y, ORAS: the used slots after it move up (only those – the empty ones behind them stay as they are), in pieces
+    // the 3DS host takes, sent together (it writes them between the same two frames)
+    let last = i;
+    for (let k = bag.slots - 1; k > i; k--) if (bag.slot(k)) { last = k; break; }
+    const at = bag.addr + i * 4;
+    const old = Array.from(bag.bytes.subarray(i * 4, (last + 1) * 4));
+    const val = [...bag.bytes.subarray((i + 1) * 4, (last + 1) * 4), 0, 0, 0, 0];
+    return then(commitPieces(mem, at, old, val, before, after));
   }
   const { bag } = p;
   const key = L.kind === 'gba' ? bag.q(0) : 0; // the bag key's low half (0: no encryption)
@@ -1208,7 +1251,8 @@ export function bagRoom(entry, read, state, item, count = 1, { pocket = null } =
   const p = giftPocket(L, entry, read, state, pocket);
   if (!p) return null;
   const cap = L.kind === 'ds' || L.kind === 'ctr' ? 999 : 99;
-  const s = p.slots.find((x) => x.item === item && x.count > 0);
+  // (a 3DS slot that kept the item's id with count 0 takes it back – addItem puts it there)
+  const s = p.slots.find((x) => x.item === item && x.count > 0) || (p.kind === 'ctr' ? p.slots.find((x) => x.item === item) : null);
   if (s) return s.count + count <= cap;
   if (count > cap) return false;
   // Gen 1/2: a list of at most 20 items (Gen 2's ball pocket 12); the others: an empty slot

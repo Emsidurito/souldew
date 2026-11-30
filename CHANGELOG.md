@@ -38,6 +38,13 @@
   never showed and its route stayed open. Now souldew reads the box chosen in Bill's PC in these games too and files
   the catch under its route (in Gen 2 from the game's battery save, which the game writes at once when it sends a
   Pokémon to the PC).
+- **Sun/Moon and Ultra Sun/Ultra Moon: gifting the last one of an item works.** Giving away the last one of an item –
+  any single item from the Items pocket, like a Nugget or an evolution stone – failed every time after your partner
+  accepted, with “The game's memory couldn't be changed – nothing was given.” (nothing was lost: the item stayed in
+  your bag). souldew moved the rest of the pocket up in one go, more than the 3DS emulator takes at once. Now the
+  slot is emptied the way the game does it itself, and an item given back lands in its old slot again. X/Y and Omega
+  Ruby/Alpha Sapphire move the pocket up in pieces the emulator takes.
+- **Clearer reasons when a gift fails**, and diagnostics record the exact answer of the game's memory for every gift.
 
 ## 3.0.1
 
