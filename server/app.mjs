@@ -746,6 +746,37 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     }
     throw httpError(400, 'Invalid game address', 'badRomUrl');
   };
+  /** SHA-1 and size of a game file the play view plays (romPathFromUrl's addresses, a patched game too), cached per stamp. */
+  const romHashes = new Map();
+  const romSha1 = async (src) => {
+    let u;
+    try {
+      u = new URL(String(src || ''), 'http://localhost');
+    } catch {
+      throw httpError(400, 'Invalid game address', 'badRomUrl');
+    }
+    let path = null;
+    let entry = null;
+    if (u.pathname === '/api/library/patched') path = preparePatchedRom(u.searchParams.get('romId'), u.searchParams.get('patchId'), () => {}, loadConfig()).path;
+    else if (u.pathname === '/api/library/rom') ({ abs: path, entry } = resolveId(u.searchParams.get('id'), loadConfig()));
+    else path = romPathFromUrl(src);
+    if (isCtrExt(extname(entry || path).slice(1))) return { sha1: null, skipped: '3ds' };
+    const st = statSync(path);
+    const stamp = `${path}\0${entry || ''}\0${st.size}\0${st.mtimeMs}`;
+    if (romHashes.has(stamp)) return romHashes.get(stamp);
+    let out;
+    if (entry) {
+      const bytes = loadFile(u.searchParams.get('id'), loadConfig());
+      out = { sha1: createHash('sha1').update(bytes).digest('hex'), size: bytes.length };
+    } else {
+      const h = createHash('sha1');
+      await new Promise((ok, fail) => createReadStream(path).on('data', (c) => h.update(c)).on('end', ok).on('error', fail));
+      out = { sha1: h.digest('hex'), size: st.size };
+    }
+    if (romHashes.size > 20) romHashes.delete(romHashes.keys().next().value);
+    romHashes.set(stamp, out);
+    return out;
+  };
   // The native host opens the game from a file: a ROM inside an archive and a ROM patched on the fly are written to a
   // cache file first (the two newest stay – DS games are up to 512 MB). Plain library files and runs' games as they are.
   const nativeRomPath = (src) => {
@@ -1847,6 +1878,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // "Save diagnostics": the graphics card, how the last 3DS / fast-player game ended and what its host wrote last
   // "Save diagnostics": the Java check – every candidate's path (home shortened), how it ended, its first lines (#40)
   route('GET', /^\/api\/diagnostics\/java$/, () => javaDiagnostics());
+  // "Save diagnostics" (ticket #56): the SHA-1 of the game file a session plays (?rom=<the play view's ROM address>) – a
+  // modified or bad dump shows up next to the known one. Not for 3DS games (GBs; their own hashes are in the file report).
+  route('GET', /^\/api\/diagnostics\/romhash$/, async (req, m, url) => romSha1(url.searchParams.get('rom')));
   route('GET', /^\/api\/diagnostics\/players$/, () => JSON.parse(redactHome(JSON.stringify({ ctr: { tools: ctrToolsNow(), inventory: ctrInventory(), ...ctr.diagnostics() }, native: native.diagnostics() }))));
   route('POST', /^\/api\/ctr\/start$/, async (req) => {
     const { rom, key, scale } = await readBody(req);

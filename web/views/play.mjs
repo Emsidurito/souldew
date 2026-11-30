@@ -977,6 +977,11 @@ export function GameSession({ session, mode }) {
     let raidTimer = null;
     let offAudio = null; // the mixer's event feed (diagnostics)
     let inBattle = false; // the live battle reader sees a battle (the turbo mixer's 'battle' song key)
+    // "Save diagnostics" (ticket #56): was "where you left off" loaded ('loaded' | 'none' | 'olderSave' (the save on disk
+    // is newer) | 'otherCore' | 'missing' | 'failed'), and the game file's SHA-1 (a modified or bad dump)
+    let resumed = null;
+    const romHash = target.system === '3ds' ? Promise.resolve(null)
+      : api.get(`/api/diagnostics/romhash?rom=${encodeURIComponent(target.rom)}`).catch(() => null);
     (async () => {
       // 3DS: the game's saves are files in the host's folder, not a battery save handed to the player – what changes
       // when the game saves is their fingerprint (lib/ctrplayer.mjs saveStamp): it stands in for the save's hash.
@@ -1023,13 +1028,18 @@ export function GameSession({ session, mode }) {
         toast({ kind: 'death', title: t('play.saveLoadFailed', 'Couldn’t load your save'), text: t('play.saveLoadFailedText', 'Saving to disk is paused so your real save isn’t overwritten. Open the game again to retry.') });
       } else {
         const meta = ls.get(autoKey, null);
+        // (for "Save diagnostics", ticket #56: a game that froze and comes back frozen – was it this state?)
+        resumed = !meta ? 'none' : meta.save !== lastSave ? 'olderSave' : (meta.core || '') !== core ? 'otherCore' : 'failed';
         if (meta && meta.save === lastSave && (meta.core || '') === core) {
           try {
             const r = await fetch(stateUrl(AUTO_SLOT));
             if (r.ok && !stopped) {
               const ok = await Promise.resolve(emu().loadState(new Uint8Array(await r.arrayBuffer()))).catch(() => false);
-              if (ok !== false) flash(t('play.resumed', 'Picked up where you left off'));
-            }
+              if (ok !== false) {
+                resumed = 'loaded';
+                flash(t('play.resumed', 'Picked up where you left off'));
+              }
+            } else if (r.status === 404) resumed = 'missing';
           } catch {
             // start from the save instead
           }
@@ -1063,7 +1073,10 @@ export function GameSession({ session, mode }) {
       // the tracker falls back to the map's music when the song number doesn't follow the game (ROM hacks), and a battle
       // is 'battle' where the key doesn't cover battles (Gen 1–3, the 3DS games' zone)
       const songs = new MusicKeyTracker({ settle: 20 }); // (2 s of readings: the map settles before it is judged)
-      diag('session', { system: target.system, code: target.code || null, title: target.title || null, game: target.gameId || null, core: core || null, live: entry?.name || null, run: !!isRun });
+      const session = { system: target.system, code: target.code || null, title: target.title || null, game: target.gameId || null, core: core || null, live: entry?.name || null, run: !!isRun, resumed };
+      // (the hash of a big DS game takes a moment: the entry waits for it, a few seconds at most)
+      Promise.race([romHash, new Promise((r) => setTimeout(() => r(null), 8000))])
+        .then((h) => diag('session', { ...session, romSha1: h?.sha1 || null, romSize: h?.size ?? null }));
       let lastKey = null;
       let lastSpeed = 1;
       songTimer = setInterval(() => {
