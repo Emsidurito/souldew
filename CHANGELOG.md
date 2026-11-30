@@ -15,6 +15,12 @@
   wireless address (both running since before this update), the second one starts again from its last in-game save so
   the games can see each other in the Union Room. That player is now told what happened and what to do (Continue, back
   to the Union Room, and save before linking next time) – and the partner, that it takes a moment.
+- **3DS: the picture keeps coming when souldew's own connection to the game breaks (#77).** On a Windows PC with
+  security software the 3DS game stayed black with “…”, or said “stopped” after a second while it was still running.
+  Now souldew connects again by itself, switches to a slower but sturdier way when no picture arrives, and if nothing
+  gets through it says what usually causes it (security software's web protection or HTTPS scanning) and what helps.
+  “Save diagnostics” records how the connection ended.
+
 - **Big ROM hacks are tracked on slower PCs too (Unbound, Radical Red).** Before live tracking starts, souldew reads
   the game file once (its Pokémon, places, items and types). For a 32 MB hack that took a few seconds on a fast PC but
   could take minutes on a weak laptop while the game was running – and after 3 minutes souldew gave up and read the

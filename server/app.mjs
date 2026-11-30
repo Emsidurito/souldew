@@ -2303,6 +2303,8 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         }
         // 3DS: the host's messages to the player page, and the page's commands to the host (binary)
         if (path === '/api/ctr/stream' && req.method === 'GET') return ctr.attach(url.searchParams.get('id'), res);
+        // (the fallback when the WebSocket can't deliver – #77: one short response at a time, server/lib/wsstream.mjs)
+        if (path === '/api/ctr/pull' && req.method === 'GET') return ctr.pull(url.searchParams.get('id'), url.searchParams.get('pull'), res);
         if (path === '/api/ctr/cmd' && req.method === 'POST') {
           ctr.send(url.searchParams.get('id'), await readRaw(req, 300 * 1024 * 1024));
           return send(res, 200, { ok: true });
@@ -2324,6 +2326,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         }
         // DS / GBA / GB native host: the same two binary channels
         if (path === '/api/native/stream' && req.method === 'GET') return native.attach(url.searchParams.get('id'), res);
+        if (path === '/api/native/pull' && req.method === 'GET') return native.pull(url.searchParams.get('id'), url.searchParams.get('pull'), res);
         if (path === '/api/native/cmd' && req.method === 'POST') {
           native.send(url.searchParams.get('id'), await readRaw(req, 80 * 1024 * 1024));
           return send(res, 200, { ok: true });

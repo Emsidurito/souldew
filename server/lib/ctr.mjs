@@ -19,6 +19,7 @@ import { httpError } from './fsutil.mjs';
 import { identifyCtr } from '../../shared/ctr.mjs';
 import { nextRenderer, rendererFailure, withRenderer, withArg, scaleFor } from './ctrrenderer.mjs';
 import { ctrIntegrity } from './ctrcheck.mjs';
+import { PullStream } from './wsstream.mjs';
 
 export const PLATFORM_DIR = `${process.platform}-${process.arch}`;
 const EXE = process.platform === 'win32' ? 'ctrhost.exe' : 'ctrhost';
@@ -342,7 +343,9 @@ export class CtrSessions {
 
   status() {
     const s = this.current;
-    return s ? { id: s.id, running: !s.exit, exit: s.exit, exitText: exitText(s.exit), events: s.events.slice(-5), gpu: s.gpu || null, ...(s.renderer ? { renderer: s.renderer, scale: s.scale || 1, fellBack: s.fellBack || [] } : {}), ...(s.file ? { file: s.file } : {}) } : null;
+    return s ? { id: s.id, running: !s.exit, exit: s.exit, exitText: exitText(s.exit), events: s.events.slice(-5), gpu: s.gpu || null, ...(s.renderer ? { renderer: s.renderer, scale: s.scale || 1, fellBack: s.fellBack || [] } : {}), ...(s.file ? { file: s.file } : {}),
+      // the page's streams so far: how each ended (ticket #77 – "Save diagnostics" shows why a picture stopped coming)
+      streams: { opened: s.streamsOpened || 0, attached: s.stream ? streamKind(s.stream) : null, ended: (s.streamLog || []).slice(-8) } } : null;
   }
 
   /** For "Save diagnostics": the running session (with the end of its stderr) and how the last failed one ended. */
@@ -591,13 +594,21 @@ export class CtrSessions {
     s.stream?.end();
     clearTimeout(s.orphan);
     s.stream = res;
+    s.streamsOpened = (s.streamsOpened || 0) + 1;
+    const opened = Date.now();
     // the old stream may have held the host back (its 'drain' never comes once it is ended)
     this.release(s);
     for (const b of s.buffered) res.write(b);
     s.buffered = [];
     s.bufferedBytes = 0;
     if (s.closed) res.end();
-    res.on('close', () => {
+    let failed = null;
+    res.on('error', (e) => { failed ||= String(e?.code || e?.message || e).slice(0, 120); });
+    res.on('close', (info) => {
+      // how it ended, kept for "Save diagnostics" (a WebSocket says who closed it, its code and reason)
+      const end = info && typeof info === 'object' && info.kind ? info : { kind: streamKind(res), ms: Date.now() - opened, by: res.writableEnded ? 'server' : 'page', error: failed };
+      (s.streamLog ||= []).push({ at: new Date().toISOString(), running: !s.exit, ...end });
+      if (s.streamLog.length > 20) s.streamLog.shift();
       if (s.stream !== res) return;
       s.stream = null;
       this.release(s);
@@ -608,6 +619,21 @@ export class CtrSessions {
       }, 5000);
       s.orphan.unref?.();
     });
+  }
+
+  /**
+   * The pull fallback (server/lib/wsstream.mjs PullStream): one request of the page that reads the host this way –
+   * `token` names its stream (a new token: a new stream, which replaces the one before, as a new WebSocket does).
+   */
+  pull(id, token, res) {
+    const s = this.get(id);
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{6,40}$/.test(token)) throw httpError(400, 'bad stream', 'badRequest');
+    let sink = s.stream instanceof PullStream && s.stream.token === token ? s.stream : null;
+    if (!sink) {
+      sink = new PullStream(token);
+      this.attachStream(id, sink);
+    }
+    sink.serve(res);
   }
 
   send(id, body) {
@@ -645,6 +671,8 @@ export class CtrSessions {
 }
 
 const writable = (res) => !!res && !res.destroyed && !res.writableEnded;
+/** What carries the page's stream: 'ws' (wsstream.mjs), 'pull' (its fallback) or 'http' (the 3.0.0 response). */
+const streamKind = (res) => (res instanceof PullStream ? 'pull' : typeof res?.info === 'function' ? 'ws' : 'http');
 
 /** The installed tools folder's contents (for the status / diagnostics). */
 export function ctrInventory() {

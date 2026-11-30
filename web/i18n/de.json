@@ -4555,6 +4555,8 @@
   "plus.trialTry": "souldew+ 7 Tage kostenlos testen",
   "plus.trialUsed": "Die kostenlose Testphase wurde für dieses Discord-Konto schon genutzt.",
   "common.ok": "OK",
+  "ctr.noPictureTitle": "Kein Bild vom 3DS-Spiel",
+  "ctr.noPicture": "Vom 3DS-Spiel kommt kein Bild bei souldew an. Sicherheitssoftware mit „Webschutz“ oder „HTTPS-Prüfung“ kann die Verbindung von souldew auf diesem Computer blockieren – füge dort eine Ausnahme für souldew hinzu und starte das Spiel dann neu.",
   "linkplay.restartedMine": "Dein Spiel ist von deinem letzten Speicherstand im Spiel neu gestartet, damit dein Partner dich im Union-Raum sieht. Wähle „Weiter“ und geh wieder dorthin. Speichere vor dem nächsten Link im Spiel – dann geht nichts verloren.",
   "linkplay.restartedOther": "Das Spiel von {name} ist für den Link von seinem letzten Speicherstand neu gestartet – gib {name} einen Moment, um zurück in den Union-Raum zu kommen."
 }
