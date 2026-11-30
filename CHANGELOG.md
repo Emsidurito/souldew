@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+- **3DS on the keyboard: walk with the D-pad in X / Y and Omega Ruby / Alpha Sapphire (#69).** The arrow keys pressed
+  the D-pad and tilted the Circle Pad all the way at the same time – made for Sun / Moon, which walk with the Circle
+  Pad. In X / Y and Omega Ruby / Alpha Sapphire that meant running or roller skates all the time, never walking. Now the
+  arrow keys press only the D-pad there, and still move the Circle Pad in Sun / Moon and Ultra Sun / Ultra Moon. The
+  Circle Pad can also have keys of its own (Settings › Controls, “Circle Pad ↑ ↓ ← →”) – to run or skate in X / Y; then
+  the arrow keys are only the D-pad in every game. Your own key settings stay as they were, the half-tilt key still
+  sneaks, and controllers work as before.
 - **Level caps in randomized games with renamed trainer classes (#70).** With “Randomize trainer class names” on, a
   random route class could be called “Leader” – in a randomized FireRed the level cap then stayed at 5 for “Gym 1”
   even after the rival. Now souldew finds the gym leaders of FireRed, LeafGreen, Ruby, Sapphire, Emerald and Gen 3

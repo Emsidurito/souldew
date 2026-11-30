@@ -10,7 +10,7 @@ import { openHostStream } from '/lib/hoststream.mjs';
 import { findEntry, regionsFor } from '/shared/live/parse.mjs';
 import { cheatRegions } from '/shared/live/cheats.mjs';
 import { CTR_LAYOUTS, ctrLayout, ctrTouchAt, blackPicture } from '/shared/ctrlayout.mjs';
-import { CTR_BIT, ctrInput } from '/shared/ctrinput.mjs';
+import { CTR_BIT, ctrInput, dpadTilts } from '/shared/ctrinput.mjs';
 import { RomMusic } from '/lib/rommusic.mjs';
 import { sharpScale } from '/lib/pixelscale.mjs';
 
@@ -481,6 +481,12 @@ async function watchFor(titleId) {
   try {
     addresses ||= await fetch('/shared/data/addresses.json').then((r) => r.json());
     const entry = titleId ? findEntry(addresses, { platform: '3ds', titleId }) : null;
+    // which game runs: X / Y and Omega Ruby / Alpha Sapphire walk with the D-pad – the direction keys move only that
+    if (titleId && (entry?.gen ?? null) !== (st.gen ?? null)) {
+      st.gen = entry?.gen ?? null;
+      dpadNow();
+      sendInput();
+    }
     const regions = [...(entry ? [...regionsFor(entry), ...cheatRegions(entry)] : []), ...extraRegions].slice(0, 16);
     const sig = regions.map((r) => `${r.addr}:${r.len}`).join();
     if (sig === st.watching) return regions;
@@ -705,7 +711,9 @@ async function pump() {
 // ---- input ------------------------------------------------------------------------------------------------------------
 // the joypad bits and the Circle Pad (shared/ctrinput.mjs): keyboard and controller together, the half tilt
 const BIT = CTR_BIT;
-const inp = { keys: 0, pad: 0, lx: 0, ly: 0, rx: 0, ry: 0, px: 0, py: 0, touch: false, stickX: 0, stickY: 0, slowKey: false, slowPad: false, slowTest: false };
+// (stick: the keyboard's Circle Pad keys as direction bits; dpad: do the D-pad keys tilt the Circle Pad too – per game,
+// shared/ctrinput.mjs dpadTilts, ticket #69)
+const inp = { keys: 0, pad: 0, stick: 0, dpad: true, lx: 0, ly: 0, rx: 0, ry: 0, px: 0, py: 0, touch: false, stickX: 0, stickY: 0, slowKey: false, slowPad: false, slowTest: false };
 let sentInput = '';
 function sendInput() {
   const { buttons, lx, ly } = ctrInput({ ...inp, slow: inp.slowKey || inp.slowPad || inp.slowTest });
@@ -721,7 +729,9 @@ function sendInput() {
 }
 
 let keyMap = {}; // keyCode → button
+let stickMap = {}; // keyCode → direction: Settings › Controls "Circle Pad" – keys of its own (none by default)
 let halfTiltKey = null; // Settings › Controls "Circle Pad: half tilt" – held: the Circle Pad goes only part of the way
+const dpadNow = () => (inp.dpad = dpadTilts({ gen: st.gen ?? null, stickKeys: Object.keys(stickMap).length > 0 }));
 let hotkeys = controls.resolveHotkeys(null); // the shortcuts' keys (Settings › Controls) – handled by the play view
 function forwardKey(e, down) {
   post({ type: 'emu-key', key: e.key, code: e.code, keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, down, repeat: e.repeat, blur: e.blur || undefined });
@@ -736,6 +746,12 @@ addEventListener('keydown', (e) => {
     inp.slowKey = true;
     return sendInput();
   }
+  const d = stickMap[e.keyCode];
+  if (d !== undefined) {
+    e.preventDefault();
+    inp.stick |= 1 << BIT[d];
+    return sendInput();
+  }
   const b = keyMap[e.keyCode];
   if (b === undefined) return;
   e.preventDefault();
@@ -748,6 +764,11 @@ addEventListener('keyup', (e) => {
     inp.slowKey = false;
     return sendInput();
   }
+  const d = stickMap[e.keyCode];
+  if (d !== undefined) {
+    inp.stick &= ~(1 << BIT[d]);
+    return sendInput();
+  }
   const b = keyMap[e.keyCode];
   if (b === undefined) return;
   inp.keys &= ~(1 << BIT[b]);
@@ -756,6 +777,7 @@ addEventListener('keyup', (e) => {
 addEventListener('blur', () => {
   forwardKey({ key: 'Tab', code: 'Tab', blur: true }, false); // ends a held fast-forward
   inp.keys = 0;
+  inp.stick = 0;
   inp.pad = 0;
   inp.slowKey = false;
   inp.touch = false;
@@ -804,7 +826,10 @@ function applyControls(config) {
   if (sig === controlsSig) return; // (the play view hands them over once the game runs – mostly what was read at start)
   controlsSig = sig;
   keyMap = controls.keyButtons(config?.controls);
-  halfTiltKey = controls.resolve(config?.controls).sneak;
+  const resolved = controls.resolve(config?.controls);
+  halfTiltKey = resolved.sneak;
+  stickMap = Object.fromEntries(controls.STICK_BUTTONS.filter((b) => resolved[b.id]).map((b) => [resolved[b.id].keyCode, b.stick]));
+  dpadNow();
   hotkeys = controls.resolveHotkeys(config?.controls);
   padCfg = config?.pads || null;
   padButtons = controls.padMap(padCfg);
@@ -812,6 +837,7 @@ function applyControls(config) {
   post({ type: 'emu-pad', action: 'ffHold', down: false }); // (a fast-forward button held under the old buttons)
   // what was held under the old buttons is let go (the next poll presses what is still down)
   inp.keys = 0;
+  inp.stick = 0;
   inp.pad = 0;
   inp.slowKey = false;
   inp.slowPad = false;
