@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- **Pokémon from later generations can be entered by hand.** The Pokémon list when entering an encounter only went
+  up to the game's own generation – in a ROM hack with newer Pokémon (a Gen 5 hack with a Gen 6 starter, say) they
+  couldn't be picked. Your game's Pokémon still come first; when your search also matches newer ones, “Show all
+  Pokémon” at the end of the list opens all 1025.
 - **No more false “dead pair still in the team” for a partner who isn't playing (#58).** The Live tab showed every
   player's last known team as their current one, however old it was – when a partner had stopped playing (or their
   tracking wasn't arriving), long-gone dead pairs stood “in the team” and each raised a red rule warning. Now these

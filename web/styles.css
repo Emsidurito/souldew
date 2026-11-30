@@ -502,6 +502,8 @@ dialog.modal::backdrop { background: #07060acc; }
 .suggest-list button { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; padding: 4px 8px; cursor: pointer; }
 .suggest-list button:hover, .suggest-list button.hl { background: var(--shell-4); }
 .suggest-list img { width: 32px; height: 32px; }
+/* "Show all Pokémon" (lib/ui.mjs SpeciesPicker): the list's last row – later Pokémon than the run's game has */
+.suggest-list button.suggest-more { border-top: 1px solid var(--sk-line, #0d0c10); padding: 10px 12px; color: var(--ink-2); }
 .toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 80; max-width: 380px; }
 .toast { background: var(--shell-3); border: 1px solid #0d0c10; border-radius: var(--r-l); padding: 11px 14px; box-shadow: 0 14px 30px #000a; animation: toast-in 0.22s cubic-bezier(.2,.8,.2,1); display: grid; grid-template-columns: 10px 1fr; gap: 10px; }
 .toast .led { margin-top: 5px; }

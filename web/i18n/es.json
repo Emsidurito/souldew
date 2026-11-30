@@ -1278,6 +1278,8 @@
   "party.title": "Equipo",
   "party.tox": "ENV+",
   "picker.placeholder": "Buscar Pokémon (nombre o número)",
+  "picker.showAll": "Mostrar todos los Pokémon",
+  "picker.showAllHint": "también los que no hay en este juego",
   "play.addGames": "Añadir juegos",
   "play.backToGame": "Volver al juego",
   "play.backToGameNamed": "Volver al juego: {name}",

@@ -1278,6 +1278,8 @@
   "party.title": "Squadra",
   "party.tox": "AVV+",
   "picker.placeholder": "Cerca Pokémon (nome o numero)",
+  "picker.showAll": "Mostra tutti i Pokémon",
+  "picker.showAllHint": "anche quelli che questo gioco non ha",
   "play.addGames": "Aggiungi giochi",
   "play.backToGame": "Torna al gioco",
   "play.backToGameNamed": "Torna al gioco: {name}",

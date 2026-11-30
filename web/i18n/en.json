@@ -2845,6 +2845,8 @@
   "pf.won": "Won",
   "pf.yours": "Your profile",
   "picker.placeholder": "Search Pokémon (name or number)",
+  "picker.showAll": "Show all Pokémon",
+  "picker.showAllHint": "also ones this game doesn’t have",
   "ping.arrowHint": "In the game an arrow at the edge points the way when you’re on the same map.",
   "ping.at": "{name} is at {place} – come here",
   "ping.button": "Come to me",

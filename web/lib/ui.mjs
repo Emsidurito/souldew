@@ -115,33 +115,58 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
 }
 
 /**
+ * The species a picker search finds: of `ids`, the number typed or names starting with it, then names containing it –
+ * at most `n`.
+ */
+export function speciesMatches(ids, q, n = 12) {
+  const s = String(q || '').trim().toLowerCase();
+  if (!s) return [];
+  const num = Number(s);
+  const out = [];
+  for (const i of ids) if (out.length < n && ((num && i === num) || speciesName(i).toLowerCase().startsWith(s))) out.push(i);
+  for (const i of ids) if (out.length < n && !out.includes(i) && speciesName(i).toLowerCase().includes(s)) out.push(i);
+  return out;
+}
+
+/**
+ * What the species picker lists for search `q`: the game's Pokémon (National Dex 1…maxId and `extra`) first, then –
+ * with `all` – later ones up to the last Pokémon the app knows (`top`: 1025), 12 at most. → { results, more } – more:
+ * later Pokémon match too ("Show all Pokémon" then).
+ */
+export function pickerResults(q, { maxId = 649, extra = [], all = false, top = (pokeapi()?.names?.en?.length || 650) - 1 } = {}) {
+  const max = Math.min(maxId, top);
+  const ids = [];
+  for (let i = 1; i <= max; i++) ids.push(i);
+  ids.push(...extra);
+  const own = speciesMatches(ids, q);
+  const later = [];
+  for (let i = max + 1; i <= top; i++) later.push(i);
+  const found = later.length ? speciesMatches(later, q, all ? Math.max(0, 12 - own.length) : 1) : [];
+  return all ? { results: [...own, ...found], more: false } : { results: own, more: found.length > 0 };
+}
+
+/**
  * Species autocomplete over all species the run's game holds (names in the UI language): National Dex 1…maxId plus
- * `extra` – a ROM hack's own Pokémon (FAKEMON ids, named as the game names them). `clearable`: emptying the box
- * clears the choice (onChange(null)) – for a species that is optional.
+ * `extra` – a ROM hack's own Pokémon (FAKEMON ids, named as the game names them). Pokémon of later generations come
+ * after them, behind "Show all Pokémon" (a ROM hack with later Pokémon than its base game – Discord 28.11: a Gen 5 hack
+ * with a Gen 6+ starter couldn't be entered). `clearable`: emptying the box clears the choice (onChange(null)) – for a
+ * species that is optional.
  */
 export function SpeciesPicker({ value, onChange, autoFocus, maxId = 649, extra = [], typesOf, clearable = false }) {
   const [q, setQ] = useState(value ? speciesName(value) : '');
   const [open, setOpen] = useState(false);
   const [hl, setHl] = useState(0);
+  const [all, setAll] = useState(() => !!value && value > maxId && value < FAKEMON_ID); // (a later Pokémon chosen before)
   useEffect(() => setQ(value ? speciesName(value) : ''), [value]);
-  const results = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    const num = Number(s);
-    const out = [];
-    const max = Math.min(maxId, (pokeapi()?.names?.en?.length || 650) - 1);
-    const ids = [];
-    for (let i = 1; i <= max; i++) ids.push(i);
-    ids.push(...extra);
-    for (const i of ids) if (out.length < 12 && ((num && i === num) || speciesName(i).toLowerCase().startsWith(s))) out.push(i);
-    for (const i of ids) if (out.length < 12 && !out.includes(i) && speciesName(i).toLowerCase().includes(s)) out.push(i);
-    return out;
-  }, [q, maxId, extra]);
+  const { results, more } = useMemo(() => pickerResults(q, { maxId, extra, all }), [q, maxId, extra, all]);
   const choose = (id) => {
     onChange(id);
     setQ(speciesName(id));
     setOpen(false);
   };
+  // "Show all Pokémon" is the list's last row (also by keyboard)
+  const rows = results.length + (more ? 1 : 0);
+  const pick = (i) => (i < results.length ? choose(results[i]) : (setAll(true), setHl(results.length)));
   return html`<div class="suggest">
     <input type="search" placeholder=${t('picker.placeholder', 'Search Pokémon (name or number)')} value=${q} autoFocus=${autoFocus} style="width:100%"
       onInput=${(e) => {
@@ -150,14 +175,17 @@ export function SpeciesPicker({ value, onChange, autoFocus, maxId = 649, extra =
       }}
       onFocus=${() => setOpen(true)} onBlur=${() => setTimeout(() => setOpen(false), 150)}
       onKeyDown=${(e) => {
-        if (e.key === 'ArrowDown') { setHl((h) => Math.min(h + 1, results.length - 1)); e.preventDefault(); }
+        if (e.key === 'ArrowDown') { setHl((h) => Math.min(h + 1, rows - 1)); e.preventDefault(); }
         if (e.key === 'ArrowUp') { setHl((h) => Math.max(h - 1, 0)); e.preventDefault(); }
-        if (e.key === 'Enter' && results[hl]) { choose(results[hl]); e.preventDefault(); }
+        if (e.key === 'Enter' && hl < rows) { pick(hl); e.preventDefault(); }
       }} />
-    ${open && results.length > 0 && html`<div class="suggest-list" role="listbox">
-      ${results.map((id, i) => html`<button type="button" class=${i === hl ? 'hl' : ''} onMouseDown=${(e) => { e.preventDefault(); choose(id); }}>
+    ${open && rows > 0 && html`<div class="suggest-list" role="listbox">
+      ${results.map((id, i) => html`<button type="button" class=${`${i === hl ? 'hl' : ''} ${id > maxId && id < FAKEMON_ID ? 'later' : ''}`} onMouseDown=${(e) => { e.preventDefault(); choose(id); }}>
         <${Sprite} id=${id} size=${32} /> <span class="grow">${speciesName(id)}</span>${typesOf && html`<${Types} types=${typesOf(id)} />`}<span class="faint tiny">${id < FAKEMON_ID ? `#${id}` : ''}</span>
       </button>`)}
+      ${more && html`<button type="button" class=${`suggest-more ${hl === results.length ? 'hl' : ''}`} onMouseDown=${(e) => { e.preventDefault(); pick(results.length); }}>
+        <span class="grow">${t('picker.showAll', 'Show all Pokémon')}</span><span class="faint tiny">${t('picker.showAllHint', 'also ones this game doesn’t have')}</span>
+      </button>`}
     </div>`}
   </div>`;
 }

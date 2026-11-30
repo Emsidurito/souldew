@@ -1278,6 +1278,8 @@
   "party.title": "Équipe",
   "party.tox": "PSN+",
   "picker.placeholder": "Chercher un Pokémon (nom ou numéro)",
+  "picker.showAll": "Afficher tous les Pokémon",
+  "picker.showAllHint": "aussi ceux absents de ce jeu",
   "play.addGames": "Ajouter des jeux",
   "play.backToGame": "Retour au jeu",
   "play.backToGameNamed": "Retour au jeu : {name}",

@@ -1278,6 +1278,8 @@
   "party.title": "Team",
   "party.tox": "GIF+",
   "picker.placeholder": "Pokémon suchen (Name oder Nummer)",
+  "picker.showAll": "Alle Pokémon zeigen",
+  "picker.showAllHint": "auch welche, die es in diesem Spiel nicht gibt",
   "play.addGames": "Spiele hinzufügen",
   "play.backToGame": "Zurück zum Spiel",
   "play.backToGameNamed": "Zurück zum Spiel: {name}",
