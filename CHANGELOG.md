@@ -31,6 +31,10 @@
   world for everyone” (the creation assistant now says what each choice means), and for ROM hacks and patches, everyone
   still needs the very same game. A partner on an older souldew is asked to update instead of getting a game that can't
   link. The spoilers of a partner on the other edition say their world is their own instead of showing your routes.
+- **White 2: link battles count – for the record and for money.** White 2 could trade and battle over the link, but
+  its battles never counted: no result in the log, no head-to-head record, and no wager could be set. Now they count
+  as in Black 2 – also when one of you plays Black 2 and the other White 2. (English White 2; other languages still
+  battle without a result, as before.)
 - **3DS: the picture keeps coming when souldew's own connection to the game breaks (#77).** On a Windows PC with
   security software the 3DS game stayed black with “…”, or said “stopped” after a second while it was still running.
   Now souldew connects again by itself, switches to a slower but sturdier way when no picture arrives, and if nothing

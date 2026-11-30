@@ -441,9 +441,12 @@ recorded battles:
 
 Not supported (no wager offered; the log gets no result): Gen 1/2 in other languages (their RAM differs), Emerald DE (its RAM is the English game's – shown in the 3.0 acceptance – but its link battles weren't recorded, so it stays off),
 the DS games in other languages (their static data sits elsewhere: German Platinum, German HG/SS …), hacks whose RAM
-moved, four DS players (who fought whom can't be told from counters), White 2 (its save data, money and records read
-right in a running White 2 – the same pointer as Black 2's –, but no link battle of it was recorded yet: off until one
-is; its link-room sign too). Gen 5 draws: the record after the losses (15) is
+moved, four DS players (who fought whom can't be told from counters). White 2 (US/EU) counts since 3.0.2: checked in a
+running White 2 (30 Nov 2026, the link host alone, Hugh's battle at the Aspertia lookout) – header IRDO, the save data
+behind the main pointer +0x920 (the trainer, ₽3,000 → ₽3,500 after the win), the records decode (24 went up by one, as
+in Black's battles) and the battle flag 0x021B5178 reads 0x2100 in the battle, something else in the field. A White 2
+link battle itself (records 12/13/14 – Black 2's code, the same save layout) wasn't run; its link-room sign stays off
+until one is. Gen 5 draws: the record after the losses (15) is
 likely the draws but no draw was seen – a draw counts as nothing (no winner, nobody pays).
 
 **Agreement.** At the session's end (before each console goes on alone) every peer writes what it read into the run
