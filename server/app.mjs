@@ -57,7 +57,7 @@ import { COFFEE_CORNERS } from '../shared/coffee.mjs';
 import { LINKS } from '../shared/links.mjs';
 import { randomBytes } from 'node:crypto';
 import { syncTrophies } from './lib/trophies.mjs';
-import { checkImport, replaceSave, undoImport, lastImport, unzipSingleSave, readZipFiles, checkCtrImport, replaceCtrSave, undoCtrImport, ctrSaveArchives } from './lib/saveimport.mjs';
+import { checkImport, replaceSave, undoImport, lastImport, unzipSingleSave, readZipFiles, checkCtrImport, replaceCtrSave, undoCtrImport, ctrSaveArchives, ctrSaveExport } from './lib/saveimport.mjs';
 import { listIntroSaves, introFor, introKeyFor, introKeyForLibrary, publicIntro, keepIntroSave, removeIntroSave, applyIntroSave, introState } from './lib/introsave.mjs';
 import * as liveRuns from './lib/liveruns.mjs';
 import { createAccounts } from './lib/accounts/index.mjs';
@@ -339,7 +339,7 @@ function attachmentHeader(name) {
 }
 
 /** Send a file (absolute path) or an in-memory buffer as a download. HEAD only sends the headers. */
-function sendDownload(req, res, name, source) {
+function sendDownload(req, res, name, source, { mtime = null } = {}) {
   const headers = {
     'Content-Type': 'application/octet-stream',
     'Content-Disposition': attachmentHeader(name),
@@ -360,7 +360,7 @@ function sendDownload(req, res, name, source) {
     return;
   }
   const buf = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
-  res.writeHead(200, { ...headers, 'Content-Length': buf.length });
+  res.writeHead(200, { ...headers, 'Content-Length': buf.length, ...(mtime ? { 'Last-Modified': new Date(mtime).toUTCString() } : {}) });
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
@@ -399,6 +399,19 @@ function patchedTitle(patchId, config) {
   return idFileName(patchId).replace(/\.\w+$/, '').replace(/[\s_-]*patch$/i, '').trim() || 'Patched';
 }
 
+/** A 3DS game's save folder (data/00000001) in the 3DS player's save folder of `key` – its catalog title ids pick it. */
+const ctrArchiveFor = (key, gameId) => {
+  const titles = (catalog().games || []).find((g) => g.id === gameId)?.titleIds || null;
+  return ctrSaveArchives(join(saveDirFor(key), 'Azahar', 'sdmc', 'Nintendo 3DS'), titles)[0] || null;
+};
+
+/** A 3DS game's save as a download (#66): a zip with its save folder (ctrSaveExport), or 404 while there is none. */
+function sendCtrSave(req, res, baseName, archive) {
+  const zip = ctrSaveExport(archive);
+  if (!zip) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
+  return sendDownload(req, res, `${baseName || 'Save'} (3DS save).zip`, zip.bytes, { mtime: zip.at });
+}
+
 /**
  * GET/HEAD export routes. Returns false when the path isn't one of them.
  *   /api/library/download?id=<romId>              raw ROM (extracted from its zip if needed)
@@ -429,9 +442,14 @@ function handleExport(req, res, path, url) {
     const id = q('id');
     if (!id) return send(res, 400, { error: 'ID missing', code: 'idMissing' });
     const file = join(SOLO_SAVES, `${keyOf(id)}.sav`);
-    if (!existsSync(file)) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
     const [romId, patchId] = id.split('|');
     const base = patchId ? patchedTitle(patchId, loadConfig()) : idFileName(romId).replace(/\.\w+$/, '');
+    // a 3DS game keeps its save in the 3DS player's save folder of its library id (a folder, not one .sav)
+    if (!existsSync(file) && isCtrExt(idExt(romId))) {
+      const rom = scanLibrary(loadConfig()).roms.find((r) => r.id === romId);
+      if (rom?.system === '3ds') return sendCtrSave(req, res, base, ctrArchiveFor(id, rom.gameId));
+    }
+    if (!existsSync(file)) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
     return sendDownload(req, res, `${base || 'Save'}.sav`, file);
   }
   const run = path.match(/^\/api\/runs\/([a-f0-9]{8})\/download$/);
@@ -447,6 +465,11 @@ function handleExport(req, res, path, url) {
     if (what === 'rom') name = out?.rom;
     else if (what === 'spoiler') name = out?.log;
     else if (what === 'save') {
+      // a 3DS game: its save folder in the 3DS player (the run's key, as web/views/play.mjs starts it), zipped
+      if (manifest.game?.system === '3ds') {
+        if (!out) return send(res, 404, { error: 'No save file yet', code: 'noSaveYet' });
+        return sendCtrSave(req, res, String(out.rom || manifest.name || 'Save').replace(/\.\w+$/, ''), ctrArchiveFor(`run-${run[1]}-${slot}`, manifest.game?.id));
+      }
       const sav = defaultSavePath(manifest, slot);
       // (Play together: the library game's own save, outside the run folder – named after the run's game file)
       if (sav && runMode(manifest) === 'together') {
@@ -722,6 +745,37 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       return f;
     }
     throw httpError(400, 'Invalid game address', 'badRomUrl');
+  };
+  /** SHA-1 and size of a game file the play view plays (romPathFromUrl's addresses, a patched game too), cached per stamp. */
+  const romHashes = new Map();
+  const romSha1 = async (src) => {
+    let u;
+    try {
+      u = new URL(String(src || ''), 'http://localhost');
+    } catch {
+      throw httpError(400, 'Invalid game address', 'badRomUrl');
+    }
+    let path = null;
+    let entry = null;
+    if (u.pathname === '/api/library/patched') path = preparePatchedRom(u.searchParams.get('romId'), u.searchParams.get('patchId'), () => {}, loadConfig()).path;
+    else if (u.pathname === '/api/library/rom') ({ abs: path, entry } = resolveId(u.searchParams.get('id'), loadConfig()));
+    else path = romPathFromUrl(src);
+    if (isCtrExt(extname(entry || path).slice(1))) return { sha1: null, skipped: '3ds' };
+    const st = statSync(path);
+    const stamp = `${path}\0${entry || ''}\0${st.size}\0${st.mtimeMs}`;
+    if (romHashes.has(stamp)) return romHashes.get(stamp);
+    let out;
+    if (entry) {
+      const bytes = loadFile(u.searchParams.get('id'), loadConfig());
+      out = { sha1: createHash('sha1').update(bytes).digest('hex'), size: bytes.length };
+    } else {
+      const h = createHash('sha1');
+      await new Promise((ok, fail) => createReadStream(path).on('data', (c) => h.update(c)).on('end', ok).on('error', fail));
+      out = { sha1: h.digest('hex'), size: st.size };
+    }
+    if (romHashes.size > 20) romHashes.delete(romHashes.keys().next().value);
+    romHashes.set(stamp, out);
+    return out;
   };
   // The native host opens the game from a file: a ROM inside an archive and a ROM patched on the fly are written to a
   // cache file first (the two newest stay – DS games are up to 512 MB). Plain library files and runs' games as they are.
@@ -1824,10 +1878,16 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // "Save diagnostics": the graphics card, how the last 3DS / fast-player game ended and what its host wrote last
   // "Save diagnostics": the Java check – every candidate's path (home shortened), how it ended, its first lines (#40)
   route('GET', /^\/api\/diagnostics\/java$/, () => javaDiagnostics());
+  // "Save diagnostics" (ticket #56): the SHA-1 of the game file a session plays (?rom=<the play view's ROM address>) – a
+  // modified or bad dump shows up next to the known one. Not for 3DS games (GBs; their own hashes are in the file report).
+  route('GET', /^\/api\/diagnostics\/romhash$/, async (req, m, url) => romSha1(url.searchParams.get('rom')));
   route('GET', /^\/api\/diagnostics\/players$/, () => JSON.parse(redactHome(JSON.stringify({ ctr: { tools: ctrToolsNow(), inventory: ctrInventory(), ...ctr.diagnostics() }, native: native.diagnostics() }))));
   route('POST', /^\/api\/ctr\/start$/, async (req) => {
     const { rom, key, scale } = await readBody(req);
     const tools = ctrToolsNow();
+    // no Vulkan loader on this computer (Windows: no System32\vulkan-1.dll – an old, generic or Windows-Update-only
+    // graphics driver; ticket #72): the parts are all there, the graphics driver isn't – say that, not "missing"
+    if (!tools.ok && tools.missing === 'vulkan') throw httpError(409, 'Your graphics driver has no Vulkan', 'ctrNoVulkan');
     if (!tools.ok) throw httpError(409, 'The 3DS part of souldew is missing', 'ctrMissing');
     if (typeof key !== 'string' || !key || key.length > 600) throw httpError(400, 'Invalid save key', 'badKey');
     const romPath = romPathFromUrl(rom);

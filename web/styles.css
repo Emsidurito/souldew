@@ -1601,3 +1601,5 @@ html.pad-nav .cart:focus .cart-title { color: var(--focus); }
 .link-result.won svg { color: var(--ok-ink); }
 .link-result.lost svg, .link-result.void svg { color: var(--ink-3); }
 .link-result .num { font-variant-numeric: tabular-nums; }
+/* the Files menu's note under "Save my save file": when the game last saved, and that saving in the game comes first */
+.run-menu .run-menu-note { display: flex; flex-direction: column; gap: 6px; width: 260px; max-width: calc(100vw - 48px); padding: 0 10px 10px; white-space: normal; line-height: 1.4; }

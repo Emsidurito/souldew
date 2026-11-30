@@ -4,6 +4,25 @@
 
 ## Unreleased
 
+- **3DS: save your in-game save as a file (#66).** “Save my save file” was missing for 3DS games – there was no way to
+  take your Sun, Moon or X/Y save to PKHeX. Now the run's Files menu and the library's “Save game file” give you a zip
+  with the game's save folder: PKHeX opens the file “main” in it, Checkpoint takes the folder, and souldew's own
+  “Import a save file …” takes the zip back as it is.
+- **Play together: a Files menu with your save (#74).** The Play together board had no Files menu, so the save of a
+  together game was only in the library. Now it has one, and every Files menu says when the game last saved and that
+  the file holds your last in-game save – save in the game first to bring your newest progress along.
+- **3DS without Vulkan: souldew says why (#72).** On a PC whose graphics driver has no Vulkan (an old or generic
+  driver, or one from Windows Update only), 3DS games opened in Azahar without a word – or not at all – and it looked
+  like the game file was broken. Now souldew tells you: install the latest driver for your graphics card from NVIDIA,
+  AMD or Intel; until then the game plays in Azahar. “Save diagnostics” notes it too.
+- **Play together with DS games in other languages: “See each other” says no, and why.** Seeing each other walk
+  around needs the English (US) version of Platinum or HeartGold/SoulSilver for now – the chips for a pair of, say,
+  French Platinums said “See each other” anyway. Now they say it needs the English (US) version; trading and battling
+  in the Union Room work in every language.
+- **“Save diagnostics” knows more about the game file.** The session entry now has the game file's fingerprint (SHA-1)
+  and whether “where you left off” was loaded – a modified game file or a frozen moment that keeps coming back shows
+  up right away.
+- **At start, “Find a partner” no longer asks you to sign in for a moment** while your saved sign-in is still being read.
 - **Pokémon from later generations can be entered by hand.** The Pokémon list when entering an encounter only went
   up to the game's own generation – in a ROM hack with newer Pokémon (a Gen 5 hack with a Gen 6 starter, say) they
   couldn't be picked. Your game's Pokémon still come first; when your search also matches newer ones, “Show all

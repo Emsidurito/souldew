@@ -73,7 +73,8 @@ export function FindPartnerLink({ game, partners, rules, class: cls = '' }) {
   const { navigate } = useApp();
   const acct = useAccount();
   const [open, setOpen] = useState(false);
-  if (!acct.loaded) return null;
+  // (until the saved sign-in is read, "signed out" isn't final – no "Sign in to find one" for a moment at start)
+  if (!acct.known) return null;
   const on = !!acct.session?.signedIn;
   return html`<p class=${`small muted lfg-link ${cls}`}>
     <${Icon} name="friends" size=${13} />

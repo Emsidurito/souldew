@@ -645,14 +645,16 @@ function ExportFiles({ links, save = null, saveId = null, system = null, label =
   </div>`;
 }
 
-function saveLink(id, save) {
+/** "Save game file": the game's battery save – a 3DS game's save folder as a zip (#66: PKHeX opens its `main`). */
+function saveLink(id, save, system = null) {
   const info = save?.info;
   if (!info) return null;
   const when = info.modified ? new Date(info.modified) : null;
-  return {
-    href: soloSaveUrl(id), icon: 'save', label: t('lib.exportSave', 'Save game file'),
-    title: when && !isNaN(when) ? t('lib.exportSaveFrom', 'Last saved {date}', { date: when.toLocaleString() }) : '',
-  };
+  const lines = [
+    when && !isNaN(when) ? t('lib.exportSaveFrom', 'Last saved {date}', { date: when.toLocaleString() }) : '',
+    system === '3ds' ? t('board.fileSave3ds', 'A zip with the game’s save folder – PKHeX opens the file “main” in it, Checkpoint takes the folder.') : '',
+  ];
+  return { href: soloSaveUrl(id), icon: 'save', label: t('lib.exportSave', 'Save game file'), title: lines.filter(Boolean).join('\n') };
 }
 
 function GameDetail({ id, onClose, openHack }) {
@@ -695,7 +697,7 @@ function GameDetail({ id, onClose, openHack }) {
             <${NewRunButtons} gameId=${g.id} close=${onClose} togetherRom=${rom} />
             <${ExportFiles} save=${save} saveId=${rom.id} system=${g.system} label=${gameTitle(g)} links=${[
               { href: libDownload({ id: rom.id }), label: t('lib.exportRom', 'Save ROM'), title: rom.name },
-              saveLink(rom.id, save),
+              saveLink(rom.id, save, g.system),
             ]} />`
           : html`<div class="note">${t('lib.addOwn', 'Add your own dump of this game to play it.')}</div>
             <div><button class="btn" onClick=${() => addGamesFlow({ reloadLibrary, toast })}><${Icon} name="plus" size=${16} />${t('lib.addFiles', 'Add files')}</button></div>`}
@@ -980,7 +982,7 @@ function RomDetail({ id, onClose, openHack }) {
         ${r.customHack && html`<${NewRunButtons} gameId=${r.gameId} romId=${r.id} close=${onClose} togetherRom=${r} />`}
         <${ExportFiles} save=${save} saveId=${r.id} system=${r.system} label=${title} links=${[
           { href: libDownload({ id: r.id }), label: t('lib.exportRom', 'Save ROM'), title: r.name },
-          saveLink(r.id, save),
+          saveLink(r.id, save, r.system),
         ]} />
       </div>
     </div>

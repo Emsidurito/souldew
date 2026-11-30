@@ -246,35 +246,48 @@ function endReason(st) {
 
 /**
  * Export: my ROM, my save (only once one exists), the invite – plain downloads from the server. Import: a save file from
- * elsewhere into my game (web/views/saveimport.mjs – once the game is built).
+ * elsewhere into my game (web/views/saveimport.mjs – once the game is built). The save is the game's own battery save –
+ * what the game last wrote when the player saved in it (ticket #74: "not my recent save"), so the menu says when that
+ * was and that saving in the game comes first. A 3DS game's save comes as a zip of its save folder (#66 – PKHeX opens
+ * `main`, Checkpoint takes the folder). `together`: the Play together board (web/views/playtogether.mjs) – the save is
+ * the library game's own (imported in the library – shared/rules.mjs TOGETHER_FIXED); no ROM, intro save, import or
+ * invite file there (the board has its own invite).
  */
-function FilesMenu() {
+export function FilesMenu({ together = false }) {
   const { manifest, me } = useApp();
   const [open, setOpen] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [hasSave, setHasSave] = useState(false);
+  const [save, setSave] = useState(undefined); // { at: ms | null } once my save exists, false: none yet (undefined: asking)
   const [intro, setIntro] = useState(null); // can this save become the intro save of the game (KeepIntroItem)
   const base = `/api/runs/${manifest.id}/download`;
+  const ctr = manifest.game?.system === '3ds';
   useEffect(() => {
     if (!open) return;
     let off = false;
-    fetch(`${base}?what=save&slot=${me}`, { method: 'HEAD' }).then((r) => !off && setHasSave(r.ok)).catch(() => !off && setHasSave(false));
-    api.get(`/api/runs/${manifest.id}/intro/${me}`).then((r) => !off && setIntro(r), () => !off && setIntro(null));
+    fetch(`${base}?what=save&slot=${me}`, { method: 'HEAD' }).then((r) => {
+      const at = r.ok ? Date.parse(r.headers.get('last-modified') || '') : NaN;
+      if (!off) setSave(r.ok ? { at: Number.isFinite(at) ? at : null } : false);
+    }).catch(() => !off && setSave(false));
+    if (!together) api.get(`/api/runs/${manifest.id}/intro/${me}`).then((r) => !off && setIntro(r), () => !off && setIntro(null));
     return () => { off = true; };
   }, [open, manifest.id, me]);
-  const nothing = !manifest.outputs?.[me] && !hasSave && isNuzlocke(manifest);
+  const nothing = !manifest.outputs?.[me] && !save && (isNuzlocke(manifest) || together);
   // (closes when the pointer or the keyboard focus leaves it; `onfocusout` in lowercase – Preact only maps the camel-case
   // names the DOM has an on… property for, and focusin / focusout have none)
   return html`<div class="files-menu" onMouseLeave=${() => setOpen(false)} onKeyDown=${(e) => e.key === 'Escape' && setOpen(false)}
     onfocusout=${(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
     <button class="btn small ghost" aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(!open)}><${Icon} name="save" size=${14} />${t('board.files', 'Files')}</button>
     ${open && html`<div class="run-menu" role="menu">
-      ${manifest.outputs?.[me] && html`<a role="menuitem" href=${`${base}?what=rom&slot=${me}`} download>${t('board.fileRom', 'Save my game (ROM)')}</a>`}
-      ${hasSave && html`<a role="menuitem" href=${`${base}?what=save&slot=${me}`} download>${t('board.fileSave', 'Save my save file')}</a>`}
-      <${KeepIntroItem} manifest=${manifest} me=${me} state=${intro} onDone=${() => setOpen(false)} />
-      ${manifest.outputs?.[me] && html`<button role="menuitem" onClick=${() => { setOpen(false); setImporting(true); }}
+      ${!together && manifest.outputs?.[me] && html`<a role="menuitem" href=${`${base}?what=rom&slot=${me}`} download>${t('board.fileRom', 'Save my game (ROM)')}</a>`}
+      ${save && html`<a role="menuitem" href=${`${base}?what=save&slot=${me}`} download
+        title=${ctr ? t('board.fileSave3ds', 'A zip with the game’s save folder – PKHeX opens the file “main” in it, Checkpoint takes the folder.') : ''}>${t('board.fileSave', 'Save my save file')}</a>
+        <div class="run-menu-note small faint" role="note">${save.at ? html`<div>${t('board.fileSaveAt', 'Last saved in the game {date}', { date: new Date(save.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) })}</div>` : ''}
+          <div>${t('board.fileSaveHint', 'It holds what you last saved in the game’s own menu – save in the game first to bring your newest progress along.')}</div></div>`}
+      ${!together && html`<${KeepIntroItem} manifest=${manifest} me=${me} state=${intro} onDone=${() => setOpen(false)} />`}
+      ${!together && manifest.outputs?.[me] && html`<button role="menuitem" onClick=${() => { setOpen(false); setImporting(true); }}
         title=${t('simp.openHint', 'Replace this game’s save with one from another emulator, a flash cart or an older backup – the current one is backed up first.')}>${t('simp.open', 'Import a save file …')}</button>`}
-      ${!isNuzlocke(manifest) && html`<a role="menuitem" href=${`${base}?what=pack`} download>${t('board.filePack', 'Save invite')}</a>`}
+      ${!together && !isNuzlocke(manifest) && html`<a role="menuitem" href=${`${base}?what=pack`} download>${t('board.filePack', 'Save invite')}</a>`}
+      ${save === false && manifest.outputs?.[me] && html`<span class="run-menu-note small faint">${t('board.fileNoSave', 'No save file yet – save in the game first.')}</span>`}
       ${nothing && html`<span class="small faint" style="padding:7px 10px;white-space:nowrap">${t('board.filesNone', 'Nothing to save yet.')}</span>`}
     </div>`}
     ${importing && html`<${SaveImportDialog} target=${{ runId: manifest.id, slot: me, system: manifest.game?.system, label: manifest.name }}
