@@ -9,10 +9,13 @@
 // link.
 //
 // Messages (msg.t), all with msg.sid = the session id; every player speaks for their OWN seat's game only:
-//   invite {kind, seats:[slot], sha1:{me}, crc:{me}, system,   from the one who starts it; caps: what this build knows
-//           caps, wager, format}                              ('wager1'), wager: the money a battle is for (0: none),
-//                                                             format: 'single' | 'double' | 'multi' (what to pick in game)
-//   accept {sha1:{me}, crc:{me}, caps, wager} | refuse {reason} every invited player, to everybody in the session
+//   invite {kind, seats:[slot], sha1:{me}, crc:{me}, base:{me}, from the one who starts it; caps: what this build knows
+//           system, caps, wager, format}                      ('wager1'), wager: the money a battle is for (0: none),
+//                                                             format: 'single' | 'double' | 'multi' (what to pick in game);
+//                                                             base: what a randomized seat is built from ({game, crc} –
+//                                                             a partner on the pair's other title builds it from that)
+//   accept {sha1:{me}, crc:{me}, base:{me}, caps, wager}      every invited player, to everybody in the session
+//          | refuse {reason}
 //                                                             (wager: the most this player puts in – a wager counts
 //                                                             only when every seat has the caps, web/lib/wager.mjs)
 //   snap   {slot, sha1, i, n, data} | {slot, sha1, bin}        a seat's running game: the fast player's save state,
@@ -34,7 +37,8 @@
 //   hash   {f, h}                                             every 120 frames
 //   rejoin                                                    a player whose game dropped out comes back …
 //   state  {i, n, data, frame} | state-busy                  … and gets the session as the others have it
-//   bye    {reason}                                           a player left: the session ends for everybody
+//   bye    {reason, why?, who?}                               a player left: the session ends for everybody (why: the real
+//                                                             reason when `reason` is one older builds know – who: its seat)
 //   linked {on, seats, kind}  (no sid)                         to the run's players OUTSIDE the session, from each seat:
 //                                                             "I'm linked with these seats" (every 3 s while it lasts,
 //                                                             on:false when it ends) – their board shows it on the
@@ -56,6 +60,14 @@ import { linkRtc } from '/shared/clock.mjs';
 
 const PART = 12 * 1024; // bytes of base64 per message (well below the data channel's message size)
 const REJOIN_KEY = (runId) => `sl-link-${runId}`;
+
+/** A seat's announced base ({ game, crc } – what a randomized seat is built from), only in its known shape; else null. */
+export function seatBase(b) {
+  if (!b || typeof b !== 'object') return null;
+  const game = typeof b.game === 'string' && /^[a-z0-9-]{1,64}$/.test(b.game) ? b.game : null;
+  if (!game) return null;
+  return { game, crc: typeof b.crc === 'string' && /^[0-9a-f]{8}$/i.test(b.crc) ? b.crc.toUpperCase() : null };
+}
 const REJOIN_MAX_MS = 30 * 60 * 1000;
 export { linkDelay };
 const INVITE_TIMEOUT_MS = 60 * 1000; // an invite nobody answers ends by itself
@@ -290,14 +302,14 @@ export class LinkSessions {
     const fmt = kind === 'battle' && ['single', 'double', 'multi'].includes(format) ? format : null;
     store.set(REJOIN_KEY(this.runId), null);
     this._new({
-      phase: 'inviting', sid: newSid(), kind, seats, host: this.me, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null },
+      phase: 'inviting', sid: newSid(), kind, seats, host: this.me, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, base: { [this.me]: seatBase(own.base) },
       accepted: {}, ready: {}, saves: {}, snaps: {}, missing: null, error: null, system: c.system, ended: null, route: {}, waiting: null, seamless: false,
       wager: { offer: bet, accepts: {}, caps: { [this.me]: true } }, format: fmt, outcome: null,
     });
     const sid = this.state.sid;
     this.inviteTimer = setTimeout(() => this.state.sid === sid && this.state.phase === 'inviting' && this._fail('linkNoAnswer'), INVITE_TIMEOUT_MS);
     this.inviteTimer?.unref?.();
-    this._send({ t: 'invite', kind, seats, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, system: c.system, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP], wager: bet, format: fmt }, { relayToo: true, always: true });
+    this._send({ t: 'invite', kind, seats, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, base: { [this.me]: seatBase(own.base) }, system: c.system, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP], wager: bet, format: fmt }, { relayToo: true, always: true });
   }
 
   /** Answer an invite – `wager`: the most this player puts in (less than offered: the wager is lowered for everybody). */
@@ -315,6 +327,7 @@ export class LinkSessions {
     }
     st.sha1[this.me] = own.sha1;
     st.crc[this.me] = own.crc || null;
+    (st.base ||= {})[this.me] = seatBase(own.base);
     st.accepted[this.me] = true;
     this.ownModel = c.model || null;
     const stake = Math.max(0, Math.min(st.wager?.offer || 0, wager === null ? Infinity : Math.floor(Number(wager) || 0)));
@@ -323,7 +336,7 @@ export class LinkSessions {
       st.wager.accepts[this.me] = stake;
     }
     this._set({ phase: 'preparing' });
-    this._send({ t: 'accept', sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP], wager: stake }, { relayToo: true, always: true });
+    this._send({ t: 'accept', sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, base: { [this.me]: seatBase(own.base) }, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP], wager: stake }, { relayToo: true, always: true });
     this._resolve();
   }
 
@@ -355,7 +368,7 @@ export class LinkSessions {
   async _resolve() {
     const st = this.state;
     if (!['preparing', 'need'].includes(st.phase) || !st.seats.every((s) => st.sha1[s])) return;
-    const seats = Object.fromEntries(st.seats.map((s) => [s, { sha1: st.sha1[s], crc: st.crc[s] || null }]));
+    const seats = Object.fromEntries(st.seats.map((s) => [s, { sha1: st.sha1[s], crc: st.crc[s] || null, ...(st.base?.[s] ? { base: st.base[s] } : {}) }]));
     let r;
     try {
       r = await this._api('/api/link/resolve', { runId: this.runId, seats });
@@ -363,6 +376,9 @@ export class LinkSessions {
       return this._fail(e.code || 'linkStart');
     }
     if (this.state.sid !== st.sid) return;
+    // a partner's souldew too old to say what its seat is built from, while we play our own world (another release or
+    // edition): it would build our game from the host's – the link can't work until they update
+    if (r.outdated?.length) return this._fail('linkUpdatePair', { who: r.outdated[0] });
     if (r.missing.length) return this._set({ phase: 'need', missing: r.missing });
     this._set({ phase: 'preparing', missing: null });
     if (st.ready[this.me]) return;
@@ -397,11 +413,14 @@ export class LinkSessions {
     await this._resolve();
   }
 
-  /** "Build Tim's game" (a randomized / patched run): that seat's game from the run's settings, then check again. */
+  /**
+   * "Build Tim's game" (a randomized / patched run): that seat's game from the run's settings, then check again – from
+   * the pair's other title when Tim plays it (the base Tim's app announced).
+   */
   async buildPartner(slot) {
     this._set({ building: slot });
     try {
-      await this._api('/api/link/build', { runId: this.runId, slot });
+      await this._api('/api/link/build', { runId: this.runId, slot, ...(this.state.base?.[slot] ? { base: this.state.base[slot] } : {}) });
     } finally {
       this._set({ building: null });
     }
@@ -488,13 +507,16 @@ export class LinkSessions {
     this._end(reason, true);
   }
 
-  _fail(code) {
-    this._send({ t: 'bye', reason: code }, { relayToo: true, always: true });
-    this._end(code, true);
+  _fail(code, extra = null) {
+    // "needs to update": the partner it names is on an older souldew, which doesn't know that reason – it gets one it
+    // knows ("update souldew on both computers"); this version reads the real one (why) and who it is about
+    const bye = code === 'linkUpdatePair' ? { reason: 'linkMissing', why: code, who: extra?.who || null } : { reason: code };
+    this._send({ t: 'bye', ...bye }, { relayToo: true, always: true });
+    this._end(code, true, extra);
   }
 
   /** The session is over. A desync puts the run's save back to what it was before (on every computer). */
-  async _end(reason, mine = false) {
+  async _end(reason, mine = false, extra = null) {
     const was = this.state.phase;
     const st = this.state;
     // once per session: both sides see a desync at the same time, and the other's bye arrives while this one ends
@@ -527,7 +549,7 @@ export class LinkSessions {
       if (back !== undefined) resumed = !!(await emu?.resumeSolo?.(back).catch(() => false));
       if (resumed) this.stats.resume = { ms: Math.round(performance.now() - t0) };
     } else if (this.own?.state) await emu?.linkSnapshotCancel?.(this.own.state).catch(() => false);
-    this._set({ phase: 'ended', ended: { reason, mine, at: Date.now(), restored, resumed } });
+    this._set({ phase: 'ended', ended: { reason, mine, at: Date.now(), restored, resumed, ...(extra || {}) } });
     if (was === 'running' || was === 'rejoining') this.closeSession(this.state);
   }
 
@@ -541,7 +563,7 @@ export class LinkSessions {
       if (!['idle', 'ended', 'rejoinable'].includes(st.phase)) return st.sid !== m.sid && this.sync.sendLink({ t: 'refuse', reason: 'busy', sid: m.sid }, [m.from]);
       return this._new({
         phase: 'invited', sid: m.sid, kind: m.kind === 'battle' ? 'battle' : 'trade', seats: m.seats, host: m.from, sha1: { [m.from]: m.sha1?.[m.from] || null },
-        crc: { [m.from]: m.crc?.[m.from] || null }, saves: {}, snaps: {}, accepted: { [m.from]: true }, ready: {}, missing: null, error: null, system: m.system, ended: null,
+        crc: { [m.from]: m.crc?.[m.from] || null }, base: { [m.from]: seatBase(m.base?.[m.from]) }, saves: {}, snaps: {}, accepted: { [m.from]: true }, ready: {}, missing: null, error: null, system: m.system, ended: null,
         route: {}, waiting: null, seamless: false, outcome: null,
         // (an older build sends no caps and no wager: the battle is for nothing)
         wager: { offer: m.kind === 'battle' && Array.isArray(m.caps) && m.caps.includes(WAGER_CAP) ? Math.max(0, Math.floor(Number(m.wager) || 0)) : 0, accepts: {},
@@ -553,12 +575,16 @@ export class LinkSessions {
     if (m.sid !== st.sid) return;
     if (!(st.seats || []).includes(m.from)) return;
     if (m.t === 'refuse') return this._end(m.reason || 'declined');
-    if (m.t === 'bye') return this._end(m.reason || 'left');
+    if (m.t === 'bye') {
+      if (m.why === 'linkUpdatePair') return this._end('linkUpdatePair', false, typeof m.who === 'string' && /^p[1-4]$/.test(m.who) ? { who: m.who } : null);
+      return this._end(m.reason || 'left');
+    }
     if (m.t === 'accept') {
       if (typeof m.sha1?.[m.from] !== 'string') return;
       if (st.system === 'nds' && !hasDsClock(m.caps)) return this._fail('linkOlder'); // (a 3.0.0/3.0.1 partner: its consoles would differ)
       st.sha1[m.from] = m.sha1[m.from];
       st.crc[m.from] = m.crc?.[m.from] || null;
+      (st.base ||= {})[m.from] = seatBase(m.base?.[m.from]);
       st.accepted[m.from] = true;
       if (st.wager) {
         st.wager.caps[m.from] = Array.isArray(m.caps) && m.caps.includes(WAGER_CAP);
