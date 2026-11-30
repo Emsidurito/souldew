@@ -33,6 +33,23 @@
   class is called. The caps are right again (with the leader names your game shows); with renamed classes there is no
   cap after the last badge, because the Elite Four and the champion can't be told apart from other trainers then. A
   “gym leader” at level 5 found only by the class name is no longer used for a cap.
+- **DS games keep the right time after “Where you left off”.** Resuming put the DS clock back to the moment the game
+  was saved – after a night, White 2 said 8 PM in the morning, and time-based evolutions and events came at the wrong
+  hour. Now the DS clock always follows your computer's clock, also when you load a save state.
+- **Link invites get through after the connection was rebuilt.** After sleep, a network change or Disconnect and
+  Connect, the direct connection to a partner could look fine but carry nothing – an invite to trade or battle then
+  ended with “didn't answer”. Invites, answers and goodbyes now also travel the backup way, and souldew notices a direct
+  connection that has gone quiet instead of sending into it.
+- **DS link: a game that has to start again from its save says so.** When two running DS games still share one
+  wireless address (both running since before this update), the second one starts again from its last in-game save so
+  the games can see each other in the Union Room. That player is now told what happened and what to do (Continue, back
+  to the Union Room, and save before linking next time) – and the partner, that it takes a moment.
+- **3DS: the picture keeps coming when souldew's own connection to the game breaks (#77).** On a Windows PC with
+  security software the 3DS game stayed black with “…”, or said “stopped” after a second while it was still running.
+  Now souldew connects again by itself, switches to a slower but sturdier way when no picture arrives, and if nothing
+  gets through it says what usually causes it (security software's web protection or HTTPS scanning) and what helps.
+  “Save diagnostics” records how the connection ended.
+
 - **Big ROM hacks are tracked on slower PCs too (Unbound, Radical Red).** Before live tracking starts, souldew reads
   the game file once (its Pokémon, places, items and types). For a 32 MB hack that took a few seconds on a fast PC but
   could take minutes on a weak laptop while the game was running – and after 3 minutes souldew gave up and read the

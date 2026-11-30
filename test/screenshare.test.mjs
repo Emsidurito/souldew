@@ -54,7 +54,7 @@ function fakeTrystero() {
         return [Promise.resolve()];
       };
       room.removeStream = (stream) => { room.streams = room.streams.filter((x) => x !== stream); };
-      room.getPeers = () => ({});
+      room.getPeers = () => Object.fromEntries(rooms.filter((o) => o !== room && !o.left && !room.left).map((o) => [o.id, {}]));
       room.leave = () => {
         room.left = true;
         for (const o of rooms) if (o !== room && !o.left) o.onPeerLeave?.(id);

@@ -974,7 +974,8 @@ function App() {
       },
     });
     linkPlayRef.current = lp;
-    if (pref.get('sl-e2e', false)) window.__slLink = { sessions: lp, sync: link }; // (scripts/link-e2e.mjs sets sl-e2e)
+    // (scripts/link-e2e.mjs sets sl-e2e; connect: the run's connection built anew – Disconnect, Connect)
+    if (pref.get('sl-e2e', false)) window.__slLink = { sessions: lp, sync: link, connect };
     if (lp.state.phase !== 'idle') {
       setLinkPlay({ ...lp.state }); // (a session this page dropped out of: the bar offers to rejoin it)
       // the run's own game came up meanwhile (a reload on the play view): it waits until the link is rejoined or left

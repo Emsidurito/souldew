@@ -4569,5 +4569,10 @@
   "plus.trialLede": "Todo lo de esta página es tuyo hasta el {date}. Nada se renueva y no hay nada que cancelar: después souldew vuelve a sus looks gratuitos y tus elecciones te esperan.",
   "plus.trialOn": "souldew+ es tuyo durante 7 días",
   "plus.trialTry": "Probar souldew+ gratis 7 días",
-  "plus.trialUsed": "La prueba gratuita ya se usó en esta cuenta de Discord."
+  "plus.trialUsed": "La prueba gratuita ya se usó en esta cuenta de Discord.",
+  "common.ok": "OK",
+  "ctr.noPictureTitle": "No llega imagen del juego de 3DS",
+  "ctr.noPicture": "No llega ninguna imagen del juego de 3DS a souldew. Un software de seguridad con «protección web» o «análisis HTTPS» puede bloquear la conexión de souldew en este ordenador: añade allí una excepción para souldew y vuelve a iniciar el juego.",
+  "linkplay.restartedMine": "Tu juego se ha reiniciado desde tu último guardado en el juego para que tu compañero te vea en la Sala Unión. Elige «Continuar» y vuelve allí. Guarda en tu juego antes del próximo link y no perderás nada.",
+  "linkplay.restartedOther": "El juego de {name} se ha reiniciado desde su último guardado para el link: dale un momento para volver a la Sala Unión."
 }

@@ -801,6 +801,16 @@ export function GameSession({ session, mode }) {
         toast({ kind: 'warn', ttl: 30000, title: t('ctr.blackTitle', 'The 3DS game shows only a black screen'),
           text: t('ctr.blackText', 'If it stays black, the game file may be incomplete – remove it from the library and add the game again – or your graphics driver can’t draw it: try Settings › About › 3DS renderer › Software. “Save diagnostics” in the sound menu records what souldew sees.') });
       }
+      // the 3DS player's stream to its host (ticket #77): every open and end – with the WebSocket's close code – for
+      // "Save diagnostics"; no picture over any way: what usually causes it (security software)
+      if (e.data?.type === 'emu-stream' && target.system === '3ds') {
+        diag('perf', { type: 'ctrStream', event: String(e.data.event || ''), kind: e.data.kind ? String(e.data.kind) : null, n: Number(e.data.n) || 0, frames: Number(e.data.frames) || 0,
+          ms: Number(e.data.ms) || null, running: e.data.running ?? null, why: e.data.why ? JSON.parse(JSON.stringify(e.data.why)) : null, next: e.data.next ? String(e.data.next) : null });
+      }
+      if (e.data?.type === 'emu-nopicture' && target.system === '3ds') {
+        diag('perf', { type: 'ctrNoPicture', kind: e.data.kind ? String(e.data.kind) : null, opens: Number(e.data.opens) || 0 });
+        toast({ kind: 'warn', ttl: 30000, title: t('ctr.noPictureTitle', 'No picture from the 3DS game'), text: String(e.data.message || '') });
+      }
       if (e.data?.type === 'emu-key') onKey(e.data, true);
       if (e.data?.type === 'emu-pad') {
         // controller hotkeys (lib/controls.mjs padActions): ffHold comes pressed and released

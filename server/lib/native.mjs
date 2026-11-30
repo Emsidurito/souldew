@@ -77,6 +77,11 @@ export const NATIVE_CORES = {
       melonds_show_bios_warnings: 'disabled',
       melonds_network_mode: 'disabled',
       melonds_mic_input: 'silence',
+      // the console's clock follows the computer's all the time ("Synchronized"), not only at boot: a save state carries
+      // the clock, so "where you left off" put it back to when the state was taken – White 2 said 8 PM in the morning,
+      // time-based evolutions and events came at the wrong hour. (A link session's consoles get their shared clock from
+      // the link host – `--rtc`, native/link-host – not from this.)
+      melonds_start_time_mode: 'sync',
     },
   },
   gba: {

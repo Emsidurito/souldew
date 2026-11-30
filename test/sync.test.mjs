@@ -171,7 +171,8 @@ function fakeTrystero() {
           return Promise.resolve();
         },
       });
-      room.getPeers = () => ({});
+      // (like Trystero: the peers it has as active – a 'dead' one is still listed, it only carries nothing)
+      room.getPeers = () => Object.fromEntries(rooms.filter((o) => o !== room && !o.left && !room.left && !room.gone?.has(o.id)).map((o) => [o.id, {}]));
       room.leave = () => {
         room.left = true;
         for (const o of rooms) if (o !== room && !o.left) o.onPeerLeave?.(id);
@@ -573,6 +574,74 @@ test('after sleep or a network change P2P is rejoined, and a P2P link that never
     a.stop();
     b.stop();
   }
+});
+
+// --- link messages after the connection was built anew (TODO 29.11.: the Android two-emulator link test, 3/3 "no
+// answer": the inviter's sync said "direct" and sent the invite into a link that carried nothing) -------------------
+const linkPair = async () => {
+  const net = fakeNet();
+  const tr = fakeTrystero();
+  const a = mkLink(net, 'p1', mkDoc('a'), { trystero: tr.importer });
+  const b = mkLink(net, 'p2', mkDoc('b'), { trystero: tr.importer });
+  await Promise.all([a.start(), b.start()]);
+  await until(() => a.linkDirect('p2') && b.linkDirect('p1'), 4000, 'direct both ways');
+  await relayUp(a);
+  await relayUp(b);
+  const got = [];
+  b.onLink((m, via) => got.push([m.t, via]));
+  return { net, tr, a, b, got };
+};
+
+test('link control messages go directly and over the relay – the partner handles each once', async () => {
+  const { net, a, got } = await linkPair();
+  const relayed = () => net.log.filter((e) => e.topic.includes('/msg/p1')).length;
+  const before = relayed();
+  assert.equal(a.sendLink({ t: 'invite', sid: 's1' }, ['p2'], { relayToo: true, always: true }), true);
+  await until(() => relayed() > before, 2000, 'the relay copy');
+  await sleep(150); // (both copies are in by now)
+  assert.deepEqual(got, [['invite', 'p2p']], 'the relay\'s copy dropped (same lid)');
+  // buttons (60 a second) never go over the relay
+  const n = relayed();
+  a.sendLink({ t: 'in', sid: 's1', s: 0, f: 1, k: [0] }, ['p2']);
+  await sleep(100);
+  assert.equal(relayed(), n);
+});
+
+test('a partner Trystero dropped without saying so (a rebuilt connection) no longer counts as direct: the invite arrives over the relay', async () => {
+  const { a, b, got } = await linkPair();
+  // a's Trystero lost b's peer – a replaced connection whose handshake never finished: no onPeerLeave – and a's data channel
+  // carries nothing any more; a's own peer list still says p2 is there
+  a.trysteroRoom.gone = new Set([b.trysteroRoom.id]);
+  a.trysteroRoom.dead = true;
+  assert.ok(a.peers.size > 0, 'the stale peer is still in the list');
+  a.sendLink({ t: 'invite', sid: 's2' }, ['p2'], { relayToo: true });
+  await until(() => got.length, 3000, 'the invite');
+  assert.deepEqual(got, [['invite', 'relay']]);
+  assert.equal(a.linkDirect('p2'), false, 'not counted as direct any more');
+  assert.equal(a.status.p2p, 'waiting');
+  assert.equal(a.lastP2PPrune, 'gone');
+});
+
+test('a direct link that looks open but stays silent stops counting after three heartbeats; a sign of life brings it back', async () => {
+  const { a, b, got } = await linkPair();
+  a.trysteroRoom.dead = true; // nothing goes either way, both still "connected"
+  b.trysteroRoom.dead = true;
+  const bid = b.trysteroRoom.id;
+  a._checkPartner();
+  assert.equal(a.linkDirect('p2'), true, 'a quiet moment is not a dead link');
+  a.heard.set(bid, Date.now() - 46000); // (b's last 'alive' came longer ago than three heartbeats)
+  a._checkPartner();
+  assert.equal(a.linkDirect('p2'), false);
+  assert.equal(a.lastP2PPrune, 'silent');
+  a.sendLink({ t: 'invite', sid: 's3' }, ['p2'], { relayToo: true });
+  await until(() => got.length, 3000, 'the invite over the relay');
+  assert.deepEqual(got, [['invite', 'relay']]);
+  // the channel works again: b's next heartbeat over it counts – a direct link once more, no rejoin needed
+  a.trysteroRoom.dead = false;
+  b.trysteroRoom.dead = false;
+  b._presence();
+  await until(() => a.linkDirect('p2'), 2000, 'revived');
+  assert.equal(a.p2pRevived, 1);
 });
 
 // --- three and four players ------------------------------------------------------------------------------

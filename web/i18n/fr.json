@@ -4569,5 +4569,10 @@
   "plus.trialLede": "Tout ce qui est sur cette page est à toi jusqu’au {date}. Rien ne se renouvelle et il n’y a rien à résilier – ensuite souldew revient à ses looks gratuits et tes choix t’attendent.",
   "plus.trialOn": "souldew+ est à toi pendant 7 jours",
   "plus.trialTry": "Essayer souldew+ gratuitement 7 jours",
-  "plus.trialUsed": "L’essai gratuit a déjà été utilisé sur ce compte Discord."
+  "plus.trialUsed": "L’essai gratuit a déjà été utilisé sur ce compte Discord.",
+  "common.ok": "OK",
+  "ctr.noPictureTitle": "Aucune image du jeu 3DS",
+  "ctr.noPicture": "Aucune image du jeu 3DS n’arrive dans souldew. Un logiciel de sécurité avec « protection web » ou « analyse HTTPS » peut bloquer la connexion de souldew sur cet ordinateur – ajoute-y une exception pour souldew, puis relance le jeu.",
+  "linkplay.restartedMine": "Ton jeu a redémarré depuis ta dernière sauvegarde en jeu, pour que ton partenaire te voie au Club Union. Choisis « Continuer » et retournes-y. Sauvegarde dans ton jeu avant le prochain link – ainsi rien n’est perdu.",
+  "linkplay.restartedOther": "Le jeu de {name} a redémarré depuis sa dernière sauvegarde pour le link – laisse-lui un moment pour revenir au Club Union."
 }

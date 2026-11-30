@@ -57,7 +57,11 @@ local wireless in Diamond/Pearl/Platinum, HeartGold/SoulSilver, Black/White and 
   - A running game started before (or from an old save state) still carries the default. When two seats' states carry
     the same address (`Wifi.GetMAC`, set once the game set the chip up), the link host starts every seat after the
     first from its battery save – with its seat's address; every peer decides the same. The host log says so
-    ("its running game has the same wireless address as seat 0 …"), and logs each seat's address at the start.
+    ("its running game has the same wireless address as seat 0 …"), and logs each seat's address at the start. It
+    also sends the event `dsRestarted {seat}`: the link bar tells that seat's player their game went back to their last
+    in-game save (Continue, back to the Union Room, save before linking next time) and the partners to give them a
+    moment (`web/views/linkplay.mjs` `restartedNote`). The decision doesn't depend on the game – Gen 4 (D/P/Pt, HG/SS)
+    takes the same path as Gen 5 – but only Black/White were run that way so far.
   - Rewriting the address inside a running game was tried and dropped: replacing every copy (main RAM, ARM7 WRAM, the
     chip's RAM and registers) made Black/White's wireless hang on entering the Union Room (the ARM7 WM's own copy);
     leaving the WM's copy made the avatars appear but every frame still went out with the old sender address.
