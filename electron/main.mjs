@@ -16,7 +16,7 @@ import { chromiumSwitches, startDecision, crashDecision, gpuInfoSummary, safeGra
 import { sameOrigin, safeExternalUrl, subframeNavigationAllowed, permissionAllowed, isTrustedIpcSender, titleBarColors, initialWindowSize, signInUrl } from './guards.mjs';
 import { appLang, textsFor } from './texts.mjs';
 import { validUiScale, fitUiScale, windowChromeAt } from '../shared/uiscale.mjs';
-import { startMode, readPointer, writePointer, targetFor, planCopy, freeSpace, oldCopyInfo, removeOldCopy, forgetMovedAway, HEADROOM } from '../server/lib/datamove.mjs';
+import { startMode, readPointer, writePointer, targetFor, planCopy, freeSpace, oldCopyInfo, removeOldCopy, forgetMovedAway, moveEntry, onFatDrive, largestFile, FAT_MAX, HEADROOM } from '../server/lib/datamove.mjs';
 import { samePath } from '../server/lib/fsutil.mjs';
 import { runMove, askMissing } from './maintenance.mjs';
 
@@ -590,14 +590,13 @@ let dataTarget = null; // { kind: 'move' | 'adopt', to } – the last checked pl
 let moveScheduled = null; // the pointer as it was before a move was put in it (a quit that's called off puts it back)
 function dataFolderInfo() {
   const dir = app.getPath('userData');
-  const p = OWN_DATA_DIR ? null : readPointer(APP_DATA);
   const old = OWN_DATA_DIR ? null : oldCopyInfo(dir);
   return {
     available: !OWN_DATA_DIR,
     dir,
     defaultDir: DEFAULT_DATA,
     isDefault: samePath(dir, DEFAULT_DATA),
-    oldCopy: old && p?.previous && samePath(p.previous, old.from) ? old : null,
+    oldCopy: old,
   };
 }
 const busyNow = () => (awake !== null ? 'game' : serverBusy?.() || null);
@@ -625,6 +624,8 @@ handle('data-folder-pick', async (e, which) => {
   }
   if (!target.ok) return { ok: false, reason: target.reason, to: target.to };
   const plan = await planCopy(from);
+  // a FAT32 drive takes no file over 4 GB – a 3DS game often is
+  if (largestFile(plan) > FAT_MAX && onFatDrive(target.to) === true) return { ok: false, reason: 'tooBig', to: target.to };
   const free = freeSpace(target.to);
   const fits = free == null || free >= plan.bytes + HEADROOM;
   if (fits) dataTarget = { kind: 'move', to: target.to };
@@ -637,7 +638,7 @@ handle('data-folder-apply', (e, kind) => {
   if (busy) return { ok: false, reason: busy };
   const p = readPointer(APP_DATA);
   moveScheduled = p;
-  if (target.kind === 'move') writePointer(APP_DATA, { dir: p.dir, previous: p.previous, move: { from: app.getPath('userData'), to: target.to, at: Date.now() } });
+  if (target.kind === 'move') writePointer(APP_DATA, { dir: p.dir, previous: p.previous, move: moveEntry(app.getPath('userData'), target.to) });
   else {
     writePointer(APP_DATA, { dir: samePath(target.to, DEFAULT_DATA) ? null : target.to, previous: null, move: null });
     forgetMovedAway(target.to);
