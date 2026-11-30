@@ -47,7 +47,8 @@ export const HEADROOM = 512 * 1024 * 1024;
 /**
  * Never copied (top level of the data folder): the browser's caches – it makes them again – and the lock files of a
  * running app. They stay in the old folder and go with it when it's removed. (The browser's own "Cache" folder is the
- * same folder as souldew's "cache" on a disk that ignores case – macOS and Windows: only its Cache_Data is left out.)
+ * same folder as souldew's "cache" on a disk that ignores case – macOS and Windows; on Linux it is a folder of its own.
+ * Either way only its Cache_Data is left out – SKIP_PATH ignores case – and removeOldCopy takes it with every spelling.)
  */
 export const SKIP_TOP = new Set(['Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GrShaderCache',
   'GraphiteDawnCache', 'ShaderCache', 'Crashpad', 'Shared Dictionary', 'SingletonLock', 'SingletonSocket', 'SingletonCookie', 'DevToolsActivePort',
@@ -880,9 +881,12 @@ async function removeOne(m, dataDir) {
   for (const rel of m.dirs) if (typeof rel === 'string' && safeJoin(from, rel) && !rel.split('/').includes('..')) dirs.add(rel);
   rmSync(join(from, MOVED_AWAY_FILE), { force: true });
   // the browser's caches and lock files (not copied – caches it makes again)
-  // (and souldew's temporary work folders – also left out of the copy)
-  for (const n of [...SKIP_TOP, ...['Cache_Data', 'tmp', 'upr-work', 'upr-3ds'].map((x) => join('cache', x))]) {
-    if (n !== MOVE_MARK) await rm(join(from, n), { recursive: true, force: true }).catch(() => {});
+  for (const n of SKIP_TOP) if (n !== MOVE_MARK) await rm(join(from, n), { recursive: true, force: true }).catch(() => {});
+  // (and what the copy left out of a cache folder: souldew's temporary work folders and the browser's Cache_Data – on a
+  // disk that tells case apart, Linux, the browser's "Cache" is a folder of its own next to souldew's "cache": both)
+  for (const rel of leftOutOfCache(from)) {
+    await rm(join(from, ...rel.split('/')), { recursive: true, force: true }).catch(() => {});
+    dirs.add(rel.split('/')[0]); // (emptied by that: it goes with the folders below)
   }
   for (const rel of [...dirs].sort((a, b) => b.split('/').length - a.split('/').length)) {
     try {
@@ -900,6 +904,28 @@ async function removeOne(m, dataDir) {
     folderGone = !existsSync(from);
   }
   return { removed, kept, folderGone };
+}
+
+/** What the copy left out of the cache folders of `from` (SKIP_PATH, as relative paths) – every spelling of "cache" there
+ * is (a real folder, never a link: only names inside the old folder itself go). */
+function leftOutOfCache(from) {
+  const out = [];
+  let tops = [];
+  try {
+    tops = readdirSync(from);
+  } catch {
+    return out;
+  }
+  for (const top of tops) {
+    if (top.toLowerCase() !== 'cache') continue;
+    try {
+      if (!lstatSync(join(from, top)).isDirectory()) continue;
+      for (const n of readdirSync(join(from, top))) if (SKIP_PATH.some((re) => re.test(`${top}/${n}`))) out.push(`${top}/${n}`);
+    } catch {
+      // gone or unreadable: nothing of it
+    }
+  }
+  return out;
 }
 
 function isDirSafe(p) {

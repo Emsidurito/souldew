@@ -19,9 +19,10 @@
   the system drive, and a big library or a few 3DS runs could fill a small C: drive with no way out. Now Settings ›
   Games › Storage moves it to any folder or drive: souldew checks the free space first, restarts, copies everything,
   checks every copy against its original and only then switches over – a move cut off by a crash or power cut goes on
-  where it was, and until it's done your data stays where it was. The old copy is removed only when you say so. The
-  new place survives updates and new shortcuts; if it's on a drive that isn't plugged in, souldew asks instead of
-  starting empty. Storage also shows what takes how much space and empties the cache and deleted runs.
+  where it was, and until it's done your data stays where it was. The old copy is removed only when you say so – and
+  then the whole old folder goes, on Linux too (only files of yours that souldew didn't copy stay). The new place
+  survives updates and new shortcuts; if it's on a drive that isn't plugged in, souldew asks instead of starting
+  empty. Storage also shows what takes how much space and empties the cache and deleted runs.
 - **Randomized SoulLinks with both editions of a pair.** One of you on Black, the other on White – likewise Red/Blue,
   Gold/Silver, Ruby/Sapphire, FireRed/LeafGreen, Diamond/Pearl, HeartGold/SoulSilver, Black 2/White 2, X/Y and the
   other pairs. Until now a randomized run needed the host's very edition. Now the other edition joins too: it gets the

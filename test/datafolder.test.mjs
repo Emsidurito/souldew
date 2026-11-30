@@ -499,6 +499,39 @@ test('A → B → C: the old copies of both earlier places are offered and remov
   assert.equal(sha(join(c, 'Saves', '0123456789abcdef.sav')), createHash('sha1').update(Buffer.alloc(8192, 9)).digest('hex'));
 });
 
+test('removing the old copy: the browser\'s Cache_Data goes in every spelling of its folder (Linux: "Cache" next to souldew\'s "cache") – a player\'s file there stays, a linked cache folder is never followed', async () => {
+  const appData = fresh('appdata');
+  const from = fakeData(join(appData, 'SoulLink Studio'));
+  // (on a disk that tells case apart – Linux – these are folders of their own next to "cache"; elsewhere the same one)
+  mkdirSync(join(from, 'CACHE', 'upr-work'), { recursive: true });
+  writeFileSync(join(from, 'CACHE', 'upr-work', 'half.bin'), Buffer.alloc(10));
+  mkdirSync(join(from, 'Cache', 'tmp'), { recursive: true });
+  writeFileSync(join(from, 'Cache', 'tmp', 'part.bin'), Buffer.alloc(10));
+  const to = join(fresh('drive'), 'souldew');
+  await D.performMove({ appData, defaultDir: from, from, to });
+  assert.deepEqual(filesOf(to).filter((f) => /cache_data|upr-work|^cache\/tmp\//i.test(f)), [], 'never copied');
+  assert.ok(existsSync(join(to, 'cache', 'romloc', 'abc.json')), 'souldew\'s own cache is copied');
+  writeFileSync(join(from, 'Cache', 'mine.txt'), 'mine'); // (put there after the move: never copied, so never removed)
+  const r = await D.removeOldCopy({ dataDir: to, appData });
+  assert.equal(r.folderGone, false);
+  assert.deepEqual(filesOf(from), ['Cache/mine.txt'], 'the browser\'s cache and the work folders went, whatever they were spelled');
+  // a cache folder that is a link to somewhere else: what is behind it is never touched
+  const old = fresh('old-linked-cache');
+  const outside = fresh('outside');
+  mkdirSync(join(outside, 'Cache_Data'));
+  writeFileSync(join(outside, 'Cache_Data', 'keep.bin'), 'x');
+  try {
+    symlinkSync(outside, join(old, 'Cache'), process.platform === 'win32' ? 'junction' : 'dir');
+  } catch {
+    return;
+  }
+  const now = fresh('new');
+  writeFileSync(join(now, D.MOVED_FILE), JSON.stringify({ from: old, files: [] }));
+  const r2 = await D.removeOldCopy({ dataDir: now });
+  assert.equal(r2.folderGone, false);
+  assert.ok(existsSync(join(outside, 'Cache_Data', 'keep.bin')));
+});
+
 test('a move whose drive is gone (unplugged, an unmounted mount point) makes nothing; a FAT32 drive is said before copying', async () => {
   const appData = fresh('appdata');
   const from = fakeData(join(appData, 'SoulLink Studio'));
