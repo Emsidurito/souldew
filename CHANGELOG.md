@@ -118,6 +118,11 @@
   team's; Gen 2: money, TMs, key items and Poké Balls) – first where it should be, then anywhere in the game's player
   memory – and writes only where exactly one place fits. If it still can't find it, the message's details line says
   why, for a report.
+- **Games start faster, and the launch animation no longer freezes after you press Play.** On computers with several
+  sound devices (USB audio, a webcam, Bluetooth headphones, virtual devices) the app stood still for one to several
+  seconds right after Play while the computer's sound system woke up – the animation and the game itself waited for
+  it. souldew now wakes it in the background when the app starts. And when a game starts slower than the animation,
+  the lit screens wait a moment longer for it, so the last zoom into the game runs smoothly.
 - **Cheats: money and Battle Points for the 3DS games (#53).** The cheats menu had no money for Sun/Moon, Ultra
   Sun/Ultra Moon, X/Y and Omega Ruby/Alpha Sapphire. Now it adds money there too – up to ₽9,999,999, the most these
   games hold – and Battle Points (up to 9,999) in Sun/Moon, Ultra Sun/Ultra Moon and Omega Ruby/Alpha Sapphire. Save

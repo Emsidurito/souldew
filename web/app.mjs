@@ -9,6 +9,7 @@ import { applyTheme, applyStoredTheme } from './lib/theme.mjs';
 import { applySkin, refreshPack, setPackAccessProvider, devPackAccess } from './lib/cosmetics/index.mjs';
 import { initFavourites } from './lib/favourites.mjs';
 import { initHandheld, prewarm as prewarmHandheld } from './lib/handheld/look.mjs';
+import { primeAudio } from './lib/handheld/steady.mjs';
 import { detectLayout, resolveHotkeys, accelerator } from './lib/controls.mjs';
 import { applySnapshot, applyTogether, isTogether, runSection, runStateId, togetherGames, announceGame, snapshotFromSave, players as getPlayers, areaName, feedText, othersOf, slotsOf, runMode, checks, loadLocationTables, genOfRun, wipedSlot, failRun, logLinkTrade, logLinkBattle, rules as getRules, lives as getLives, livesFor, settleLives, revealHeld, startRules, HELD_PREFIX } from './lib/run.mjs';
 import { attachRps } from './lib/worldrps.mjs';
@@ -500,6 +501,7 @@ function App() {
       initFavourites(s.config?.favourites); // the starred looks in the cosmetics pickers
       initHandheld(s.config?.handheld); // "Your handheld" in the launch animation (a local setting)
       prewarmHandheld(); // three.js and the sticker atlas at idle, so the first launch spends no time loading them
+      primeAudio(); // the audio service in the background: the game's first sound then doesn't freeze its start (steady.mjs)
       // the pack comes through the account – and only once the account is known: until the server has read the saved
       // sign-in (keychain, in the background) the player only looks signed out, and that must not wipe a member's pack
       setPackAccessProvider((o) => cosmeticsPackAccess({ ...o, signedOut: devPackAccess }));
