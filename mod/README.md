@@ -30,8 +30,10 @@ Límites de esta versión:
 - No hay Pokémon siguiéndoos.
 - En los puentes y caminos curvos de Negro 2 (donde el personaje no va por casillas), el compañero que esté ahí no se
   dibuja hasta que sale.
-- Un compañero detrás de un edificio o un árbol se ve por encima en vez de quedar tapado: el emulador de souldew no da
-  la profundidad de la imagen en Negro 2 (en Platino sí). Tu propio personaje sí lo tapa.
+- Un compañero detrás de un edificio o un árbol se ve por encima en vez de quedar tapado: el emulador de DS que souldew
+  trae para Windows no da la profundidad de la imagen (tampoco en Platino con la app oficial). Tu propio personaje sí lo
+  tapa.
+- Surfeando, el compañero se ve sin su Pokémon debajo (el juego lo dibuja aparte).
 
 **Volver a la app oficial:** instala souldew desde [su página](https://github.com/souldewapp/souldew/releases/latest).
 Una versión oficial siempre se instala encima del mod sin perder nada.
