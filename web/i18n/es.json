@@ -2809,7 +2809,6 @@
   "set.ctrScale1": "1× (nativa)",
   "set.ctrScaleHint": "Dibuja los juegos de 3DS al doble o al triple de su resolución original: más nítidos y menos pixelados, pero con más trabajo para la tarjeta gráfica. Se aplica al próximo juego de 3DS que inicies. El renderizador Software siempre juega a 1×, igual que el cambio automático tras un cierre inesperado.",
   "ctr.rendererSwitched": "Reproductor 3DS: ahora con {mode}",
-  "ctr.rendererSwitchedSoftware": "El controlador gráfico no pudo ejecutar el juego con Vulkan, así que ahora funciona sin la tarjeta gráfica – más lento, pero funciona. souldew lo recuerda para esta tarjeta gráfica; puedes cambiarlo en Ajustes › Acerca de › Solución de problemas.",
   "ctr.rendererSwitchedCompat": "El juego se detuvo justo después de arrancar, así que souldew lo inició de nuevo en un modo Vulkan más compatible. souldew lo recuerda para esta tarjeta gráfica; puedes cambiarlo en Ajustes › Acerca de › Solución de problemas.",
   "hof.already": "Ya está en el Hall of Fame – publicado por ti o por un compañero.",
   "hof.alreadyShort": "Ya en el Hall of Fame",
@@ -4727,5 +4726,9 @@
   "feed.clockOffSolo": "Reloj del juego de vuelta a la hora del ordenador",
   "feed.clockSolo": "Reloj del juego: {offset}",
   "linkplay.restartedMine": "Tu juego se ha reiniciado desde tu último guardado en el juego para que tu compañero te vea en la Sala Unión. Elige «Continuar» y vuelve allí. Guarda en tu juego antes del próximo link y no perderás nada.",
-  "linkplay.restartedOther": "El juego de {name} se ha reiniciado desde su último guardado para el link: dale un momento para volver a la Sala Unión."
+  "linkplay.restartedOther": "El juego de {name} se ha reiniciado desde su último guardado para el link: dale un momento para volver a la Sala Unión.",
+  "ctr.failedSoftwareHint": "Vulkan no funciona con esta tarjeta gráfica o su controlador, y sin la tarjeta gráfica el juego se detuvo. Azahar, la app gratuita de emulación de 3DS, ejecuta los mismos juegos – con seguimiento en directo – y puede usar la tarjeta gráfica con OpenGL (en sus ajustes de gráficos). Puedes volver cuando quieras en Ajustes › Juegos.",
+  "ctr.rendererSoftwareAzahar": "Vulkan no funciona con esta tarjeta gráfica o su controlador, así que el juego funciona ahora sin la tarjeta gráfica – muy lento en la mayoría de ordenadores, y puede detenerse. Para jugar bien, usa la app de Azahar para los juegos de 3DS (Ajustes › Juegos › Emuladores): ejecuta los mismos juegos con seguimiento en directo y puede usar la tarjeta gráfica con OpenGL.",
+  "play.slowAzahar": "Juega a los juegos de 3DS con la app de Azahar (Ajustes › Juegos › Emuladores): ejecuta los mismos juegos con seguimiento en directo. Si Vulkan tampoco funciona allí, elige OpenGL en los ajustes de gráficos de Azahar.",
+  "play.slowWhySoftware": "Vulkan no funciona con esta tarjeta gráfica o su controlador, así que el reproductor 3DS de souldew dibuja el juego sin ella, solo con el procesador – eso es demasiado lento en la mayoría de ordenadores."
 }

@@ -10,6 +10,13 @@
   badges: there the cap follows the island challenge – the next trial's totem or kahuna – counted by the trial
   Z-Crystals in your bag. The caps are the unmodified games' levels; in a randomized run that changed the trainers' or
   totems' levels, the cap's tooltip says so.
+- **3DS on Windows PCs with an NVIDIA graphics card (#97, #98).** On some of these PCs the built-in 3DS player
+  couldn't start the game with the graphics card and fell back to running it without one – far too slow to play, and
+  it could stop after a while. The 3DS player now uses another kind of graphics memory when the usual kind fails on
+  such a card, as the Azahar developers' bug report found works (not yet tested on an NVIDIA PC). And when a game still
+  has to run without the graphics card, souldew now says so plainly – when it switches, when it runs slowly and when it
+  stops – and leads you to the Azahar app for 3DS games (Settings › Games › Emulators), which plays the same games with
+  live tracking and can use the graphics card with OpenGL.
 
 ## 3.0.2
 
