@@ -1455,6 +1455,40 @@ async function main() {
       return;
     }
 
+    // --menus (the Gen 5 mod): B opens the field menu (X) – the partners stay drawn on B's top screen, A sees B as
+    // before; then the Bag (the field closed) – A still sees B standing where B was; B closes it all and walks on
+    if (args.includes('--menus')) {
+      const seen = async () => (await world(0))?.partners?.p2?.s || null;
+      const res = {};
+      const bAt = (await world(1)).local;
+      await hold(1, ['x'], 150);
+      await sleep(1500);
+      const bMenu = await world(1);
+      res.xMenu = { bDrawable: bMenu?.drawable, bTask: !!bMenu?.field?.task, bDrawn: Object.keys(bMenu?.drawn || {}), aSeesB: await seen() };
+      await shot('menus-1-xmenu-B', 1, true);
+      await hold(1, ['down'], 120);
+      await sleep(500);
+      await hold(1, ['a'], 120);
+      await sleep(3000);
+      const bBag = await world(1);
+      res.bag = { bField: bBag?.field?.field ?? null, aSeesB: await seen(), bWas: bAt };
+      await shot('menus-2-bag-A', 0, true);
+      await hold(1, ['b'], 120);
+      await sleep(3000);
+      await hold(1, ['b'], 120);
+      await sleep(1500);
+      for (const d of ['left', 'left']) await hold(1, [d], 260);
+      await sleep(1200);
+      res.after = { aSeesB: await seen(), bNow: (await world(1)).local };
+      const ok = res.xMenu.bDrawable === true && res.xMenu.bTask && res.xMenu.bDrawn.length >= 1 && res.xMenu.aSeesB && !res.xMenu.aSeesB.hidden
+        && res.bag.bField === false && res.bag.aSeesB && !res.bag.aSeesB.hidden && res.bag.aSeesB.x === bAt.x && res.bag.aSeesB.y === bAt.y
+        && res.after.aSeesB && !res.after.aSeesB.hidden && res.after.bNow?.x !== bAt.x;
+      res.ok = ok;
+      writeFileSync(join(out, 'menus.json'), JSON.stringify(res, null, 1));
+      log('menus', JSON.stringify(res));
+      finish(ok ? 0 : 1);
+      return;
+    }
     if (opt('soak')) {
       // (where each player's save is kept: the run's, or – playing together – the library game's own)
       const savePath = (i) => (playTogether ? `/api/saves/solo?id=${encodeURIComponent(libIds[i])}` : `/api/runs/${runId}/save/${SLOTS[i]}`);

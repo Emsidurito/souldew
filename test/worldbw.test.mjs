@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bwWorldTable, bwPointers, bwWatchRanges, bwReadFrame, bwPlayer, bwDrawable, bwMapKey, bwZoneKeys, bwModelSheet,
-  bwAvatarFrame, bwDirFrames, BwDisplayed, billboard, bwCamera, bwRestartDelay, BW_HEALTHY_MS, BW_FAM, BW_TILE,
+  bwAvatarFrame, bwDirFrames, BwDisplayed, billboard, bwCamera, bwRestartDelay, bwInMenuScreen, BW_HEALTHY_MS, BW_FAM, BW_TILE,
 } from '../shared/worldbw.mjs';
 import { packState, unpackState, DIR, FAMILIES } from '../shared/world.mjs';
 import { DS_FAMILIES } from '../shared/worldds.mjs';
@@ -284,4 +284,30 @@ test('the wire carries a Black 2 position: the region-wide coordinates and the f
 test('after an error the overlay starts again – 3, 10, 30 s – and then stays off for the session', () => {
   assert.deepEqual([1, 2, 3, 4, 0, -1, 1.5, undefined].map((n) => bwRestartDelay(n)), [3000, 10000, 30000, null, null, null, null, null]);
   assert.equal(BW_HEALTHY_MS, 60000, 'a minute without an error and the count begins again');
+});
+
+test('the field menu (X) keeps the partners drawn – a scene of the story does not; a menu screen keeps you for the partners, a battle does not', () => {
+  const t = bwWorldTable('IREO');
+  const ev = 0x02247290;
+  const field = { field: true, running: true };
+  const withCb = (cb) => (a, n) => (a === ev + 4 && n === 4 ? u32le(cb) : null);
+  assert.equal(t.fieldMenu, 0x0215a875);
+  assert.equal(bwDrawable({ ...field, task: 0 }), true);
+  assert.equal(bwDrawable({ ...field, task: ev, menu: true }), true, 'the field menu');
+  assert.equal(bwDrawable({ ...field, task: ev, menu: false }), false, "Hugh's scene");
+  // the reading tells the field menu by its event's callback
+  const { read } = roomRam({ event: ev });
+  const ptr = bwPointers(t, read);
+  const r = bwReadFrame(t, (a, n) => withCb(0x0215a875)(a, n) || read(a, n), ptr);
+  assert.equal(r.menu, true);
+  assert.equal(bwReadFrame(t, (a, n) => withCb(0x021537e1)(a, n) || read(a, n), ptr).menu, false);
+  // a menu screen (the Bag: the field closed, an event running) vs a battle (addresses.json's flag)
+  const gs = 0x0223b280;
+  const tb = { ...t, inBattle: { addr: 0x021b5138, values: [0x2100, 0x2101] } };
+  const mem = (eventPtr, flag, sys = gs) => (a, n) => (a === t.gameSystem ? u32le(sys) : a === gs + 0x18 ? u32le(eventPtr) : a === 0x021b5138 && n === 2 ? Uint8Array.of(flag & 0xff, flag >> 8) : null);
+  assert.equal(bwInMenuScreen(tb, mem(0x0224735c, 0x2800), gs), true, 'the Bag');
+  assert.equal(bwInMenuScreen(tb, mem(0x0224735c, 0x2100), gs), false, 'a battle');
+  assert.equal(bwInMenuScreen(tb, mem(0, 0x2800), gs), false, 'no event: not a menu (a reset, the title)');
+  assert.equal(bwInMenuScreen(tb, mem(0x0224735c, 0x2800, 0x02300000), gs), false, 'another GameSystem (the game was reset)');
+  assert.equal(bwInMenuScreen(t, mem(0x0224735c, 0x2800), gs), false, 'no battle flag known: never');
 });

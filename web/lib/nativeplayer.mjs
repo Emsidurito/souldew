@@ -311,6 +311,8 @@ const audioInit = () => [
   { type: 'mode', mode: st.turboAudio },
   { type: 'paused', paused: st.paused },
   ...(audio.key ? [{ type: 'song', key: audio.key }] : []),
+  // (DS games: the ROM's sound archive is read for the turbo music – the mixer waits for it rather than speed music up)
+  ...(SYSTEM === 'nds' && !sdat.failed ? [{ type: 'synth-coming', on: true }] : []),
   { type: 'speed', ratio: Math.min(st.speed, MAX_SOUND_RATIO) },
 ];
 async function startAudio(rate) {
@@ -346,6 +348,11 @@ async function startAudio(rate) {
     audio.ctx.resume().catch(() => {});
     for (const m of audioInit()) tellAudio(m); // (the state may have changed while the module loaded)
     startSdat();
+    // (a new audio context – another sound rate – while the sound archive was read already: this mixer gets it too)
+    if (sdat.ready) {
+      tellAudio({ type: 'sdat-ready' });
+      sdatSong(audio.key);
+    }
   } catch (e) {
     st.log.push(`audio: ${e.message}`);
   }
@@ -360,7 +367,7 @@ function audioRate(rate) {
   startAudio(rate);
 }
 // DS games: the ROM's sound archive, read in a worker – the mixer synthesizes the song the game plays
-const sdat = { worker: null, ready: false };
+const sdat = { worker: null, ready: false, failed: false };
 const sdatSong = (key) => {
   const id = /^m(\d+)$/.exec(key || '')?.[1];
   if (sdat.ready && id) sdat.worker.postMessage({ type: 'pack', key, id: Number(id) });
@@ -375,14 +382,22 @@ function startSdat() {
     st.log.push(`sdat: ${e.message}`);
     return;
   }
-  sdat.worker.onerror = () => st.log.push('sdat: worker failed');
+  sdat.worker.onerror = () => {
+    st.log.push('sdat: worker failed');
+    sdat.failed = true;
+    tellAudio({ type: 'synth-coming', on: false }); // (no synthesized music after all: as before)
+  };
   sdat.worker.onmessage = (e) => {
     const m = e.data || {};
     if (m.type === 'ready') {
       sdat.ready = true;
       tellAudio({ type: 'sdat-ready' });
       sdatSong(audio.key);
-    } else if (m.type === 'none') st.log.push(`sdat: ${m.why}`);
+    } else if (m.type === 'none') {
+      st.log.push(`sdat: ${m.why}`);
+      sdat.failed = true;
+      tellAudio({ type: 'synth-coming', on: false });
+    }
     else if (m.type === 'pack' && m.pack) tellAudio({ type: 'sdat', key: m.key, pack: m.pack });
   };
   sdat.worker.postMessage({ type: 'rom', url: new URL(q.get('rom'), location.href).href });

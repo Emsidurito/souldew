@@ -426,6 +426,10 @@ export class TurboMixer {
     // appears, and in fast-forward it is the music – the real song at normal speed, never heard at 1× or not,
     // ahead of every recorded loop. Without it (other systems, unreadable archive) everything above applies.
     this.synth = null;
+    // the DS song synthesized from the ROM is on its way (the page says so – 'synth-coming'): while it isn't playable
+    // yet, "Music continues" stays quiet instead of letting the sped-up music through (the Gen 5 mod: Black 2's songs
+    // are known – shared/music5.mjs – and the 512 MB ROM's sound archive takes a moment to read, a new song's pack too)
+    this.synthComing = false;
     this.syn = { v: 0, t: 0, s: 0 };
     // What the mixer before this one handed over when the core rebuilt its sound (player.html: a new AudioContext after a
     // lost graphics context – Windows restarts its GPU process now and then): its song library, and the music that played
@@ -543,12 +547,18 @@ export class TurboMixer {
       if (this.turbo && m.ratio > 0) this.real = this.real ? this.real * 0.7 + m.ratio * 0.3 : m.ratio; // (measurement noise)
     } else if (m.type === 'song') {
       this.songKey(m.key ?? null);
+    } else if (m.type === 'synth-coming') {
+      this.synthComing = m.on !== false;
+      this.retarget();
     } else if (m.type === 'sdat-ready') {
       if (!this.synth) this.synth = new SdatSynth(this.sr, { gain: SYNTH_GAIN });
       if (this.key) this.synth.song(this.key);
+      this.retarget(); // (a song whose pack was here already plays now – nothing else would switch to it)
     } else if (m.type === 'sdat') {
       if (!this.synth) this.synth = new SdatSynth(this.sr, { gain: SYNTH_GAIN });
       this.synth.add(m.key, m.pack);
+      // (the pack of the song playing now, for a synth that wasn't told the song – one made after it changed: play it)
+      if (m.key === this.key && !this.synth.has(m.key)) this.synth.song(m.key);
       this.retarget();
     } else if (m.type === 'rom-track') {
       if (this.rom.add(m)) {
@@ -1265,7 +1275,8 @@ export class TurboMixer {
     // "original" is the game's own fast-forward sound, "mute" never lets it through. "music" plays what was recorded at
     // 1× – and with nothing of that for the song playing now, the game's own sped-up sound, as "original" (see the top);
     // only DeSmuME's skipping sound (noStream) is never heard: then the music that played last, or nothing
-    const sped = ff && this.mode === 'music' && !this.paused && !this.carry && !this.noStream;
+    // (the song is known and its synthesized version on the way: quiet until it plays, never the sped-up music)
+    const sped = ff && this.mode === 'music' && !this.paused && !this.carry && !this.noStream && !(this.synthComing && this.key);
     const quiet = ff && this.mode !== 'original' && !sped;
     let loop = quiet && this.mode === 'music' && !this.paused;
     if (loop && this.turbo && this.carry && this.voice !== this.carry && this.loop.v === 0) this.voice = this.carry;

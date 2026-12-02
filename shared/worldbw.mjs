@@ -58,13 +58,17 @@ const FACING = [DIR.N, DIR.S, DIR.W, DIR.E];
  * run with them – a game that isn't checked gets no overlay (souldew's rule for its own tables).
  */
 const GAMES = {
-  IREO: { id: 'black2_us', gameSystem: 0x021410f4, glb: 0x02143a0c },
+  // fieldMenu: the field menu's event callback (X: Bag, Trainer card, Save … on the touch screen, the field still on the
+  // top one) – measured: 0x0215A875 while it is open; a scene of the story runs others (Hugh's: 0x021537E1), the Bag
+  // screen 0x0215B50D (the field closed, the menu's event its return event)
+  IREO: { id: 'black2_us', gameSystem: 0x021410f4, glb: 0x02143a0c, fieldMenu: 0x0215a875 },
 };
 
 /** The offsets (swan's structs, each checked in the running game). */
 const OFF = {
   // GameSystem (at *g_GameSystem)
-  event: 0x18, // CurrentEvent: a script, a warp … (0: none)
+  event: 0x18, // CurrentEvent: a script, a warp, a menu … (0: none) – GameEvent { ReturnEvent, Callback +4, … }
+  eventCallback: 0x04,
   field: 0x20, // m_Field
   // Field
   fieldCamera: 0x10, // m_FieldCamera (FieldCamera: m_G3DCamera +0xC)
@@ -104,7 +108,8 @@ export function bwWorldTable(code) {
   const g = GAMES[String(code || '').toUpperCase()];
   if (!g) return null;
   return {
-    gen: 5, id: g.id, family: BW_FAMILY, fam: BW_FAM, gameSystem: g.gameSystem, glb: g.glb, foot: BW_FOOT, toward: 8, followers: null, screen: DS_SCREEN,
+    gen: 5, id: g.id, family: BW_FAMILY, fam: BW_FAM, gameSystem: g.gameSystem, glb: g.glb, fieldMenu: g.fieldMenu, foot: BW_FOOT, toward: 8, followers: null, screen: DS_SCREEN,
+    inBattle: null, // (addresses.json's battle flag, set by the overlay: bwInMenuScreen)
     rom: { sprites: 'a/0/4/8', spriteConfig: 'a/0/4/7', zones: 'a/0/1/2', matrices: 'a/0/0/9' },
   };
 }
@@ -225,6 +230,11 @@ export function bwReadFrame(t, read, ptr) {
   const s = read(ptr.gs + OFF.event, 12);
   if (!ok(s, 12)) return out;
   out.task = u32(s, 0);
+  // (the field menu is open: an event, but the field stays on the top screen and nothing moves – bwDrawable)
+  if (out.task && t.fieldMenu) {
+    const cb = read(out.task + OFF.eventCallback, 4);
+    out.menu = ok(cb, 4) && u32(cb, 0) === t.fieldMenu;
+  }
   if (u32(s, OFF.field - OFF.event) !== ptr.field) return out;
   const f = read(ptr.field + FIELD_RANGE[0], FIELD_RANGE[1]);
   const c = read(ptr.core + OFF.coreField, 0x18);
@@ -352,8 +362,29 @@ export function bwPlayer(t, r) {
   return { map: r.key, x: p.x, y: p.z, h: p.y, tx: p.tx, ty: p.tz, facing: FACING[p.facing], kind: MODEL_KIND[p.model] || 'walk', gender: p.gender };
 }
 
-/** Can partners be drawn now? The field runs (loaded, its status RUN) and no event holds the player (a script, a warp). */
-export const bwDrawable = (r) => !!r?.field && !!r.running && !r.task;
+/**
+ * Can partners be drawn now? The field runs (loaded, its status RUN) and no event holds the player (a script, a warp) –
+ * but for the field menu (X), with the field still on the top screen. (Walking up to a partner and pressing A, and the
+ * rock-paper-scissors picker, still wait for no event at all: `task`.)
+ */
+export const bwDrawable = (r) => !!r?.field && !!r.running && (!r.task || !!r.menu);
+
+/**
+ * Is the game in a menu screen of its own (the Bag, the party, the Pokédex … – the field closed for it, an event of
+ * the game's running), not a battle (addresses.json's battle flag) – read from the RAM mirror? `gs` the GameSystem the
+ * player was last seen with on the field (a reset makes another, or none). While it is, the partners see the player
+ * standing where they were (web/lib/worldbw.mjs sendState) instead of nowhere.
+ */
+export function bwInMenuScreen(t, read, gs) {
+  if (!t?.inBattle || !gs) return false;
+  const gp = read(t.gameSystem, 4);
+  if (!ok(gp, 4) || u32(gp, 0) !== gs) return false;
+  const e = read(gs + OFF.event, 4);
+  if (!ok(e, 4) || !u32(e, 0)) return false;
+  const b = read(t.inBattle.addr, 2);
+  if (!ok(b, 2)) return false;
+  return !t.inBattle.values.includes(u16(b, 0));
+}
 
 /**
  * The reading the picture on screen was drawn with (shared/worldds.mjs Displayed, for a field that runs every frame):

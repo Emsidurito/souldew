@@ -13,7 +13,7 @@ import { edgeArrow } from '/shared/together.mjs';
 import { measureTint, depthAt, parseDepth, depthMask, depthRects, depthPixel, dsFacedPartner, DS_SCREEN } from '/shared/worldds.mjs';
 import {
   bwWorldTable, bwPointers, bwWatchRanges, bwReadFrame, BwDisplayed as Displayed, billboard, project, bwPlayer, bwDrawable, bwMapKey,
-  bwAvatarSheets, bwAvatarFrame, bwDirFrames, bwZoneKeys, bwRestartDelay, BW_HEALTHY_MS, BW_TILE as DS_TILE,
+  bwAvatarSheets, bwAvatarFrame, bwDirFrames, bwZoneKeys, bwRestartDelay, bwInMenuScreen, BW_HEALTHY_MS, BW_TILE as DS_TILE,
 } from '/shared/worldbw.mjs';
 import { ART, HAND_ART, artSize } from '/lib/worldart.mjs';
 import { WORLD_CSS, drawBubble, createWorldUi } from '/lib/worldui.mjs';
@@ -46,6 +46,10 @@ export async function startBw(host, cfg, { entry, rom, code }) {
   const gfx = await loadGraphics(rom, t).catch((e) => (console.warn('shared world (Gen 5) sprites', e), null));
   if (!gfx?.avatars?.walk?.[0] || !gfx.zoneKeys) return none({ code, why: 'sprites' });
   t.zoneKeys = gfx.zoneKeys;
+  // (the battle flag souldew's live tracker reads: a menu screen is told apart from a battle by it)
+  const ib = entry.inBattle;
+  const hexN = (v) => (typeof v === 'string' ? parseInt(v, 16) : Number(v));
+  if (ib?.addr && Array.isArray(ib.inBattleValues)) t.inBattle = { addr: hexN(ib.addr), values: ib.inBattleValues.map(hexN) };
   return supervise(host, t, gfx);
 }
 
@@ -225,6 +229,7 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
   const awayLog = []; // (diagnostics: on the field ⇄ away)
   let lastA = null; // (diagnostics: the last A press and what came of it)
   let lastOnField = null;
+  let seenOnField = null; // { me, gs }: the player on the field, last seen (a menu screen keeps them there for the partners)
   let tint = [1, 1, 1]; // the field's light on its billboards (measureTint), applied to everything drawn
   // the map in front (shared/worldds.mjs depthMask): the DS's 3D depth in the rectangles named, with every picture
   let depthNext = null; // (arrived, for the picture whose bytes come next)
@@ -237,7 +242,7 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
   const ui = createWorldUi({
     host, layer, screen: DS_SCREEN, getCfg: () => cfg,
     anchor: (slot) => shownAt.get(slot) || null,
-    canModal: () => bwDrawable(shown),
+    canModal: () => bwDrawable(shown) && !shown?.task, // (not over the field menu)
     onClosed: () => aPress.swallow(), // (the A that chose doesn't open it again)
   });
 
@@ -730,6 +735,9 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
     // seen wherever we stand in the field – also while a menu or a message is open here; not in a battle (there is no
     // field then), nor while the field isn't running (a map loading), nor on a rail (bwPlayer: null)
     const onField = !!me && !!r?.running;
+    // in a menu screen of the game's (the Bag, the party …): still there for the partners, standing where last seen
+    if (onField) seenOnField = { me, gs: ptr?.gs || 0 };
+    const standing = !onField && !!seenOnField && bwInMenuScreen(t, mirror, seenOnField.gs);
     // (diagnostics: every switch between on the field and away, with the reading that made it)
     if (onField !== lastOnField) {
       lastOnField = onField;
@@ -740,7 +748,8 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
     const gameLead = null; // (the game walks no Pokémon behind you)
     // (age: how long ago the picture this reading belongs to showed – the play view stamps the state with that moment)
     const age = Math.max(0, Math.min(200, performance.now() - (clock.t ?? performance.now())));
-    host.post({ type: 'emu-world', st: onField ? { ...me, fam: t.fam } : { hidden: true, fam: t.fam }, size: null, drawn: cfg.enabled && bwDrawable(shown), near, age, gameLead });
+    const st = onField ? { ...me, fam: t.fam } : standing ? { ...seenOnField.me, fam: t.fam } : { hidden: true, fam: t.fam };
+    host.post({ type: 'emu-world', st, size: null, drawn: cfg.enabled && bwDrawable(shown), near, age, gameLead });
   }
 
   // ---- walking up to a partner ------------------------------------------------------------------------------------------

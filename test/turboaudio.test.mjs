@@ -1624,3 +1624,29 @@ test('3DS own fast-forward sound: the game’s own sound goes on – no loop of 
   assert.ok(off(out, (i) => out.sped[i]) < 1e-6, 'the host’s sped-up sound, sample for sample');
   assert.equal(m.carry, null, 'no loop found in the fast-forward recording');
 });
+
+test('a DS song whose synthesized version is on its way (synth-coming): quiet in "Music continues", not the sped-up music – the Gen 5 mod', () => {
+  // (Black 2: the song is known – shared/music5.mjs – and the ROM's sound archive takes a moment to read; the sped-up
+  // music came through until the synth played, and stayed when nothing switched over)
+  const m = new TurboMixer(SR, { seconds: 30 });
+  m.command({ type: 'synth-coming', on: true });
+  m.command({ type: 'song', key: 'm1104' });
+  feed(m, tune(), 0, 2);
+  m.command({ type: 'speed', ratio: 4 });
+  const f = tune({ seed: 9 });
+  feed(m, sped(f, 4), 0, 0.5); // (the fade out)
+  const during = feed(m, sped(f, 4), 0.5 * SR, 1);
+  assert.ok(rms(during) < 1e-3, 'quiet while the synthesized song is on its way');
+  assert.notEqual(m.playing().src, 'game');
+  // no synth after all (the archive couldn't be read): as before – the game's own sped-up sound
+  m.command({ type: 'synth-coming', on: false });
+  feed(m, sped(f, 4), 2 * SR, 0.5);
+  assert.equal(m.playing().src, 'game');
+  // without synth-coming (every other game, or a song souldew doesn't know): unchanged
+  const plain = new TurboMixer(SR, { seconds: 30 });
+  plain.command({ type: 'song', key: 'm1104' });
+  feed(plain, tune(), 0, 2);
+  plain.command({ type: 'speed', ratio: 4 });
+  feed(plain, sped(f, 4), 0, 1);
+  assert.equal(plain.playing().src, 'game');
+});
