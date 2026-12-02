@@ -18,6 +18,7 @@
 // Garbage in RAM (a hack with another layout) gives null, never throws.
 
 import { shiftEntry } from './romwram.mjs';
+import { gen5MusicInfo } from '../music5.mjs';
 
 const hex = (v) => (typeof v === 'string' ? parseInt(v, 16) : Number(v));
 const u16le = (b, o) => b[o] | (b[o + 1] << 8);
@@ -747,7 +748,7 @@ export function readMusicInfo(maps, entry, read, ctx = {}) {
   try {
     if (typeof read !== 'function') return null;
     const m = mapEntryFor(maps, entry);
-    if (!m) return ctrMusicInfo(entry, read, ctx);
+    if (!m) return gen5MusicInfo(entry, read) || ctrMusicInfo(entry, read, ctx); // (gen5MusicInfo: the Gen 5 mod)
     const r = readLocation(maps, entry, read);
     const music = r && m.musicTable ? maps.tables?.gen4Music?.[m.musicTable]?.[r.map] : null;
     const song = readSong(m, read);
