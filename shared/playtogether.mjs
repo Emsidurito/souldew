@@ -22,6 +22,7 @@
 //    a state is only resumed while the battery save on disk is still the one it was taken with, so an older state can
 //    never roll newer progress back.
 import { linkUnavailable, sameLinkSystem } from './link.mjs';
+import { systemGeneration } from './romid.mjs';
 
 /** Systems a Play together game can be on – the ones the link host runs (no 3DS link yet). */
 export const TOGETHER_SYSTEMS = ['gb', 'gbc', 'gba', 'nds'];
@@ -51,7 +52,7 @@ const WORLD_FAMILY = {
  */
 export function gameInfo(game, catalogGame = null) {
   const sys = String(game?.system || catalogGame?.system || '');
-  const gen = Number(catalogGame?.generation) || { gb: 1, gbc: 2, gba: 3, nds: 4, '3ds': 6 }[sys] || null;
+  const gen = Number(catalogGame?.generation) || systemGeneration(sys, game?.code) || null; // (a DS game by its code: French White is Gen 5)
   const hack = game?.hackId || game?.hackName ? String(game.hackName || game.hackId).slice(0, 60) : null;
   return { id: catalogGame?.id || game?.id || null, root: catalogGame?.variantOf || catalogGame?.id || game?.id || null, gen, system: sys || null,
     hack, code: String(game?.code || '').slice(0, 8) || null, quetzal: linkUnavailable(game) === 'hack' };

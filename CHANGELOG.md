@@ -40,6 +40,12 @@
   Seafloor Cavern and the Cave of Origin: when the game hasn't set the map souldew usually reads, that read as
   Littleroot Town. souldew now takes the place from the game's own save data then (the version without an update), or
   shows no place rather than a wrong one. (Not yet tried in those two caves themselves.)
+- **Black/White and Black 2/White 2 in French, Spanish, Italian, Japanese and Korean (#87).** These editions weren't
+  in souldew's game list: no name, no cover, and a run of one was handled like a Diamond/Pearl game – places got
+  wrong names (Route 1 showed as "Pokémon League"), items and legendaries those of the wrong generation. Now they're
+  recognised like the English and German ones (Korean Black 2/White 2 without a cover), and a DS game souldew doesn't
+  know is told apart by its game code. In these editions your team is also no longer mistaken for an opponent's party
+  that a battle left behind in the game's memory.
 
 ## 3.0.2
 

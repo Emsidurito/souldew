@@ -14,7 +14,7 @@ import { storageReport, cleanStorage, CLEANABLE } from './lib/storage.mjs';
 import { writeFileAtomic, httpError, safeFileName, safeJoin, realInside, logLine, readRange } from './lib/fsutil.mjs';
 import { detectJava, uprStatus, installUpr, runBridge, inspectRom, javaDiagnostics, missingToolNow } from './lib/toolchain.mjs';
 import { preparePatchedRom, KNOWN_PATCHES } from './lib/roms.mjs';
-import { ROM_EXTENSIONS, PATCH_EXTENSIONS, isCtrExt, matchCatalog } from '../shared/romid.mjs';
+import { ROM_EXTENSIONS, PATCH_EXTENSIONS, isCtrExt, matchCatalog, dsGeneration } from '../shared/romid.mjs';
 import { ALL_SLOTS, slotsOf, runMode } from '../shared/slots.mjs';
 import { scanLibrary, catalog, loadFile, importFiles, removeStaleParts, uploadTarget, resolveId, discoverRoms, approvedFolder, placeUploadedZip, unpackLibraryZip, MAX_CTR_BYTES, setRomHack, removeCtrUpdate } from './lib/library.mjs';
 import { freeBytes } from './lib/zip.mjs';
@@ -1392,7 +1392,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     }
     // (missingTool: the game may be fine – Java or the randomizer is what's missing, the UI says so instead of "this
     // game can't be randomized"; the generation picks the trial run's values)
-    info = await inspectRom(patched.path, { gen: matchCatalog({ crc: patched.crc, ...patched.header }, catalog())?.game?.generation || null });
+    info = await inspectRom(patched.path, { gen: matchCatalog({ crc: patched.crc, ...patched.header }, catalog())?.game?.generation || (patched.system === 'nds' ? dsGeneration(patched.header?.code) : null) || null });
     // another shiny rate: Gen 3–5 originals whose shiny check is where it should be (server/lib/shiny.mjs)
     const shiny = shinySupport(patched.path, { original: isOriginalRom(patched, patchId) });
     return { patched: { crc: patched.crc, baseCrc: patched.baseCrc, size: patched.size, header: patched.header, patchName: patched.patchName, system: patched.system }, info, shiny, log };
@@ -2466,6 +2466,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         const bundled = join(WEB_DIR, 'assets', 'covers', `${cover[1]}.png`);
         if (existsSync(bundled)) return serveFile(res, bundled, { 'Cache-Control': 'public, max-age=86400' });
         const g = (catalog().games || []).find((x) => x.id === cover[1]);
+        // (a language release without a box art of its own – Korean Black 2: its main game's)
+        const base = !g?.cover && g?.variantOf ? join(WEB_DIR, 'assets', 'covers', `${g.variantOf}.png`) : null;
+        if (base && existsSync(base)) return serveFile(res, base, { 'Cache-Control': 'public, max-age=86400' });
         if (!g?.cover) return send(res, 404, 'no cover');
         return serveCached(res, join(CACHE_DIR, 'covers', `${cover[1]}.png`), g.cover);
       }

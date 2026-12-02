@@ -6,6 +6,8 @@
 // A digest only holds what the run doc really records (catches, deaths with their killer, badges, the run's end,
 // evolutions, cheats, the last live party), so every achievement here is one the app can actually detect.
 
+import { systemGeneration } from './romid.mjs';
+
 /** National dex ranges by generation – the "regional" dexes of the games souldew plays. */
 export const GENERATIONS = [
   { gen: 1, region: 'Kanto', from: 1, to: 151 },
@@ -202,7 +204,7 @@ export function digestRun(manifest, entries, slot, opts = {}) {
   const badges = imported ? Object.keys(badgeAt).length : Math.max(lives[me]?.badges || 0, ...Object.keys(badgeAt).map(Number), 0);
   return {
     id: str(manifest?.id, 16), name: str(manifest?.name, 80), mode, players: slots.length, me, names,
-    gameId: str(game.id || manifest?.base?.gameId, 60) || null, gen: opts.gen || num(game.generation) || { gb: 1, gbc: 2, gba: 3, nds: 4, '3ds': 6 }[game.system] || null,
+    gameId: str(game.id || manifest?.base?.gameId, 60) || null, gen: opts.gen || num(game.generation) || systemGeneration(game.system, game.code) || null,
     randomized: manifest?.randomizer ? manifest.randomizer.enabled !== false : false, hack: !!(manifest?.patch || game.hackId || game.hackName),
     // a game with a higher shiny rate (shared/shiny.mjs): its shinies fill the Pokédex but earn no shiny trophies
     shinyBoost: !!manifest?.shiny?.rate && manifest.shiny.rate !== 8192,
