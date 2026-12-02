@@ -17,6 +17,10 @@
   has to run without the graphics card, souldew now says so plainly – when it switches, when it runs slowly and when it
   stops – and leads you to the Azahar app for 3DS games (Settings › Games › Emulators), which plays the same games with
   live tracking and can use the graphics card with OpenGL.
+- **Omega Ruby/Alpha Sapphire: no more "Littleroot Town" on the place sign where you aren't.** It showed up in
+  Seafloor Cavern and the Cave of Origin: when the game hasn't set the map souldew usually reads, that read as
+  Littleroot Town. souldew now takes the place from the game's own save data then (the version without an update), or
+  shows no place rather than a wrong one. (Not yet tried in those two caves themselves.)
 
 ## 3.0.2
 
