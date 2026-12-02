@@ -46,6 +46,9 @@
   recognised like the English and German ones (Korean Black 2/White 2 without a cover), and a DS game souldew doesn't
   know is told apart by its game code. In these editions your team is also no longer mistaken for an opponent's party
   that a battle left behind in the game's memory.
+- **Illusion no longer gives itself away (Zorua, Zoroark – Black/White, Black 2/White 2, #83).** The battle panel
+  showed the real Pokémon while the game still showed its disguise. Now the panel shows the Pokémon it pretends to be
+  until a hit breaks the disguise – and if it kills one of yours, the real one is recorded as the killer.
 
 ## 3.0.2
 

@@ -1591,7 +1591,8 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
   // auto-death: `m` (filed under `area`) fell – with the opponent of the battle as its cause
   const deathOf = (area, m) => {
     const name = m.nickname || { species: m.species };
-    const foe = fight?.enemy?.species ? fight.enemy : null;
+    // (an opponent in disguise – Illusion, Gen 5: readLiveBattle's `real` – is recorded as what it really is)
+    const foe = fight?.enemy?.species ? (fight.enemy.real?.species ? { ...fight.enemy, ...fight.enemy.real } : fight.enemy) : null;
     const kind = fight?.kind === 'trainer' ? msg('cause.trainer', 'trainer battle') : msg('cause.wild', 'wild battle');
     // where it fell: the place sign read with this snapshot (play view → snap.here) – or, when it is seen only once the
     // battle is over (its party tells), where that battle was: the player may have walked on (#79)
