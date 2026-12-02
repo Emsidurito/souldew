@@ -224,6 +224,102 @@ async function clip({ world, log, sleep, out, wins, gameRect, ds, hold }) {
  * to out/motion.json. --capture: A's picture as shown (game + overlay, one image per animation frame) during the
  * side-by-side walk, as out/smooth-A.mp4.
  */
+/**
+ * --soak <seconds>: every player walks, turns and presses buttons at random for that long (the Gen 5 mod's check –
+ * nothing may break while playing). Every few seconds each page's overlay is read: it must stay supported and never
+ * turn itself off (`failed`); partners on the same map must be drawn while the field is free. Midway C switches Shared
+ * World off and on again; then A saves in the game (X › Save) with the partners on screen – the run's save must change.
+ * Writes soak.json; exits 1 when a check fails.
+ */
+async function soak({ world, hold, ev, log, sleep, out, profiles, runId, shot, seconds }) {
+  const rnd = (n) => Math.floor(Math.random() * n);
+  const DIRS = ['up', 'down', 'left', 'right'];
+  const t0 = Date.now();
+  const end = t0 + seconds * 1000;
+  const report = { seconds, samples: 0, failed: [], unsupported: [], drawnWhenFree: 0, missingWhenFree: 0, notes: [], perPage: profiles.map(() => ({ drawable: 0, sawPartners: 0, maxNear: 0 })) };
+  const check = async () => {
+    report.samples++;
+    for (const [i] of profiles.entries()) {
+      const s = await world(i).catch(() => null);
+      if (!s) continue;
+      if (s.failed) report.failed.push({ page: i, at: Date.now() - t0, failed: s.failed });
+      if (!s.supported) report.unsupported.push({ page: i, at: Date.now() - t0 });
+      const p = report.perPage[i];
+      if (s.drawable) p.drawable++;
+      const here = Object.values(s.partners || {}).filter((x) => x.s && !x.s.hidden && x.s.map === s.local?.map);
+      if (here.length) p.sawPartners++;
+      p.maxNear = Math.max(p.maxNear, Object.keys(s.drawn || {}).length);
+      // (a partner on this map, the field free, Shared World on: drawn, unless off the picture)
+      if (s.enabled && s.drawable && here.length) {
+        const onPic = here.filter((x) => x.pos);
+        if (Object.keys(s.drawn || {}).length || !onPic.length) report.drawnWhenFree++;
+        else report.missingWhenFree++;
+      }
+    }
+  };
+  const toggle = (i) => ev(i, `(() => { const b = document.querySelector('.world-toggle input'); if (b) b.click(); return !!b; })()`).catch(() => false);
+  const saveSha = async (i) => {
+    const r = await fetch(`${profiles[i].base}/api/runs/${runId}/save/${['p1', 'p2', 'p3', 'p4'][i]}`, { headers: { 'x-soullink': '1' } }).catch(() => null);
+    if (!r?.ok) return null;
+    return (await import('node:crypto')).createHash('sha1').update(Buffer.from(await r.arrayBuffer())).digest('hex');
+  };
+  let toggled = false;
+  let saved = false;
+  let lastCheck = 0;
+  let n = 0;
+  while (Date.now() < end) {
+    const i = n++ % profiles.length;
+    const r = rnd(10);
+    if (r < 6) for (let k = 0, d = DIRS[rnd(4)], m = 1 + rnd(3); k < m; k++) await hold(i, [d], 180);
+    else if (r < 7) await hold(i, [DIRS[rnd(4)]], 40); // (a turn on the spot)
+    else if (r < 8) await hold(i, ['a'], 100);
+    else await hold(i, ['b'], 100); // (closes a message or the partner menu)
+    if (Date.now() - lastCheck > 4000) {
+      lastCheck = Date.now();
+      await check();
+    }
+    const done = (Date.now() - t0) / (seconds * 1000);
+    if (!toggled && done > 0.33 && profiles.length > 2) {
+      toggled = true;
+      report.notes.push({ at: Date.now() - t0, toggleOff: await toggle(2) });
+      await sleep(4000);
+      await check();
+      report.notes.push({ at: Date.now() - t0, toggleOn: await toggle(2), cOverlay: (await world(2))?.enabled });
+    }
+    if (!saved && done > 0.66) {
+      saved = true;
+      for (let k = 0; k < 4; k++) await hold(0, ['b'], 100);
+      await sleep(600);
+      const before = await saveSha(0);
+      // X opens the menu (the touch screen's icons), the first press of a direction shows the cursor on Bag, down again
+      // is Save; A, then A for "Yes" (and "overwrite?"), and the "saved" message
+      await hold(0, ['x'], 120);
+      await sleep(900);
+      await hold(0, ['down'], 120);
+      await sleep(400);
+      await hold(0, ['down'], 120);
+      await sleep(400);
+      await hold(0, ['a'], 120);
+      await sleep(1500);
+      for (let k = 0; k < 3; k++) { await hold(0, ['a'], 120); await sleep(1500); }
+      await sleep(6000);
+      await shot('soak-saved', 0, true);
+      for (let k = 0; k < 3; k++) { await hold(0, ['b'], 120); await sleep(500); }
+      await sleep(8000); // (the app writes the run's save a few seconds after the game did)
+      const after = await saveSha(0);
+      report.notes.push({ at: Date.now() - t0, save: { before, after, changed: !!before && !!after && before !== after } });
+      await check();
+    }
+  }
+  await check();
+  for (const [i] of profiles.entries()) await shot('soak-end', i, true);
+  const saveNote = report.notes.find((x) => x.save);
+  report.ok = !report.failed.length && !report.unsupported.length && !!saveNote?.save.changed && report.missingWhenFree <= Math.max(2, report.drawnWhenFree * 0.05);
+  writeFileSync(join(out, 'soak.json'), JSON.stringify(report, null, 1));
+  log('soak', JSON.stringify(report));
+  if (!report.ok) process.exitCode = 1;
+}
+
 async function smooth({ world, hold, emu, ev, log, sleep, until, out, profiles, setKeys, isDs }) {
   const { report } = await import('./world-motion.mjs');
   if (opt('lead')) {
@@ -1318,6 +1414,12 @@ async function main() {
     if (args.includes('--together')) {
       await together({ world, hold, shot, log, sleep, until, out, ev, profiles, runId, emu, wins, gameRect });
       finish(0);
+      return;
+    }
+
+    if (opt('soak')) {
+      await soak({ world, hold, ev, log, sleep, out, profiles, runId, shot, seconds: Number(opt('soak')) || 300 });
+      finish(process.exitCode || 0);
       return;
     }
 
