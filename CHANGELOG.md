@@ -50,6 +50,11 @@
   After about a minute and a half of any battle, souldew took it to be over – the "not caught, mark the area?"
   question came up in the middle of the fight and the battle panel emptied. Now souldew recognises the battle itself in
   these editions too and follows it to its real end, however long you take.
+- **"Music continues" in Black/White and Black 2/White 2 (English editions, #85).** Fast-forwarding mostly played the
+  game's sped-up sound, because souldew couldn't tell which song was playing. Now it reads the song from the game –
+  battle music included – and keeps it going at its normal speed and pitch from the game's own music, as in
+  HeartGold/SoulSilver, even for a song you haven't heard yet. Diamond/Pearl/Platinum and the other languages behave
+  as before.
 - **Illusion no longer gives itself away (Zorua, Zoroark – Black/White, Black 2/White 2, #83).** The battle panel
   showed the real Pokémon while the game still showed its disguise. Now the panel shows the Pokémon it pretends to be
   until a hit breaks the disguise – and if it kills one of yours, the real one is recorded as the killer.

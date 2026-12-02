@@ -737,11 +737,30 @@ export function readLocation(maps, entry, read, ctx = {}) {
   }
 }
 
+/**
+ * Where the song number is: `musicAddr`, or at the end of a pointer chain `musicPtr` ([static pointer, offset …, offset
+ * of the number] – Black/White, Black 2/White 2 keep their sound data in the heap, a static pointer leads there), or null.
+ */
+function songAddr(m, read) {
+  if (m.musicAddr) return hex(m.musicAddr);
+  if (!Array.isArray(m.musicPtr) || m.musicPtr.length < 2) return null;
+  let a = hex(m.musicPtr[0]);
+  for (let i = 1; i < m.musicPtr.length; i++) {
+    const b = read(a, 4);
+    if (!ok(b, 4)) return null;
+    const p = u32le(b, 0);
+    if (p < 0x02000000 || p >= 0x02400000) return null; // (not set up yet: the title screen, a game still booting)
+    a = p + hex(m.musicPtr[i]);
+  }
+  return a;
+}
+
 /** The song number the game keeps in RAM ('m<id>'), or null: no address, nothing reads, no music, out of range. */
 function readSong(m, read) {
-  if (!m.musicAddr) return null;
+  const at = songAddr(m, read);
+  if (at === null) return null;
   const n = m.musicSize === 2 ? 2 : 1;
-  const b = read(hex(m.musicAddr), n);
+  const b = read(at, n);
   if (!ok(b, n)) return null;
   const v = n === 2 ? u16le(b, 0) : b[0];
   if (!v || v === (n === 2 ? 0xffff : 0xff)) return null;
