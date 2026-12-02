@@ -25,9 +25,13 @@ Qué se ve: tus compañeros andando, corriendo, en bici o surfeando por tu mapa,
 su nombre encima, los emoticonos, el menú al acercarte y pulsar A, y piedra-papel-tijera. En el exterior os veis aunque
 estéis en zonas distintas (una ciudad y la ruta de al lado); en un edificio, solo dentro del mismo.
 
-Límites de esta versión: Blanco 2 todavía no (nadie lo ha probado con el mod); no hay Pokémon siguiéndoos; en los
-puentes y caminos curvos de Negro 2 (donde el personaje no va por casillas) el compañero que esté ahí no se dibuja hasta
-que sale.
+Límites de esta versión:
+- Blanco 2 todavía no (nadie lo ha probado con el mod).
+- No hay Pokémon siguiéndoos.
+- En los puentes y caminos curvos de Negro 2 (donde el personaje no va por casillas), el compañero que esté ahí no se
+  dibuja hasta que sale.
+- Un compañero detrás de un edificio o un árbol se ve por encima en vez de quedar tapado: el emulador de souldew no da
+  la profundidad de la imagen en Negro 2 (en Platino sí). Tu propio personaje sí lo tapa.
 
 **Volver a la app oficial:** instala souldew desde [su página](https://github.com/souldewapp/souldew/releases/latest).
 Una versión oficial siempre se instala encima del mod sin perder nada.
