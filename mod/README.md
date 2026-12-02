@@ -22,7 +22,10 @@ de la derecha): se activa y desactiva por run, cuando quieras.
 la app oficial.
 
 Qué se ve: tus compañeros andando, corriendo, en bici o surfeando por tu mapa, con su propio personaje (Nate o Rosa),
-su nombre encima, los emoticonos, el menú al acercarte y pulsar A, y piedra-papel-tijera. En el exterior os veis aunque
+su nombre encima, los emoticonos, el menú al acercarte y pulsar A, y piedra-papel-tijera. También con el menú X abierto; y
+mientras uno mira la mochila (o el equipo…), los demás le siguen viendo quieto en su sitio. En las ventanitas de las
+partidas de los demás también se ven los compañeros. Con «Audio en turbo: La música sigue», la música suena a su
+velocidad normal al acelerar. En el exterior os veis aunque
 estéis en zonas distintas (una ciudad y la ruta de al lado); en un edificio, solo dentro del mismo.
 
 Límites de esta versión:
