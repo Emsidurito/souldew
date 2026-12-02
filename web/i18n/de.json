@@ -4729,6 +4729,11 @@
   "feed.clockSolo": "Spieluhr: {offset}",
   "linkplay.restartedMine": "Dein Spiel ist von deinem letzten Speicherstand im Spiel neu gestartet, damit dein Partner dich im Union-Raum sieht. Wähle „Weiter“ und geh wieder dorthin. Speichere vor dem nächsten Link im Spiel – dann geht nichts verloren.",
   "linkplay.restartedOther": "Das Spiel von {name} ist für den Link von seinem letzten Speicherstand neu gestartet – gib {name} einen Moment, um zurück in den Union-Raum zu kommen.",
+  "new.checkAgain": "Erneut prüfen",
+  "new.checkMemory": "Dem Randomizer ist beim Prüfen des Spiels der Speicher ausgegangen. Schließ andere Programme und prüf erneut.",
+  "new.checkTimeout": "Das Prüfen des Spiels für den Randomizer hat zu lange gedauert – vielleicht war der Computer gerade beschäftigt. Prüf erneut; andere Programme zu schließen hilft.",
+  "new.unreadable": "Der Randomizer kann diese Kopie des Spiels nicht lesen – eine Version oder Sprache, die er nicht kennt, oder eine veränderte oder beschädigte Datei. Du kannst trotzdem einen normalen SoulLink spielen.",
+  "new.unreadableSolo": "Der Randomizer kann diese Kopie des Spiels nicht lesen – eine Version oder Sprache, die er nicht kennt, oder eine veränderte oder beschädigte Datei. Du kannst den Nuzlocke trotzdem ohne Randomizer spielen.",
   "play.nativeFellBack": "Läuft im Browser-Emulator",
   "play.nativeFellBackText": "Der schnelle Player konnte dieses Spiel nicht starten, deshalb ist Vorspulen diesmal langsamer. Beim nächsten Start versucht souldew es wieder mit dem schnellen Player.",
   "restart.offerSlow": "souldew hat nicht rechtzeitig geantwortet. Versuch es noch einmal – dein alter Run bleibt, wie er ist."

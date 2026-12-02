@@ -4729,6 +4729,11 @@
   "feed.clockSolo": "Orologio del gioco: {offset}",
   "linkplay.restartedMine": "Il tuo gioco è ripartito dal tuo ultimo salvataggio nel gioco, così il tuo partner ti vede nella Sala Unione. Scegli «Continua» e torna lì. Salva nel gioco prima del prossimo link: così non perdi nulla.",
   "linkplay.restartedOther": "Il gioco di {name} è ripartito dal suo ultimo salvataggio per il link: dagli un momento per tornare nella Sala Unione.",
+  "new.checkAgain": "Controlla di nuovo",
+  "new.checkMemory": "Il randomizer ha esaurito la memoria mentre controllava il gioco. Chiudi altri programmi e controlla di nuovo.",
+  "new.checkTimeout": "Il controllo del gioco per il randomizer ha richiesto troppo tempo – forse il computer era solo occupato. Controlla di nuovo; chiudere altri programmi aiuta.",
+  "new.unreadable": "Il randomizer non riesce a leggere questa copia del gioco – una versione o una lingua che non conosce, oppure un file modificato o danneggiato. Puoi comunque giocare un SoulLink normale.",
+  "new.unreadableSolo": "Il randomizer non riesce a leggere questa copia del gioco – una versione o una lingua che non conosce, oppure un file modificato o danneggiato. Puoi comunque giocare il Nuzlocke senza randomizer.",
   "play.nativeFellBack": "In esecuzione nell’emulatore del browser",
   "play.nativeFellBackText": "Il lettore veloce non è riuscito ad avviare questo gioco, quindi questa volta l’avanzamento veloce è più lento. Al prossimo avvio souldew riprova con il lettore veloce.",
   "restart.offerSlow": "souldew non ha risposto in tempo. Riprova: la tua vecchia run resta com’è."

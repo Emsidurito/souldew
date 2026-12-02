@@ -15,6 +15,11 @@
   slower and nothing said why. Now a short note says so (the next start tries the fast player again), with “Save
   diagnostics” right there, and the diagnostics name the reason. If the fast player couldn't even be reached, the game
   used to stay black; now it starts in the browser emulator as well.
+- **When the randomizer switch is greyed out, souldew says why (#78).** “This game can't be randomized” stood for
+  several different things. Now the new-run assistant tells them apart: if checking the game took too long or ran out
+  of memory (a busy or slower computer), it says so and offers “Check again”; if the randomizer can't read your copy of
+  the game (a release or language it doesn't know, or a changed or damaged file), it says that. “Save diagnostics” now
+  keeps the reason too.
 - **DS screens side by side: the battle helper scrolls again (#99).** With the panel under the game, the battle
   helper was cut off after a few lines – the matchups and your team's check were out of reach, with nothing to
   scroll. Now every part of the panel scrolls on its own when it doesn't fit.
