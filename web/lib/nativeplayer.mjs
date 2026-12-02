@@ -1261,4 +1261,5 @@ function startLinked(status, save) {
   addEventListener('pagehide', () => fetch('/api/native/stop', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', 'x-soullink': '1' }, body: JSON.stringify({ id: st.id }) }).catch(() => {}));
   startPump();
 }
-start();
+// (a start that throws – the server unreachable – goes to the browser emulator too, instead of a black player)
+start().catch((e) => fail(`${t('native.noStart', 'The game didn’t start in the fast player.')} (${String(e?.message || e).slice(0, 200)})`));

@@ -55,10 +55,13 @@ html.platform-linux .frame.rail-folded.app-native .rail-open ~ .main .session.fu
 /* at the bottom: the sections side by side, as tall as the dock (each scrolls on its own); the row scrolls sideways */
 .dock.bottom { flex-direction: row; align-items: stretch; overflow-x: auto; overflow-y: hidden; }
 .dock.bottom .dock-sec { height: 100%; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; }
+/* what's in a section keeps its own height and the section scrolls (#99): a part that clips its overflow (the battle
+   helper, a card) would otherwise shrink to the 196 px and cut off what doesn't fit, with nothing to scroll */
+.dock.bottom .dock-sec:not(.partners) > * { flex-shrink: 0; }
 .dock.bottom .dock-sec.place { width: 260px; gap: 8px; }
 .dock.bottom .dock-sec.battle { width: 300px; }
-.dock.bottom .dock-sec.team { flex: 1 1 0; min-width: 300px; overflow: hidden; }
-.dock.bottom .dock-sec.team .dock-screen { flex: 1; min-height: 0; padding: 8px 10px 6px; }
+.dock.bottom .dock-sec.team { flex: 1 1 0; min-width: 300px; }
+.dock.bottom .dock-sec.team .dock-screen { flex: 1 0 auto; padding: 8px 10px 6px; }
 .dock.bottom .dock-sec.partners { overflow: hidden; flex: 0 1 auto; min-width: 0; }
 .dock.bottom .dock-head { min-height: 28px; }
 .dock.bottom .dock-title { flex-direction: row; align-items: baseline; gap: 8px; }

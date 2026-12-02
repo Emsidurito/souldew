@@ -232,3 +232,19 @@ test('the partners\' video stays at the picture\'s own size (no extra upload fro
   assert.doesNotMatch(info, /sl-groups-variant|gchain|gcard/, 'the chain look is gone');
   assert.match(info, /class=\$\{`gtable n\$\{slots\.length\}`\}/);
 });
+
+test('bottom dock (#99): every section scrolls – nothing in it shrinks to the dock\'s height and clips', () => {
+  const css = readFileSync(new URL('../web/playdock.css', import.meta.url), 'utf8');
+  // each section is as tall as the dock and scrolls on its own …
+  assert.match(css, /\.dock\.bottom \.dock-sec \{ height: 100%; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; \}/);
+  // … and what's in it keeps its own height: the battle helper (overflow: hidden, so a flex item may shrink to 0) used
+  // to be squeezed to ~170 px and cut off, with no scrollbar (side-by-side DS screens)
+  assert.match(css, /\.dock\.bottom \.dock-sec:not\(\.partners\) > \* \{ flex-shrink: 0; \}/);
+  assert.match(readFileSync(new URL('../web/session-info.css', import.meta.url), 'utf8'), /\.battle \{[^}]*overflow: hidden/);
+  // the team's screen fills a short section, grows with a long one (the section scrolls) – no section clips any more
+  assert.match(css, /\.dock\.bottom \.dock-sec\.team \{ flex: 1 1 0; min-width: 300px; \}/);
+  assert.match(css, /\.dock\.bottom \.dock-sec\.team \.dock-screen \{ flex: 1 0 auto;/);
+  assert.doesNotMatch(css, /\.dock\.bottom \.dock-sec\.team \{[^}]*overflow: hidden/);
+  // the partners' tiles still size to the dock's height (they never scroll)
+  assert.match(css, /\.dock\.bottom \.dock-sec\.partners \{ overflow: hidden;/);
+});

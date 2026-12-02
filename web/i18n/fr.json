@@ -4721,10 +4721,20 @@
   "common.ok": "OK",
   "ctr.noPictureTitle": "Aucune image du jeu 3DS",
   "ctr.noPicture": "Aucune image du jeu 3DS n’arrive dans souldew. Un logiciel de sécurité avec « protection web » ou « analyse HTTPS » peut bloquer la connexion de souldew sur cet ordinateur – ajoute-y une exception pour souldew, puis relance le jeu.",
+  "err.dialogText": "Une fenêtre a rencontré un problème et a été fermée. Tes runs et tes jeux n’ont rien.",
+  "err.dialogTitle": "Ça n’a pas marché",
   "feed.clock": "a réglé l’horloge du jeu sur {offset} pour tout le monde",
   "feed.clockOff": "a remis l’horloge du jeu à l’heure de l’ordinateur pour tout le monde",
   "feed.clockOffSolo": "Horloge du jeu remise à l’heure de l’ordinateur",
   "feed.clockSolo": "Horloge du jeu : {offset}",
   "linkplay.restartedMine": "Ton jeu a redémarré depuis ta dernière sauvegarde en jeu, pour que ton partenaire te voie au Club Union. Choisis « Continuer » et retournes-y. Sauvegarde dans ton jeu avant le prochain link – ainsi rien n’est perdu.",
-  "linkplay.restartedOther": "Le jeu de {name} a redémarré depuis sa dernière sauvegarde pour le link – laisse-lui un moment pour revenir au Club Union."
+  "linkplay.restartedOther": "Le jeu de {name} a redémarré depuis sa dernière sauvegarde pour le link – laisse-lui un moment pour revenir au Club Union.",
+  "new.checkAgain": "Vérifier à nouveau",
+  "new.checkMemory": "Le randomizer a manqué de mémoire en vérifiant le jeu. Ferme d’autres programmes et vérifie à nouveau.",
+  "new.checkTimeout": "La vérification du jeu pour le randomizer a pris trop de temps – l’ordinateur était peut-être simplement occupé. Vérifie à nouveau ; fermer d’autres programmes aide.",
+  "new.unreadable": "Le randomizer ne peut pas lire cette copie du jeu – une version ou une langue qu’il ne connaît pas, ou un fichier modifié ou endommagé. Tu peux quand même faire un SoulLink classique.",
+  "new.unreadableSolo": "Le randomizer ne peut pas lire cette copie du jeu – une version ou une langue qu’il ne connaît pas, ou un fichier modifié ou endommagé. Tu peux quand même jouer le Nuzlocke sans randomizer.",
+  "play.nativeFellBack": "Lancé dans l’émulateur du navigateur",
+  "play.nativeFellBackText": "Le lecteur rapide n’a pas pu lancer ce jeu, l’avance rapide est donc plus lente cette fois. Au prochain lancement, souldew réessaie avec le lecteur rapide.",
+  "restart.offerSlow": "souldew n’a pas répondu à temps. Réessaie – ton ancien run reste tel quel."
 }
