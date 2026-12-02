@@ -15,7 +15,7 @@
   it could stop after a while. The 3DS player now uses another kind of graphics memory when the usual kind fails on
   such a card, as the Azahar developers' bug report found works (not yet tested on an NVIDIA PC). And when a game still
   has to run without the graphics card, souldew now says so plainly – when it switches, when it runs slowly and when it
-  stops – and leads you to the Azahar app for 3DS games (Settings › Games › Emulators), which plays the same games with
+  stops – and leads you to the Azahar app for 3DS games (Settings › Games), which plays the same games with
   live tracking and can use the graphics card with OpenGL.
 - **Omega Ruby/Alpha Sapphire: no more "Littleroot Town" on the place sign where you aren't.** It showed up in
   Seafloor Cavern and the Cave of Origin: when the game hasn't set the map souldew usually reads, that read as

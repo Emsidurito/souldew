@@ -271,7 +271,7 @@ export function SlowChip({ slow, isDs, native, onClose }) {
       : t('play.slowExternal', 'Play with the melonDS app: it runs DS games at full speed on much weaker computers. Settings › Games installs it with one click – your run syncs on every in-game save.'),
     graphics: t('play.slowGraphics', 'Try another graphics backend in Settings › About › Troubleshooting (now: {backend}) – on some PCs the emulator only runs smoothly with one of them.', { backend }),
     power: t('play.slowPower', 'On a laptop: plug it in and choose the best-performance power mode. Close other programs that keep the computer busy.'),
-    azahar: t('play.slowAzahar', 'Play 3DS games with the Azahar app (Settings › Games › Emulators): it plays the same games with live tracking. If Vulkan doesn’t work there either, choose OpenGL in Azahar’s graphics settings.'),
+    azahar: t('play.slowAzahar', 'Play 3DS games with the Azahar app (Settings › Games): it plays the same games with live tracking. If Vulkan doesn’t work there either, choose OpenGL in Azahar’s graphics settings.'),
   };
   // "Open Settings" opens the setting of the first tip that has one
   const place = { native: 'native', external: melon?.installed ? 'emulator-for' : 'install', graphics: 'gpu', azahar: 'emulator-for' }[slow.tips.find((k) => ['native', 'external', 'graphics', 'azahar'].includes(k))];

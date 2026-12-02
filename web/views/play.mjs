@@ -807,7 +807,7 @@ export function GameSession({ session, mode }) {
         // Azahar app with OpenGL is what plays the game on such a card: the toast leads there)
         const soft = e.data.to === 'software';
         toast({ kind: 'warn', ...(soft ? { ttl: 30000 } : {}), title: t('ctr.rendererSwitched', '3DS player: now with {mode}', { mode: labels[e.data.to] || String(e.data.to) }),
-          text: soft ? t('ctr.rendererSoftwareAzahar', 'Vulkan doesn’t work with this graphics card or its driver, so the game now runs without the graphics card – very slow on most computers, and it may stop. To play properly, use the Azahar app for 3DS games (Settings › Games › Emulators): it plays the same games with live tracking and can use the graphics card with OpenGL.')
+          text: soft ? t('ctr.rendererSoftwareAzahar', 'Vulkan doesn’t work with this graphics card or its driver, so the game now runs without the graphics card – very slow on most computers, and it may stop. To play properly, use the Azahar app for 3DS games (Settings › Games): it plays the same games with live tracking and can use the graphics card with OpenGL.')
             : t('ctr.rendererSwitchedCompat', 'The game stopped right after starting, so souldew started it again in a more compatible Vulkan mode. souldew remembers this for this graphics card; you can change it in Settings › About › Troubleshooting.'),
           action: { label: t('play.slowSettings', 'Open Settings'), run: () => navigate('settings', settingsLink(soft ? 'emulator-for' : 'ctr-renderer')) } });
       }
