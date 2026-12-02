@@ -231,7 +231,7 @@ async function clip({ world, log, sleep, out, wins, gameRect, ds, hold }) {
  * World off and on again; then A saves in the game (X › Save) with the partners on screen – the run's save must change.
  * Writes soak.json; exits 1 when a check fails.
  */
-async function soak({ world, hold, ev, log, sleep, out, profiles, runId, shot, seconds }) {
+async function soak({ world, hold, ev, emu, log, sleep, out, profiles, savePath, shot, seconds }) {
   const rnd = (n) => Math.floor(Math.random() * n);
   const DIRS = ['up', 'down', 'left', 'right'];
   const t0 = Date.now();
@@ -259,7 +259,7 @@ async function soak({ world, hold, ev, log, sleep, out, profiles, runId, shot, s
   };
   const toggle = (i) => ev(i, `(() => { const b = document.querySelector('.world-toggle input'); if (b) b.click(); return !!b; })()`).catch(() => false);
   const saveSha = async (i) => {
-    const r = await fetch(`${profiles[i].base}/api/runs/${runId}/save/${['p1', 'p2', 'p3', 'p4'][i]}`, { headers: { 'x-soullink': '1' } }).catch(() => null);
+    const r = await fetch(`${profiles[i].base}${savePath(i)}`, { headers: { 'x-soullink': '1' } }).catch(() => null);
     if (!r?.ok) return null;
     return (await import('node:crypto')).createHash('sha1').update(Buffer.from(await r.arrayBuffer())).digest('hex');
   };
@@ -274,6 +274,16 @@ async function soak({ world, hold, ev, log, sleep, out, profiles, runId, shot, s
     else if (r < 7) await hold(i, [DIRS[rnd(4)]], 40); // (a turn on the spot)
     else if (r < 8) await hold(i, ['a'], 100);
     else await hold(i, ['b'], 100); // (closes a message or the partner menu)
+    // the game's speed (the fast-forward button: ×2 … as fast as the computer can), now and then, back to ×1 later –
+    // never around the in-game save
+    const ff = (Date.now() - t0) / (seconds * 1000);
+    if (rnd(12) === 0 && !(ff > 0.6 && ff < 0.8)) {
+      const sp = [2, 3, 4, 'Infinity'][rnd(4)];
+      const now = await emu(i, 'e.speed()').catch(() => null);
+      const to = now === 1 ? sp : 1;
+      await emu(i, `(e.setSpeed(${to}), true)`).catch(() => null);
+      report.speeds = (report.speeds || 0) + 1;
+    }
     if (Date.now() - lastCheck > 4000) {
       lastCheck = Date.now();
       await check();
@@ -288,13 +298,24 @@ async function soak({ world, hold, ev, log, sleep, out, profiles, runId, shot, s
     }
     if (!saved && done > 0.66) {
       saved = true;
+      for (const [k] of profiles.entries()) await emu(k, '(e.setSpeed(1), true)').catch(() => null);
+      // (the partner menu closed – it pauses the game – and any message of the game)
+      await ev(0, `(() => { const f = document.querySelector('.console-screen iframe'); f.contentWindow.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`).catch(() => null);
       for (let k = 0; k < 4; k++) await hold(0, ['b'], 100);
       await sleep(600);
       const before = await saveSha(0);
-      // X opens the menu (the touch screen's icons), the first press of a direction shows the cursor on Bag, down again
-      // is Save; A, then A for "Yes" (and "overwrite?"), and the "saved" message
-      await hold(0, ['x'], 120);
-      await sleep(900);
+      // X opens the menu (the touch screen's icons) – an event of the game's while it's open (the overlay keeps out of
+      // its way: checked); the first press of a direction shows the cursor on Bag, down again is Save; A, then A for
+      // "Yes" (and "overwrite?"), and the "saved" message
+      let menuOpen = false;
+      for (let k = 0; k < 4 && !menuOpen; k++) {
+        await hold(0, ['x'], 150);
+        await sleep(1200);
+        const s = await world(0);
+        menuOpen = !!s?.field?.task && !s.drawable;
+        if (!menuOpen) await hold(0, ['b'], 100);
+      }
+      report.notes.push({ at: Date.now() - t0, xMenuOpen: menuOpen });
       await hold(0, ['down'], 120);
       await sleep(400);
       await hold(0, ['down'], 120);
@@ -1418,7 +1439,9 @@ async function main() {
     }
 
     if (opt('soak')) {
-      await soak({ world, hold, ev, log, sleep, out, profiles, runId, shot, seconds: Number(opt('soak')) || 300 });
+      // (where each player's save is kept: the run's, or – playing together – the library game's own)
+      const savePath = (i) => (playTogether ? `/api/saves/solo?id=${encodeURIComponent(libIds[i])}` : `/api/runs/${runId}/save/${SLOTS[i]}`);
+      await soak({ world, hold, ev, emu, log, sleep, out, profiles, savePath, shot, seconds: Number(opt('soak')) || 300 });
       finish(process.exitCode || 0);
       return;
     }
