@@ -4729,5 +4729,7 @@
   "feed.clockSolo": "Reloj del juego: {offset}",
   "linkplay.restartedMine": "Tu juego se ha reiniciado desde tu último guardado en el juego para que tu compañero te vea en la Sala Unión. Elige «Continuar» y vuelve allí. Guarda en tu juego antes del próximo link y no perderás nada.",
   "linkplay.restartedOther": "El juego de {name} se ha reiniciado desde su último guardado para el link: dale un momento para volver a la Sala Unión.",
+  "play.nativeFellBack": "Funcionando en el emulador del navegador",
+  "play.nativeFellBackText": "El reproductor rápido no pudo iniciar este juego, así que esta vez el avance rápido es más lento. La próxima vez que lo inicies, souldew lo intentará de nuevo con el reproductor rápido.",
   "restart.offerSlow": "souldew no respondió a tiempo. Inténtalo de nuevo: tu run anterior sigue igual."
 }

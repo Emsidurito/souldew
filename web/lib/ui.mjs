@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useRef, useMemo, createContext, useContext, useErrorBoundary } from '/vendor/htm-preact.mjs';
 import { spriteUrl, typeLabel, pokeapi, speciesName, FAKEMON as FAKEMON_ID } from './data.mjs';
 import { t } from './i18n.mjs';
-import { diagDump } from './diag.mjs';
+import { diagDump, diagEntries } from './diag.mjs';
 
 export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -250,6 +250,10 @@ export async function saveDiagnostics(extra = {}) {
   const notes = [];
   if (players?.ctr?.tools?.missing === 'vulkan') notes.push('3ds: no Vulkan – the graphics driver has no Vulkan loader (Windows: System32\\vulkan-1.dll), the built-in 3DS player can’t start; 3DS games go to Azahar. Fix: the latest driver from NVIDIA / AMD / Intel.');
   else if (players?.ctr?.tools && players.ctr.tools.ok === false) notes.push(`3ds: the built-in 3DS player is missing (${players.ctr.tools.missing || '?'})`);
+  // (#84: a game that went to the browser player because the fast player didn't start – fast-forward was slower then)
+  for (const f of diagEntries('perf').filter((x) => x.type === 'nativeFallback').slice(-3)) {
+    notes.push(`fast player: didn't start ${f.game || f.system || 'a game'} (${f.message || 'no reason given'}) – it ran in the browser player instead`);
+  }
   const dump = diagDump({ app: info ? { version: info.version, packaged: info.packaged, platform: info.platform } : null, ...(notes.length ? { notes } : {}), gpu, players, java, account: account ? { signedIn: account.signedIn === true, tier: account.tier || null } : null,
     userAgent: navigator.userAgent, lang: document.documentElement.lang, controllers: { pads, gamepads }, ...extra });
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');

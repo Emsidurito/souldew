@@ -570,3 +570,22 @@ test('the real host: the game clock moves a clock cartridge forward, back again,
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('fast player (#84): on by default where it is installed; a start that fails is said once and kept for diagnostics', () => {
+  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  const play = read('web/views/play.mjs');
+  // on unless the player switched it off – for everyone whose install has the part (the server keeps that default too)
+  assert.match(play, /status\?\.config\?\.nativeCore !== false && !!status\?\.native\?\.cores\?\.\[target\.system\]/);
+  assert.match(read('server/app.mjs'), /if \('nativeCore' in allowed\) allowed\.nativeCore = allowed\.nativeCore !== false;/);
+  // the fallback to the browser player: the reason (with the game) into diagnostics, and one calm toast – fast-forward
+  // is slower now, the next start tries again; "Save diagnostics" right there
+  const fb = play.slice(play.indexOf("if (e.data?.type === 'emu-native-failed')"));
+  assert.match(fb, /diag\('perf', \{ type: 'nativeFallback', system: target\.system, game: target\.gameId \|\| target\.code \|\| null, message: why \}\);\n\s+setNativeOn\(false\);\n\s+toast\(\{ kind: 'warn', title: t\('play\.nativeFellBack'/);
+  assert.match(fb, /action: \{ label: t\('play\.diag', 'Save diagnostics'\), run: \(\) => saveDiagnostics\(\) \}/);
+  // the diagnostics file names it up front (its notes), not only deep in the logs
+  const ui = read('web/lib/ui.mjs');
+  assert.match(ui, /diagEntries\('perf'\)\.filter\(\(x\) => x\.type === 'nativeFallback'\)/);
+  assert.match(read('web/lib/diag.mjs'), /export function diagEntries\(kind\)/);
+  // a start that throws (the request itself failed) falls back too, instead of leaving the player black
+  assert.match(read('web/lib/nativeplayer.mjs'), /\nstart\(\)\.catch\(\(e\) => fail\(/);
+});

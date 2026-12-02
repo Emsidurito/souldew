@@ -10,6 +10,11 @@
   game closes, you land on the new run's join page, and no other window pops up behind it. If souldew takes too long
   to answer, the window says so and you can simply try again; a window that runs into a problem closes with a short
   note instead of blocking the app.
+- **You're told when a game runs in the slower browser emulator (#84).** When the fast player couldn't start a DS,
+  GBA or Game Boy game, souldew quietly switched to the browser emulator – the game ran, but fast-forward was much
+  slower and nothing said why. Now a short note says so (the next start tries the fast player again), with “Save
+  diagnostics” right there, and the diagnostics name the reason. If the fast player couldn't even be reached, the game
+  used to stay black; now it starts in the browser emulator as well.
 - **DS screens side by side: the battle helper scrolls again (#99).** With the panel under the game, the battle
   helper was cut off after a few lines – the matchups and your team's check were out of reach, with nothing to
   scroll. Now every part of the panel scrolls on its own when it doesn't fit.

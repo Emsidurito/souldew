@@ -786,10 +786,15 @@ export function GameSession({ session, mode }) {
     const onMsg = (e) => {
       if (e.origin !== location.origin || e.source !== frame.current?.contentWindow) return;
       if (e.data?.type === 'emu-started') setPhase('running');
-      // the fast player couldn't start this game: the browser emulator takes over (a new frame)
+      // the fast player couldn't start this game: the browser emulator takes over (a new frame) – said once, calmly, so
+      // a slower fast-forward has a reason (#84); why it didn't start goes into "Save diagnostics"
       if (e.data?.type === 'emu-native-failed') {
-        diag('perf', { type: 'nativeFallback', message: String(e.data.message || '').slice(0, 300) });
+        const why = String(e.data.message || '').slice(0, 300);
+        diag('perf', { type: 'nativeFallback', system: target.system, game: target.gameId || target.code || null, message: why });
         setNativeOn(false);
+        toast({ kind: 'warn', title: t('play.nativeFellBack', 'Running in the browser emulator'),
+          text: t('play.nativeFellBackText', 'The fast player couldn’t start this game, so fast-forward is slower this time. The next start tries the fast player again.'),
+          action: { label: t('play.diag', 'Save diagnostics'), run: () => saveDiagnostics() } });
       }
       // the 3DS player stopped (the host crashed or gave up): say so over the game and offer Azahar for 3DS games
       if (e.data?.type === 'emu-error' && target.system === '3ds') {

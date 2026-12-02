@@ -14,6 +14,11 @@ export function diag(kind, data) {
   if (l.length > MAX) l.splice(0, l.length - MAX);
 }
 
+/** The entries of one kind recorded so far (a copy), oldest first. */
+export function diagEntries(kind) {
+  return [...(logs.get(kind) || [])];
+}
+
 /** Everything recorded so far, oldest first per kind, plus `extra` (app version, game …). */
 export function diagDump(extra = {}) {
   return { format: 'souldew/diagnostics@1', startedAt: new Date(t0).toISOString(), savedAt: new Date().toISOString(), ...extra, logs: Object.fromEntries(logs) };

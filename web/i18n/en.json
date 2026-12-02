@@ -3011,6 +3011,8 @@
   "play.mute": "Mute",
   "play.muted": "Sound off",
   "play.mutedShort": "off",
+  "play.nativeFellBack": "Running in the browser emulator",
+  "play.nativeFellBackText": "The fast player couldn’t start this game, so fast-forward is slower this time. The next start tries the fast player again.",
   "play.noGamesText": "Your library is empty – add a ROM to play it on its own.",
   "play.noRom": "Your game for this run isn’t built yet",
   "play.noRomText": "Open the run to build your game – or to finish joining with the invite.",
