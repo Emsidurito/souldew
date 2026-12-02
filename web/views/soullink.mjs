@@ -675,7 +675,7 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
       if (!off) setInspect(r);
     })
       .catch((e) => {
-        diag('rando', { type: 'inspect', game: rom.gameId || null, code: rom.code || null, failed: String(e.code || e.message || e).slice(0, 200) });
+        diag('rando', { type: 'inspect', game: rom.gameId || null, code: rom.code || null, patch: patchDiag(patchesFor(rom).find((p) => p.id === patchId)), failed: String(e.code || e.message || e).slice(0, 200) });
         if (!off) { setInspect({ failed: true, info: { unsupported: true } }); setError(e.message); }
       });
     return () => { off = true; };
