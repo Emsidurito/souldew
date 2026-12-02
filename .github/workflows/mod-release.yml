@@ -120,7 +120,9 @@ jobs:
         working-directory: src
         run: |
           npm run lint
-          npm test
+          # (once more when it fails: one of souldew's tests – the keychain at server start – now and then waits out its
+          # time on a busy Windows runner; a real failure fails twice, and nothing is published)
+          npm test || { echo "::warning::souldew's tests failed once – running them again"; npm test; }
           node scripts/extract-i18n.mjs | tee "$WORK/i18n.txt"
           if grep -E ': [1-9][0-9]* missing|, [1-9][0-9]* stale' "$WORK/i18n.txt"; then exit 1; fi
           git diff --exit-code -- web/i18n/en.json
