@@ -1,0 +1,19 @@
+{
+  "id": "gen5",
+  "name": "Shared World for Black 2 / White 2",
+  "modVersion": 1,
+  "release": false,
+  "upstream": "souldewapp/souldew",
+  "repo": "Emsidurito/souldew",
+  "base": "v3.0.2",
+  "appPaths": [
+    "electron",
+    "server",
+    "shared",
+    "web"
+  ],
+  "testPaths": [
+    "test"
+  ],
+  "publicKey": "MCowBQYDK2VwAyEAnqGHaxYdKfssP7FJi8QDtbZSUq45Z5RMWXOcmCPeKEE="
+}

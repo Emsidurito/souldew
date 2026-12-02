@@ -1,0 +1,165 @@
+name: Mod release (Shared World in Black 2 / White 2)
+
+# The mod's Windows installer for every souldew release (mod/README.md): souldew's OWN official installer – its
+# signature and hash checked, its code compared byte for byte with the release's source – with the mod's files put on
+# top, souldew's lint, tests and translation check run against exactly those files, then a smoke test of the app, an
+# update feed signed with the mod's key, and a GitHub release here. Nothing is published when any step fails: the
+# installed mod apps keep the build they have.
+#
+# Every few hours it looks for a new souldew release; mod/mod.json › modVersion going up (a push) builds a new mod
+# build of the same release. Once souldew draws partners in Gen 5 by itself, one last build ("handoff") hands the apps
+# back to souldew's own updates.
+#
+# One-time setup: repository secret MOD_RELEASE_KEY = the private key whose public half is mod/mod.json › publicKey.
+
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  push:
+    branches: [mod]
+    paths: ['mod/mod.json']
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: 'A try: publish as a pre-release with a tag of its own (installed apps never see pre-releases)'
+        type: boolean
+        default: true
+      force:
+        description: 'Build even if this version is published already'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mod-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: What to build
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      upstream: ${{ steps.plan.outputs.upstream }}
+      upstreamTag: ${{ steps.plan.outputs.upstreamTag }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease && '--prerelease' || '' }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '--force' || '' }}
+        run: node mod/build.mjs plan $PRERELEASE $FORCE | tee plan.json
+      - name: Summary
+        run: |
+          echo '### Plan' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat plan.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build, test and publish
+    needs: plan
+    if: needs.plan.outputs.mode == 'mod' || needs.plan.outputs.mode == 'handoff'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # gh release create
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      UPSTREAM: ${{ needs.plan.outputs.upstream }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      WORK: ${{ github.workspace }}/work
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # (the app's Electron is the official build's)
+    steps:
+      - name: The mod
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: mod-repo
+          fetch-depth: 0
+          persist-credentials: false
+      - name: souldew's release tags (the mod's base)
+        run: git -C mod-repo fetch --quiet https://github.com/souldewapp/souldew.git 'refs/tags/v*:refs/tags/v*'
+      - name: souldew ${{ needs.plan.outputs.upstream }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: souldewapp/souldew
+          ref: ${{ needs.plan.outputs.upstreamTag }}
+          path: src
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      - run: npm ci
+        working-directory: src
+      - name: The mod's own tests
+        run: node --test "mod-repo/mod/test/*.test.mjs"
+      - name: souldew's official installer – signature, hash, code
+        run: node mod-repo/mod/build.mjs official --upstream "$UPSTREAM" --project src --work "$WORK"
+      - name: The mod over souldew's source
+        if: env.MODE == 'mod'
+        run: node mod-repo/mod/build.mjs overlay --target src --kind source --list "$WORK/list.json"
+      - name: souldew's lint, tests and translation check – with the mod in
+        if: env.MODE == 'mod'
+        working-directory: src
+        run: |
+          npm run lint
+          npm test
+          node scripts/extract-i18n.mjs | tee "$WORK/i18n.txt"
+          if grep -E ': [1-9][0-9]* missing|, [1-9][0-9]* stale' "$WORK/i18n.txt"; then exit 1; fi
+          git diff --exit-code -- web/i18n/en.json
+      - name: The app – the mod's files, version, update feed
+        run: |
+          if [ "$MODE" = handoff ]; then
+            node mod-repo/mod/build.mjs finish --app "$WORK/app" --project src --version "$VERSION" --handoff
+          else
+            node mod-repo/mod/build.mjs finish --app "$WORK/app" --project src --list "$WORK/list.json" --version "$VERSION"
+          fi
+      - name: Installer (souldew's own electron-builder settings, the official app inside)
+        working-directory: src
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false' # unsigned, like souldew's own
+        run: npx electron-builder --prepackaged "$WORK/app" --win nsis --x64 --publish never
+      - name: Smoke test
+        working-directory: src
+        run: node scripts/smoke-app.mjs "$WORK/app/souldew.exe"
+      - name: Sign the feed and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOD_RELEASE_KEY: ${{ secrets.MOD_RELEASE_KEY }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+        run: |
+          if [ -z "$MOD_RELEASE_KEY" ]; then echo "::error::The secret MOD_RELEASE_KEY is not set"; exit 1; fi
+          key="$RUNNER_TEMP/mod-key.pem"
+          (umask 077 && printf '%s\n' "$MOD_RELEASE_KEY" > "$key")
+          exe="src/dist/souldew-$VERSION-win-x64-setup.exe"
+          node mod-repo/mod/build.mjs feed --version "$VERSION" --tag "$TAG" --exe "$exe" --official "$WORK/official/latest.json" --key "$key" --out "$WORK/latest.json"
+          rm -f "$key"
+          # a fixed name too: .../releases/latest/download/souldew-mod-setup.exe is always the newest build
+          cp "$exe" "$WORK/souldew-mod-setup.exe"
+          {
+            echo "**Para instalar:** descarga \`souldew-mod-setup.exe\` y ábrelo. Se instala encima de souldew y conserva tus partidas; las actualizaciones llegan solas."
+            echo
+            node -p "require(process.argv[1]).notes" "$WORK/latest.json"
+          } > "$WORK/notes.md"
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "$exe" "$WORK/souldew-mod-setup.exe" "$WORK/latest.json" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "souldew $VERSION" --notes-file "$WORK/notes.md" "${flags[@]}"
+          echo "Published $TAG ($MODE, prerelease: $PRERELEASE)." >> "$GITHUB_STEP_SUMMARY"
