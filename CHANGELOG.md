@@ -2,6 +2,12 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## Unreleased
+
+- **DS screens side by side: the battle helper scrolls again (#99).** With the panel under the game, the battle
+  helper was cut off after a few lines – the matchups and your team's check were out of reach, with nothing to
+  scroll. Now every part of the panel scrolls on its own when it doesn't fit.
+
 ## 3.0.2
 
 - **DS Union Room: you see each other again (Black/White, from your running games).** When two players linked their
