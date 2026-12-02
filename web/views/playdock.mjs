@@ -271,9 +271,12 @@ export function SlowChip({ slow, isDs, native, onClose }) {
       : t('play.slowExternal', 'Play with the melonDS app: it runs DS games at full speed on much weaker computers. Settings › Games installs it with one click – your run syncs on every in-game save.'),
     graphics: t('play.slowGraphics', 'Try another graphics backend in Settings › About › Troubleshooting (now: {backend}) – on some PCs the emulator only runs smoothly with one of them.', { backend }),
     power: t('play.slowPower', 'On a laptop: plug it in and choose the best-performance power mode. Close other programs that keep the computer busy.'),
+    azahar: t('play.slowAzahar', 'Play 3DS games with the Azahar app (Settings › Games): it plays the same games with live tracking. If Vulkan doesn’t work there either, choose OpenGL in Azahar’s graphics settings.'),
   };
   // "Open Settings" opens the setting of the first tip that has one
-  const place = { native: 'native', external: melon?.installed ? 'emulator-for' : 'install', graphics: 'gpu' }[slow.tips.find((k) => ['native', 'external', 'graphics'].includes(k))];
+  const place = { native: 'native', external: melon?.installed ? 'emulator-for' : 'install', graphics: 'gpu', azahar: 'emulator-for' }[slow.tips.find((k) => ['native', 'external', 'graphics', 'azahar'].includes(k))];
+  // a 3DS game on the Software renderer: Vulkan didn't work with this graphics card – that is why, not the computer
+  const soft = slow.renderer === 'software';
   const pct = Math.round((slow.reached || 0) * 100);
   return html`<div class="slow-chip-wrap" ref=${wrap}>
     <div class="slow-chip" role="status">
@@ -284,7 +287,7 @@ export function SlowChip({ slow, isDs, native, onClose }) {
     </div>
     ${open && html`<div class="note slow-note slow-pop" role="dialog" aria-label=${t('play.slowTitle', 'This computer runs the game at only about {pct} % of its speed', { pct })}>
       <b>${t('play.slowTitle', 'This computer runs the game at only about {pct} % of its speed', { pct })}</b>
-      <span class="small">${native ? t('play.slowWhyNative', 'That’s why it stutters and the sound crackles. The game already runs in the fast player – here your computer is the limit, not a setting.') : isDs ? t('play.slowWhyDs', 'That’s why it stutters and the sound crackles. The built-in emulator runs the whole DS on one processor core and can’t go faster here – your computer is the limit, not a setting.')
+      <span class="small">${soft ? t('play.slowWhySoftware', 'Vulkan doesn’t work with this graphics card or its driver, so souldew’s 3DS player draws the game without it, on the processor alone – that is too slow on most computers.') : native ? t('play.slowWhyNative', 'That’s why it stutters and the sound crackles. The game already runs in the fast player – here your computer is the limit, not a setting.') : isDs ? t('play.slowWhyDs', 'That’s why it stutters and the sound crackles. The built-in emulator runs the whole DS on one processor core and can’t go faster here – your computer is the limit, not a setting.')
         : t('play.slowWhy', 'That’s why it stutters and the sound crackles. The built-in emulator runs the console on one processor core and can’t go faster here.')}</span>
       <ul class="small slow-tips">${slow.tips.map((k) => html`<li key=${k}>${tip[k]}</li>`)}</ul>
       <div class="row">${place && html`<button class="btn small" onClick=${() => navigate('settings', settingsLink(place))}><${Icon} name="gear" size=${14} />${t('play.slowSettings', 'Open Settings')}</button>`}

@@ -50,7 +50,9 @@ const out = join(root, 'tools', 'ctr', plat);
 const ext = os === 'win32' ? 'dll' : os === 'darwin' ? 'dylib' : 'so';
 // native/azahar-patch/*.patch, applied in name order: souldew-memory (live data), souldew-romfs (music from the ROM),
 // souldew-sfx (the sound effects without the music while fast-forwarding), souldew-state (save states that stop the game
-// only while its memory is copied – zstd runs on a thread), souldew-without-keys (no built-in key blob, no key file)
+// only while its memory is copied – zstd runs on a thread), souldew-stream-buffer (a stream buffer whose preferred
+// memory type can't be allocated from is made from plain host-visible memory – NVIDIA on Windows, azahar#2819),
+// souldew-without-keys (no built-in key blob, no key file)
 const PATCH_NAMES = readdirSync(join(root, 'native', 'azahar-patch')).filter((n) => n.endsWith('.patch')).sort();
 const PATCHES = PATCH_NAMES.map((n) => join(root, 'native', 'azahar-patch', n));
 const coreStamp = () => stampOf(TAG, PATCH_NAMES, (n) => readFileSync(join(root, 'native', 'azahar-patch', n), 'utf8'));
@@ -128,6 +130,9 @@ function buildCore() {
     // whose reverse applies (an earlier one's doesn't once a later patch changed lines around it) – the rest go on top.
     let applied = 0;
     for (let k = PATCHES.length; k > 0 && !applied; k--) if (spawnSync('git', ['apply', '--reverse', '--check', PATCHES[k - 1]], { cwd: src }).status === 0) applied = k;
+    // (a patch added later that sorts before the last one applied – souldew-stream-buffer.patch on a checkout that has
+    // souldew-without-keys.patch: it applies cleanly where it isn't in yet, one that is in doesn't)
+    for (const patch of PATCHES.slice(0, applied)) if (spawnSync('git', ['apply', '--check', patch], { cwd: src }).status === 0) run('git', ['apply', patch], { cwd: src });
     for (const patch of PATCHES.slice(applied)) run('git', ['apply', patch], { cwd: src });
     const build = join(src, MAC_CROSS ? `build-souldew-${plat}` : 'build-souldew');
     if (cross && !MAC_CROSS) throw new Error('building the core for another platform: use --core with a built one (.github/workflows/ctr.yml builds them)');

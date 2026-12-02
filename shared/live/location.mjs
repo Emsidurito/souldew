@@ -675,6 +675,20 @@ function readCtr(_m, read, _maps, entry, ctx) {
   const b = read(hex(entry.zoneAddr), 2);
   if (!ok(b, 2)) return null;
   const zone = u16le(b, 0);
+  // 0 there: the game hasn't set it (seen in Omega Ruby 1.0 continued from a save edited into another zone, whose map
+  // never finished loading: the word before it, a pointer, 0 as well – the save data's zone set), not a place: zone 0 is one of the table's placeholders that all name Littleroot Town (the town
+  // itself is zone 6), which the sign showed in Seafloor Cavern and the Cave of Origin. Where the save data's own zone
+  // is known (`zoneSave`, Omega Ruby/Alpha Sapphire 1.0: the Situation block – checked live to follow every map change
+  // the zone above follows, and what the Continue screen names), that one; else no place rather than a wrong one (other
+  // games: as before – their zone 0 isn't known to be a placeholder).
+  // (the update the team was found at says which save address; another update's – ORAS 1.4, not checked – has none)
+  if (zone === 0 && entry.partyAddrs?.some((a) => a.zoneSave)) {
+    const at = entry.partyAddrs[ctx.state?.g67]?.zoneSave;
+    const s = at ? read(hex(at), 2) : null;
+    const z = ok(s, 2) ? u16le(s, 0) : 0;
+    const sid = z ? places[z] : null;
+    return Number.isInteger(sid) && sid > 0 ? { id: sid, map: z, saved: true } : null;
+  }
   const id = places[zone];
   return Number.isInteger(id) && id > 0 ? { id, map: zone } : null;
 }

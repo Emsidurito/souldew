@@ -189,21 +189,69 @@ const GYM_CAPS = {
   // Ghetsis follow right after them, Black 2/White 2: Iris)
   bw: { caps: [14, 20, 23, 27, 31, 35, 39, 43], after: [{ name: 'Elite Four', cap: 50 }] },
   b2w2: { caps: [13, 18, 24, 30, 33, 39, 48, 51], after: [{ name: 'Elite Four', cap: 58 }] },
+  // Gen 6 (Bulbapedia, each leader's first battle): the Elite Four's ace stays the cap after the eighth badge – the
+  // champion follows right after them (X/Y: Diantha 68, ORAS: Steven 59)
+  xy: { caps: [12, 25, 32, 34, 37, 42, 48, 59], leaders: ['Viola', 'Grant', 'Korrina', 'Ramos', 'Clemont', 'Valerie', 'Olympia', 'Wulfric'], after: [{ name: 'Elite Four', cap: 65 }] },
+  oras: { caps: [14, 16, 21, 28, 30, 35, 45, 46], leaders: ['Roxanne', 'Brawly', 'Wattson', 'Flannery', 'Norman', 'Winona', 'Tate & Liza', 'Wallace'], after: [{ name: 'Elite Four', cap: 55 }] },
+  // Gen 7 has no badges: the island challenge's trials and grand trials in story order (Bulbapedia: the totem's or the
+  // kahuna's ace), counted by the trial Z-Crystals in the bag (TRIAL_CRYSTALS) – index = trials passed. Sun/Moon: Hapu's
+  // grand trial comes before Vast Poni Canyon's Totem Kommo-o; Ultra Sun/Ultra Moon: Kommo-o, Mina's trial, then Hapu.
+  sm: {
+    trials: true, caps: [12, 15, 20, 22, 24, 27, 29, 33, 39, 48, 45],
+    leaders: ['Ilima', 'Hala', 'Lana', 'Kiawe', 'Mallow', 'Olivia', 'Sophocles', 'Acerola', 'Nanu', 'Hapu', 'Vast Poni Canyon'],
+    after: [{ name: 'Elite Four', cap: 55 }],
+  },
+  usum: {
+    trials: true, caps: [12, 16, 20, 22, 24, 28, 33, 35, 44, 49, 55, 54],
+    leaders: ['Ilima', 'Hala', 'Lana', 'Kiawe', 'Mallow', 'Olivia', 'Sophocles', 'Acerola', 'Nanu', 'Vast Poni Canyon', 'Mina', 'Hapu'],
+    after: [{ name: 'Elite Four', cap: 57 }],
+  },
 };
+
+/**
+ * The bag's Z-Crystals (the Z-Crystal pocket's item ids, PKHeX ItemStorage7 ZCrystalKey) that mark a trial or grand
+ * trial passed: each comes only from its trial (Bulbapedia) and stays in the bag when given to a Pokémon to hold. Not
+ * the others the story hands out (Steelium Z from Molayne, Buginium Z from Guzma …) – nor Sun/Moon's Fairium Z, Mina's
+ * gift without a trial there. Normalium Z 807, Firium 808, Waterium 809, Electrium 810, Grassium 811, Fightinium 813,
+ * Groundium 815, Rockium 819, Ghostium 820, Dragonium 821, Darkinium 822, Fairium 824.
+ */
+export const TRIAL_CRYSTALS = Object.freeze({
+  sm: Object.freeze([807, 813, 809, 808, 811, 819, 810, 820, 822, 815, 821]),
+  usum: Object.freeze([807, 813, 809, 808, 811, 819, 810, 820, 822, 821, 824, 815]),
+});
+
+/** How many trials a Sun/Moon or Ultra Sun/Ultra Moon player passed, from the item ids in their Z-Crystal pocket. */
+export function trialsPassed(family, zCrystals) {
+  const set = TRIAL_CRYSTALS[family];
+  if (!set || !Array.isArray(zCrystals)) return undefined;
+  return set.filter((id) => zCrystals.includes(id)).length;
+}
+
+/** Does this vanilla cap family count trials (Gen 7) rather than badges? */
+export const capsByTrials = (family) => !!GYM_CAPS[family]?.trials;
 
 export function gymCapsFamily(gameId = '') {
   const id = String(gameId).replace(/-(de|jp|fr|es|it)$/, '');
   return {
     'pokemon-red': 'rb', 'pokemon-blue': 'rb', 'pokemon-green': 'rb', 'pokemon-yellow': 'yellow', 'pokemon-gold': 'gs', 'pokemon-silver': 'gs', 'pokemon-crystal': 'crystal',
     'pokemon-black': 'bw', 'pokemon-white': 'bw', 'pokemon-black-2': 'b2w2', 'pokemon-white-2': 'b2w2',
+    'pokemon-x': 'xy', 'pokemon-y': 'xy', 'pokemon-omega-ruby': 'oras', 'pokemon-alpha-sapphire': 'oras',
+    'pokemon-sun': 'sm', 'pokemon-moon': 'sm', 'pokemon-ultra-sun': 'usum', 'pokemon-ultra-moon': 'usum',
   }[id] || null;
 }
 
-/** { cap, boss: { name, badge? } } for a vanilla game by badge count, or null when unknown. */
+/**
+ * { cap, boss: { key, badge?, leader?, name? } } for a vanilla game by badge count (Gen 7: trials passed – the boss
+ * then is { key: 'trial<n>', name }, no badge), or null when unknown.
+ */
 export function vanillaCapFor(family, badgeCount) {
   const f = GYM_CAPS[family];
   if (!f || badgeCount === undefined || badgeCount === null) return null;
-  if (badgeCount < f.caps.length) return { cap: f.caps[badgeCount], boss: { key: `gym${badgeCount + 1}`, badge: badgeCount } };
+  if (badgeCount < f.caps.length) {
+    const leader = f.leaders?.[badgeCount];
+    if (f.trials) return { cap: f.caps[badgeCount], boss: { key: `trial${badgeCount + 1}`, name: leader } };
+    return { cap: f.caps[badgeCount], boss: { key: `gym${badgeCount + 1}`, badge: badgeCount, ...(leader ? { leader } : {}) } };
+  }
   for (const a of f.after) if (!a.below || badgeCount < a.below) return { cap: a.cap, boss: { key: a.name.toLowerCase(), name: a.name } };
   const last = f.after.at(-1);
   return { cap: last.cap, boss: { key: last.name.toLowerCase(), name: last.name } };

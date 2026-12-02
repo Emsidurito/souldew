@@ -23,6 +23,23 @@
 - **DS screens side by side: the battle helper scrolls again (#99).** With the panel under the game, the battle
   helper was cut off after a few lines – the matchups and your team's check were out of reach, with nothing to
   scroll. Now every part of the panel scrolls on its own when it doesn't fit.
+- **3DS: level caps for X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon and Ultra Sun/Ultra Moon.** With the level cap rule
+  on, the 3DS games showed no cap at all. Now X/Y and Omega Ruby/Alpha Sapphire show the ace level of the next gym
+  leader (then the Elite Four) by the badges you have, read from your game. Sun/Moon and Ultra Sun/Ultra Moon have no
+  badges: there the cap follows the island challenge – the next trial's totem or kahuna – counted by the trial
+  Z-Crystals in your bag. The caps are the unmodified games' levels; in a randomized run that changed the trainers' or
+  totems' levels, the cap's tooltip says so.
+- **3DS on Windows PCs with an NVIDIA graphics card (#97, #98).** On some of these PCs the built-in 3DS player
+  couldn't start the game with the graphics card and fell back to running it without one – far too slow to play, and
+  it could stop after a while. The 3DS player now uses another kind of graphics memory when the usual kind fails on
+  such a card, as the Azahar developers' bug report found works (not yet tested on an NVIDIA PC). And when a game still
+  has to run without the graphics card, souldew now says so plainly – when it switches, when it runs slowly and when it
+  stops – and leads you to the Azahar app for 3DS games (Settings › Games), which plays the same games with
+  live tracking and can use the graphics card with OpenGL.
+- **Omega Ruby/Alpha Sapphire: no more "Littleroot Town" on the place sign where you aren't.** It showed up in
+  Seafloor Cavern and the Cave of Origin: when the game hasn't set the map souldew usually reads, that read as
+  Littleroot Town. souldew now takes the place from the game's own save data then (the version without an update), or
+  shows no place rather than a wrong one. (Not yet tried in those two caves themselves.)
 
 ## 3.0.2
 

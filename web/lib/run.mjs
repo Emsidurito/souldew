@@ -1,7 +1,7 @@
 // SoulLink domain logic on top of the shared run document. Game-agnostic: HeartGold/SoulSilver
 // (incl. Definitive HG) use a curated route list with level caps, every other game builds its
 // area list on the fly from the catch locations the players report.
-import { PROGRESSION, VANILLA_CAPS, areaForMetLocation, levelCapFor, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer } from '/shared/routes.mjs';
+import { PROGRESSION, VANILLA_CAPS, areaForMetLocation, levelCapFor, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from '/shared/routes.mjs';
 import { gen4data, speciesName, pokeapi, giftItemName, itemNameByKey, gameById as catalogGame } from './data.mjs';
 import { t, currentLang } from './i18n.mjs';
 import { ALL_SLOTS, slotsOf, runMode, isNuzlocke, isTogether, othersOf, runSection } from '/shared/slots.mjs';
@@ -984,6 +984,18 @@ export function counts(doc, manifest) {
   return c;
 }
 
+/**
+ * Does this run's randomizer change the bosses' levels (souldew's randomizer: "Adjust trainer levels" – Sun/Moon, Ultra
+ * Sun/Ultra Moon also the totems' – with a change other than 0)? The curated caps are the unmodified game's – the cap
+ * then says so.
+ */
+export function levelsChanged(manifest) {
+  const r = manifest?.randomizer;
+  const v = r?.values || {};
+  const on = (flag, pct) => !!v[flag] && Number(v[pct] || 0) !== 0;
+  return !!r?.enabled && (on('trainersLevelModified', 'trainersLevelModifier') || on('totemLevelsModified', 'totemLevelModifier'));
+}
+
 export function levelCap(doc, manifest, slot) {
   const profile = profileOf(manifest);
   if (!profile.curated) {
@@ -991,9 +1003,12 @@ export function levelCap(doc, manifest, slot) {
     const bossName = (b) => (b.badge !== undefined ? (b.leader ? t('cap.gymLeader', '{name} (gym {n})', { name: prettyTrainer(b.leader), n: b.badge + 1 }) : t('cap.gym', 'Gym {n}', { n: b.badge + 1 }))
       : { champion: t('cap.champion', 'Champion'), 'elite four': t('cap.eliteFour', 'Elite Four') }[b.key] || b.name);
     // Gen 1/2 and 5: the curated gym aces by live badge count – not for a ROM hack, whose trainers have other levels
+    // (3DS: X/Y and Omega Ruby/Alpha Sapphire by badges, Sun/Moon and Ultra Sun/Ultra Moon by the trials passed – the
+    // trial Z-Crystals in the bag)
     if (!manifest?.game?.hackId && !manifest?.game?.hackName && !manifest?.patch) {
-      const v = vanillaCapFor(gymCapsFamily(manifest?.game?.id || manifest?.base?.gameId), l?.badges);
-      if (v) return { cap: v.cap, boss: { ...v.boss, name: bossName(v.boss) }, vanilla: true };
+      const family = gymCapsFamily(manifest?.game?.id || manifest?.base?.gameId);
+      const v = vanillaCapFor(family, capsByTrials(family) ? l?.trials : l?.badges);
+      if (v) return { cap: v.cap, boss: { ...v.boss, name: bossName(v.boss) }, vanilla: true, ...(levelsChanged(manifest) ? { levelsChanged: true } : {}) };
     }
     // any other game: the caps read from its own trainers (shared/live/romcaps.mjs – the play view files them), with
     // badges read from the game itself; nothing (no cap shown) when either is unknown
@@ -1792,6 +1807,8 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
     // (the game said how many badges – a reader without them leaves the count at the last known or 0)
     ...(snap.badges !== undefined || prevLive?.badgesRead ? { badgesRead: true } : {}),
     ...(Math.max(best, badges) > badges ? { badgesBest: best } : {}),
+    // Sun/Moon, Ultra Sun/Ultra Moon: the trials passed (their Z-Crystals in the bag) – the level cap goes by them
+    ...(Number.isInteger(snap.trials) ? { trials: snap.trials } : Number.isInteger(prevLive?.trials) ? { trials: prevLive.trials } : {}),
     playTime: snap.playTime || prevLive?.playTime || null,
     party: liveParty,
     boxCount: snap.boxes ? snap.boxes.length : prevLive?.boxCount ?? null,

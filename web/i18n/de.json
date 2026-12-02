@@ -112,6 +112,7 @@
   "cap.over": "Über dem Cap! Level {lv} > {cap} – vor dem nächsten Boss in die Box oder austauschen.",
   "cap.title": "Level-Cap",
   "cap.vanillaHint": "Level des stärksten Pokémon des nächsten Bosses im unveränderten Spiel",
+  "cap.levelsChangedHint": "Level des stärksten Pokémon des nächsten Bosses im unveränderten Spiel – der Randomizer dieses Runs hat die Trainer-Level verändert",
   "cap.yourTop": "deins: Lv. {lv}",
   "cause.trainer": "Trainerkampf",
   "cause.wild": "Wildkampf",
@@ -2808,7 +2809,6 @@
   "set.ctrScale1": "1× (nativ)",
   "set.ctrScaleHint": "Zeichnet die 3DS-Spiele in doppelter oder dreifacher Auflösung – schärfer und weniger pixelig, aber mehr Arbeit für die Grafikkarte. Gilt ab dem nächsten 3DS-Spiel, das du startest. Der Software-Renderer spielt immer in 1×, ebenso das automatische Zurückschalten nach einem Absturz.",
   "ctr.rendererSwitched": "3DS-Player: jetzt mit {mode}",
-  "ctr.rendererSwitchedSoftware": "Der Grafiktreiber konnte das Spiel nicht mit Vulkan ausführen, deshalb läuft es jetzt ohne Grafikkarte – langsamer, aber es läuft. souldew merkt sich das für diese Grafikkarte; ändern kannst du es unter Einstellungen › Info › Fehlerbehebung.",
   "ctr.rendererSwitchedCompat": "Das Spiel hat direkt nach dem Start aufgehört, deshalb hat souldew es in einem verträglicheren Vulkan-Modus neu gestartet. souldew merkt sich das für diese Grafikkarte; ändern kannst du es unter Einstellungen › Info › Fehlerbehebung.",
   "hof.already": "Schon in der Hall of Fame – von dir oder einem Partner gepostet.",
   "hof.alreadyShort": "Schon in der Hall of Fame",
@@ -4736,5 +4736,9 @@
   "new.unreadableSolo": "Der Randomizer kann diese Kopie des Spiels nicht lesen – eine Version oder Sprache, die er nicht kennt, oder eine veränderte oder beschädigte Datei. Du kannst den Nuzlocke trotzdem ohne Randomizer spielen.",
   "play.nativeFellBack": "Läuft im Browser-Emulator",
   "play.nativeFellBackText": "Der schnelle Player konnte dieses Spiel nicht starten, deshalb ist Vorspulen diesmal langsamer. Beim nächsten Start versucht souldew es wieder mit dem schnellen Player.",
-  "restart.offerSlow": "souldew hat nicht rechtzeitig geantwortet. Versuch es noch einmal – dein alter Run bleibt, wie er ist."
+  "restart.offerSlow": "souldew hat nicht rechtzeitig geantwortet. Versuch es noch einmal – dein alter Run bleibt, wie er ist.",
+  "ctr.failedSoftwareHint": "Vulkan funktioniert mit dieser Grafikkarte oder ihrem Treiber nicht, und ohne Grafikkarte ist das Spiel stehen geblieben. Azahar, die kostenlose 3DS-Emulator-App, spielt dieselben Spiele – mit Live-Tracking – und kann die Grafikkarte mit OpenGL nutzen (in ihren Grafikeinstellungen). Zurückwechseln kannst du jederzeit unter Einstellungen › Spiele.",
+  "ctr.rendererSoftwareAzahar": "Vulkan funktioniert mit dieser Grafikkarte oder ihrem Treiber nicht, deshalb läuft das Spiel jetzt ohne Grafikkarte – auf den meisten Computern sehr langsam, und es kann stehen bleiben. Zum richtigen Spielen nimm die Azahar-App für 3DS-Spiele (Einstellungen › Spiele): Sie spielt dieselben Spiele mit Live-Tracking und kann die Grafikkarte mit OpenGL nutzen.",
+  "play.slowAzahar": "Spiel 3DS-Spiele mit der Azahar-App (Einstellungen › Spiele): Sie spielt dieselben Spiele mit Live-Tracking. Wenn Vulkan auch dort nicht geht, wähl in Azahars Grafikeinstellungen OpenGL.",
+  "play.slowWhySoftware": "Vulkan funktioniert mit dieser Grafikkarte oder ihrem Treiber nicht, deshalb zeichnet souldews 3DS-Player das Spiel ohne sie, nur mit dem Prozessor – das ist auf den meisten Computern zu langsam."
 }
