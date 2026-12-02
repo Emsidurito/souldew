@@ -16,7 +16,7 @@
 //
 // Nothing here compiles souldew: the emulators, Java and Electron of a mod installer are the official build's.
 import { execFileSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
@@ -132,11 +132,20 @@ async function official(a) {
   console.log(`Official installer verified: ${win.name} (${win.size} bytes, sha256 ${win.sha256})`);
 
   const app = join(work, 'app');
-  rmSync(app, { recursive: true, force: true });
-  execFileSync(sevenzip, ['x', '-y', `-o${app}`, exe], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const raw7 = join(work, 'installer');
+  for (const d of [app, raw7]) rmSync(d, { recursive: true, force: true });
+  execFileSync(sevenzip, ['x', '-y', `-o${raw7}`, exe], { stdio: ['ignore', 'ignore', 'inherit'] });
+  // electron-builder's installer keeps the app in $PLUGINSDIR/app-64.7z: a full 7-Zip unpacks only that far (7za of
+  // 7zip-bin opens it in one go) – the app is whichever of the two is there
+  const packed = walk(raw7).find((p) => /(^|\/)\$PLUGINSDIR\/app-64\.7z$/i.test(p));
+  if (packed) execFileSync(sevenzip, ['x', '-y', `-o${app}`, join(raw7, packed)], { stdio: ['ignore', 'ignore', 'inherit'] });
+  else renameSync(raw7, app);
+  rmSync(raw7, { recursive: true, force: true });
   // (the installer's own helpers are not part of the app)
   for (const e of readdirSync(app)) if (e.startsWith('$') || /^Uninstall /i.test(e)) rmSync(join(app, e), { recursive: true, force: true });
-  if (!existsSync(join(app, 'souldew.exe')) || !existsSync(join(app, 'resources', 'app', 'package.json'))) throw new Error('The installer did not unpack to an app');
+  if (!existsSync(join(app, 'souldew.exe')) || !existsSync(join(app, 'resources', 'app', 'package.json'))) {
+    throw new Error(`The installer did not unpack to an app (found: ${readdirSync(app).slice(0, 20).join(', ')})`);
+  }
 
   // The app's code must be the release's source byte for byte – the mod's files are checked and merged against it.
   const appDir = join(app, 'resources', 'app');
