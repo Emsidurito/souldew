@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bwWorldTable, bwPointers, bwWatchRanges, bwReadFrame, bwPlayer, bwDrawable, bwMapKey, bwZoneKeys, bwModelSheet,
-  bwAvatarFrame, bwDirFrames, BwDisplayed, billboard, BW_FAM, BW_TILE,
+  bwAvatarFrame, bwDirFrames, BwDisplayed, billboard, bwCamera, BW_FAM, BW_TILE,
 } from '../shared/worldbw.mjs';
 import { packState, unpackState, DIR, FAMILIES } from '../shared/world.mjs';
 import { DS_FAMILIES } from '../shared/worldds.mjs';
@@ -73,7 +73,7 @@ test('Black 2 US has a table, its own family number; White 2 and every other gam
 test('the pointers and a reading from the recorded room: the player on tile 14/3 of zone 428, standing on its centre', () => {
   const { t, read } = roomRam();
   const ptr = bwPointers(t, read);
-  assert.deepEqual(ptr, { gs: ROOM.ptr.gs, field: ROOM.ptr.field, core: ROOM.ptr.core, state: ROOM.ptr.state, actor: ROOM.ptr.actor });
+  assert.deepEqual(ptr, { gs: ROOM.ptr.gs, field: ROOM.ptr.field, core: ROOM.ptr.core, state: ROOM.ptr.state, actor: ROOM.ptr.actor, cam: 0 }, "(no camera object recorded here)");
   const ranges = bwWatchRanges(t, ptr);
   assert.equal(ranges.length, 6);
   for (const [a, n] of ranges) assert.ok(read(a, n), `watched ${a.toString(16)}+${n} is readable`);
@@ -130,6 +130,57 @@ test('the outdoor camera from the recorded Aspertia City: the player and Hugh wh
   // (a tile is 17.9 pixels here: a partner two tiles north stands higher on the picture and a little smaller)
   const north = billboard(r, me.x, me.h, me.y - 32);
   assert.ok(north.y < 68 - 20 && north.k < 1 && north.k > 0.9, JSON.stringify(north));
+});
+
+// Black 2 US in the hero's room again (zone 428, tile 14/8, free to walk), this time with the game's camera object
+// (Field +0x10 → FieldCamera +0xC → G3DCamera): its perspective (sin 0.341, cos 0.940, aspect 4:3, 1 … 1024) and its
+// LookAt (eye 218/189.7/278.0 → target 218/4/136). At the end of a frame NNS_G3dGlb held another camera here (no
+// rotation, z −128 – what the overlay read with every picture: nothing could be drawn); the player's sprite was found
+// in the picture at (128, 68) (lit like the room: least squares per channel, 1.5 of 255).
+const ROOM_CAM = {
+  ptr: { gs: 0x0223b280, field: 0x022632e0, player: 0x0231e510, core: 0x0231e54c, state: 0x0223b444, actor: 0x0223d9a4, fcam: 0x0227a99c, cam: 0x0226fe44 },
+  gs: '0000000030b32302e0322602',
+  field: '010000000300000000010000cc360000ac010000',
+  cam: '00000000760500000a0f0000551500000000000000100000000040000000000000a00d00a3db0b00cb60110000000000001000000000000000a00d000040000000800800',
+  core: '0000000080b22302e032260244b42302000000000000000000000000a4d92302',
+  state: 'ac01000000800e000000000000800800000000000000000000800000ffff0000',
+  actor: 'e700000000000000000000000100010001000100000000000000010001000000ffffffff0e00000003000e00000008000e0000000800000000800e000000000000800800',
+  player: 'e03226024ce53102',
+};
+
+test("inside a house: the field's own camera (G3DCamera), not what NNS_G3dGlb holds at the end of a frame", () => {
+  const t = bwWorldTable('IREO');
+  const p = ROOM_CAM.ptr;
+  // NNS_G3dGlb as the overlay found it with every picture in the room: the projection, and a camera without rotation
+  const glb = new Uint8Array(0x74);
+  const put = (o, v) => glb.set(u32le(Math.round(v * 4096) >>> 0), o);
+  [[0, 2.066], [20, 2.754], [40, -1.002], [44, -1], [56, -2.002]].forEach(([i, v]) => put(i, v));
+  [[0x44, 1], [0x54, 1], [0x64, 1], [0x70, -128]].forEach(([o, v]) => put(o, v));
+  const read = ram({
+    [t.gameSystem]: u32le(p.gs), [p.gs + 0x18]: hexBytes(ROOM_CAM.gs), [p.field + 0x94]: u32le(p.player), [p.field + 0xd0]: hexBytes(ROOM_CAM.field),
+    [p.field + 0x10]: u32le(p.fcam), [p.fcam + 0x0c]: u32le(p.cam), [p.cam]: hexBytes(ROOM_CAM.cam),
+    [p.player]: hexBytes(ROOM_CAM.player), [p.core]: hexBytes(ROOM_CAM.core), [p.state]: hexBytes(ROOM_CAM.state), [p.actor + 0x0c]: hexBytes(ROOM_CAM.actor),
+    [t.glb + 8]: glb,
+  });
+  const ptr = bwPointers(t, read);
+  assert.equal(ptr.cam, p.cam);
+  assert.ok(bwWatchRanges(t, ptr).some(([a, n]) => a === p.cam && n === 0x44), 'the camera object is watched with every picture');
+  const r = bwReadFrame(t, read, ptr);
+  assert.equal(r.camera, 'field');
+  const me = bwPlayer(t, r);
+  assert.deepEqual([me.map, me.tx, me.ty, me.x, me.y], [428, 14, 8, 232, 136]);
+  const bb = billboard(r, me.x, me.h, me.y);
+  assert.deepEqual([Math.round(bb.x), Math.round(bb.y), Math.round(bb.k * 100) / 100], [128, 68, 1], 'where the game drew the player');
+  // (the projection made from the camera's parameters is the one NNS_G3dGlb had: 2.066, 2.754, −1.002, −2.002)
+  assert.deepEqual([r.P[0], r.P[5], r.P[10], r.P[11], r.P[14]].map((v) => Math.round(v * 1000) / 1000), [2.066, 2.754, -1.002, -1, -2.002]);
+  // (NNS_G3dGlb's camera alone: the player wouldn't even be in front of it)
+  assert.equal(billboard({ P: r.P, C: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -128] }, me.x, me.h, me.y), null);
+  // no camera object, or one that isn't a perspective: NNS_G3dGlb's matrices as before
+  assert.equal(bwCamera(new Uint8Array(0x44)), null);
+  const ortho = hexBytes(ROOM_CAM.cam);
+  ortho[0] = 2;
+  assert.equal(bwCamera(ortho), null);
+  assert.equal(bwReadFrame(t, (a, n) => (a === p.cam ? null : read(a, n)), ptr).camera, 'glb');
 });
 
 test('no field, a field being swapped, a pointer outside the RAM: no pointers or a reading without the player', () => {

@@ -28,6 +28,7 @@ const s16 = (b, o) => (u16(b, o) << 16) >> 16;
 const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 const s32 = (b, o) => u32(b, o) | 0;
 const ok = (b, n) => !!b && b.length >= n;
+const fx = (b, o) => s32(b, o) / 4096;
 const inRam = (p) => p >= 0x02000000 && p < 0x02400000;
 
 /** One tile in world units (fx32 / 4096): 16; a player stands on its centre. */
@@ -66,11 +67,18 @@ const OFF = {
   event: 0x18, // CurrentEvent: a script, a warp … (0: none)
   field: 0x20, // m_Field
   // Field
+  fieldCamera: 0x10, // m_FieldCamera (FieldCamera: m_G3DCamera +0xC)
   player: 0x94, // m_Player (FieldPlayer: m_Field +0, m_Core +4)
   loaded: 0xd0, // IsMapLoadFinished
   status: 0xd4, // m_Status (FIELDMAP_STATUS_RUN 3)
   frames: 0xdc, // FramesSinceStart (one per frame: the field runs at 60 fps)
   zoneF: 0xe0, // ZoneID
+  // FieldCamera
+  g3dCamera: 0x0c,
+  // G3DCamera: Projection { Type, Param1–4 (perspective: sin, cos of half the field of view, aspect, –), ZNear +0x14,
+  // ZFar +0x18, NDCRangeOverride }, then LookAt { Position, UpVector, Target } (VecFx32 each)
+  camLookAt: 0x20,
+  camSize: 0x44,
   // FieldPlayerCore
   coreField: 0x08,
   coreState: 0x0c,
@@ -114,6 +122,47 @@ export function billboard(m, x, y, z, w = 32, h = 32, foot = BW_FOOT) {
 }
 
 /**
+ * The field camera as the 3D engine gets it, from the game's own camera object (G3DCamera – what GFL hands NitroSystem
+ * when the field is drawn): { P (4×4 projection), C (4×3 view) } in shared/worldds.mjs project's layout, or null (not a
+ * perspective camera, or a degenerate one). NNS_G3dGlb holds these only while the field is being drawn: in the houses
+ * the game draws something after it with a camera of its own, and the matrices left there at the end of a frame are
+ * that one's (measured in the hero's room: the player's sprite where this puts it, (128, 68), not where NNS_G3dGlb's
+ * would). The view is NitroSDK's MTX_LookAt, the projection its MTX_PerspectiveW (scale 1).
+ */
+export function bwCamera(b) {
+  if (!ok(b, OFF.camSize) || u32(b, 0) !== 0) return null; // (G3DCAM_PROJECTION_PERSPECTIVE)
+  const sin = fx(b, 4);
+  const cos = fx(b, 8);
+  const aspect = fx(b, 12);
+  const n = fx(b, 0x14);
+  const f = fx(b, 0x18);
+  if (!(sin > 0) || !(aspect > 0) || !(f > n) || !(n > 0)) return null;
+  const v = (o) => [fx(b, o), fx(b, o + 4), fx(b, o + 8)];
+  const eye = v(OFF.camLookAt);
+  const up0 = v(OFF.camLookAt + 12);
+  const target = v(OFF.camLookAt + 24);
+  const unit = (a) => {
+    const l = Math.hypot(a[0], a[1], a[2]);
+    return l > 1e-9 ? a.map((x) => x / l) : null;
+  };
+  const cross = (a, c) => [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]];
+  const dot = (a, c) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
+  const look = unit([eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]]);
+  const right = look && unit(cross(up0, look));
+  if (!look || !right) return null;
+  const up = cross(look, right);
+  const C = [right[0], up[0], look[0], right[1], up[1], look[1], right[2], up[2], look[2], -dot(eye, right), -dot(eye, up), -dot(eye, look)];
+  const cot = cos / sin;
+  const P = new Array(16).fill(0);
+  P[0] = cot / aspect;
+  P[5] = cot;
+  P[10] = (f + n) / (n - f);
+  P[11] = -1;
+  P[14] = (2 * f * n) / (n - f);
+  return { P, C };
+}
+
+/**
  * The heap objects of the field as the RAM mirror has them now: { gs, field, core, state, actor } or null (no field:
  * the title screen, a battle, a map being built). The field's move when a map is loaded – asked again now and then.
  */
@@ -136,21 +185,25 @@ export function bwPointers(t, read) {
   const state = u32(c, OFF.coreState);
   const actor = u32(c, OFF.coreActor);
   if (!inRam(state) || !inRam(actor)) return null;
-  return { gs, field, core, state, actor };
+  // the game's camera object (0 when there is none: the matrices then come from NNS_G3dGlb)
+  const fc = read(field + OFF.fieldCamera, 4);
+  const fcam = ok(fc, 4) ? u32(fc, 0) : 0;
+  const cp = inRam(fcam) ? read(fcam + OFF.g3dCamera, 4) : null;
+  const cam = ok(cp, 4) && inRam(u32(cp, 0)) ? u32(cp, 0) : 0;
+  return { gs, field, core, state, actor, cam };
 }
 
 /**
- * What the overlay needs with every picture (the native player's WATCH): the two matrices, the GameSystem's event and
- * field, the Field's state, the player's core, state and actor – 6 ranges, ~0x110 bytes.
+ * What the overlay needs with every picture (the native player's WATCH): NNS_G3dGlb's matrices, the GameSystem's event
+ * and field, the Field's state, the player's core, state and actor, the game's camera – 7 ranges, ~0x150 bytes.
  */
 export function bwWatchRanges(t, ptr) {
   if (!t) return [];
   const r = [[t.glb + 8, 0x74]]; // projMtx (4×4), mtxmode, cameraMtx (4×3)
   if (ptr) r.push([ptr.gs + OFF.event, 12], [ptr.field + FIELD_RANGE[0], FIELD_RANGE[1]], [ptr.core + OFF.coreField, 0x18], [ptr.state, 0x20], [ptr.actor + ACTOR_RANGE[0], ACTOR_RANGE[1]]);
+  if (ptr?.cam) r.push([ptr.cam, OFF.camSize]);
   return r;
 }
-
-const fx = (b, o) => s32(b, o) / 4096;
 
 /**
  * One picture's reading: { fc, P, C (matrices), field, task (the event running, 0 for none), status, loaded, running,
@@ -164,8 +217,11 @@ export function bwReadFrame(t, read, ptr) {
   for (let i = 0; i < 16; i++) P.push(fx(g, i * 4));
   const C = [];
   for (let i = 0; i < 12; i++) C.push(fx(g, 0x44 + i * 4));
-  const out = { fc: 0, keys: 0, P, C, field: false, task: 0 };
+  const out = { fc: 0, keys: 0, P, C, field: false, task: 0, camera: 'glb' };
   if (!ptr) return out;
+  // (the field's own camera when the game has one – see bwCamera)
+  const cm = ptr.cam ? bwCamera(read(ptr.cam, OFF.camSize)) : null;
+  if (cm) Object.assign(out, cm, { camera: 'field' });
   const s = read(ptr.gs + OFF.event, 12);
   if (!ok(s, 12)) return out;
   out.task = u32(s, 0);

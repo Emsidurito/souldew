@@ -35,6 +35,10 @@ Límites de esta versión:
   tapa.
 - Surfeando, el compañero se ve sin su Pokémon debajo (el juego lo dibuja aparte).
 
+Comprobado en el juego: exteriores e interiores (la habitación del protagonista), escenas, menú X, guardar, velocidad
+rápida; compañeros en bici y surfeando dibujados. Sin probar aún montando uno mismo en bici o surfeando (la historia de
+Negro 2 no llega ahí al principio): el mod lo reconoce por los modelos del propio juego (232 bici, 233 surf).
+
 **Volver a la app oficial:** instala souldew desde [su página](https://github.com/souldewapp/souldew/releases/latest).
 Una versión oficial siempre se instala encima del mod sin perder nada.
 
