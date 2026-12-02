@@ -112,6 +112,7 @@
   "cap.over": "Oltre il limite! Livello {lv} > {cap} – mettilo nel box o sostituiscilo prima del prossimo boss.",
   "cap.title": "Limite di livello",
   "cap.vanillaHint": "Livello del Pokémon più forte del prossimo boss nel gioco non modificato",
+  "cap.levelsChangedHint": "Livello del Pokémon più forte del prossimo boss nel gioco non modificato – il randomizer di questa run ha cambiato i livelli degli allenatori",
   "cap.yourTop": "il tuo: Lv. {lv}",
   "cause.trainer": "lotta con allenatore",
   "cause.wild": "lotta selvatica",

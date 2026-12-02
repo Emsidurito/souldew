@@ -1270,6 +1270,27 @@ export function bagItems(entry, read, state = null) {
 }
 
 /**
+ * The Z-Crystals in a Sun/Moon or Ultra Sun/Ultra Moon bag → their item ids (a crystal given to a Pokémon to hold stays
+ * in the pocket), or null when the bag isn't read right now – only a bag that checks out as a whole (ctrCheck: every
+ * slot of every pocket an item of it, an empty bag only where the pocket table vouches for it), so an empty pocket is a
+ * real "none yet". The level caps count the trials passed by them
+ * (shared/routes.mjs trialsPassed). `entry`, `read`, `state` as for readBalls.
+ */
+export function zCrystals(entry, read, state = null) {
+  const L = layoutOf(entry);
+  if (L?.kind !== 'ctr' || !L.pockets.z) return null;
+  const bag = ctrFind(L, entry, read, state, 'z');
+  if (!bag) return null;
+  const out = [];
+  // (an id the game keeps with count 0 counts too: a Z-Crystal never leaves the bag – it was obtained)
+  for (let i = 0; i < bag.slots; i++) {
+    const id = bag.idOf(bag.slot(i));
+    if (id) out.push(id);
+  }
+  return out;
+}
+
+/**
  * Take `count` of `item` out of `pocket` (as bagItems names it): off its stack, and a stack that runs out leaves the
  * pocket the way the game would – the slots after it move up, the last one is emptied (Gen 1/2: the list shrinks and
  * keeps its terminator; Gen 3: an empty slot keeps the encrypted 0). One write per pocket, read back like addItem.

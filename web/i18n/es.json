@@ -112,6 +112,7 @@
   "cap.over": "¡Por encima del límite! Nivel {lv} > {cap}: guárdalo en la caja o cámbialo antes del próximo jefe.",
   "cap.title": "Límite de nivel",
   "cap.vanillaHint": "Nivel del Pokémon más fuerte del próximo jefe en el juego sin modificar",
+  "cap.levelsChangedHint": "Nivel del Pokémon más fuerte del próximo jefe en el juego sin modificar – el aleatorizador de esta partida cambió los niveles de los entrenadores",
   "cap.yourTop": "el tuyo: Nv. {lv}",
   "cause.trainer": "combate contra entrenador",
   "cause.wild": "combate salvaje",

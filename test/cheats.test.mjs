@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { findEntry, regionsFor } from '../shared/live/parse.mjs';
-import { addRareCandies, addMaxRepels, applyCheat, addItem, cheatSupported, cheatsFor, cheatBlock, cheatRegions, readBalls, locateCtrBag, ctrScanPlan, ctrScanWindow, CTR_WINDOW, RARE_CANDY, MAX_REPEL, POKE_BALL, CHEATS } from '../shared/live/cheats.mjs';
+import { addRareCandies, addMaxRepels, applyCheat, addItem, cheatSupported, cheatsFor, cheatBlock, cheatRegions, readBalls, zCrystals, locateCtrBag, ctrScanPlan, ctrScanWindow, CTR_WINDOW, RARE_CANDY, MAX_REPEL, POKE_BALL, CHEATS } from '../shared/live/cheats.mjs';
+import { trialsPassed } from '../shared/routes.mjs';
 
 // web/lib/run.mjs imports browser paths (/shared/…): map them onto the project folder.
 const ROOT = new URL('../', import.meta.url).href;
@@ -502,6 +503,25 @@ test('Ultra Moon / Sun 1.0: an empty bag is the bag where the game’s pocket ta
   assert.deepEqual(addRareCandies(ctr(USUM), m, {}), { error: 'notFound', why: 'missing', tried: [{ at: '0x33011934', why: 'pointers' }] });
   // X/Y 1.0 and 1.5 (no table known there): an empty bag at either is refused, both named
   assert.deepEqual(addRareCandies(ctr(XY), memory(), { g67: 1 }).tried, [{ at: '0x08C67554', why: 'empty' }, { at: '0x08C67564', why: 'empty' }]);
+});
+
+test('Sun/Moon, Ultra Sun/Ultra Moon: the Z-Crystals in the bag count the trials passed (level caps)', () => {
+  // Sun 1.0: Normalium Z (Ilima) and Fightinium Z (Hala) in the Z-Crystal pocket, Steelium Z (Molayne, no trial) too
+  const sun = g7Bag(memory(), 0x330d5934, { size: 0xde0, order: SUN_ORDER, items: [[0xd68, g7(807, 1)], [0xd6c, g7(813, 1)], [0xd70, g7(817, 1)]] });
+  assert.deepEqual(zCrystals(ctr(SM), sun.read, { g67: 0 }), [807, 813, 817]);
+  assert.equal(trialsPassed('sm', zCrystals(ctr(SM), sun.read, { g67: 0 })), 2);
+  // Ultra Moon 1.0: a fresh bag the table vouches for – none yet (0 trials, not "unknown")
+  const um = g7Bag(memory(), 0x33011934);
+  assert.deepEqual(zCrystals(ctr(USUM), um.read, { g67: 0 }), []);
+  assert.equal(trialsPassed('usum', []), 0);
+  // a crystal kept with count 0 (as the game keeps an id it emptied) still counts: it was obtained
+  const um2 = g7Bag(memory(), 0x33011934, { items: [[0xd70, g7(807, 0)], [0xd74, g7(824, 1)]] });
+  assert.equal(trialsPassed('usum', zCrystals(ctr(USUM), um2.read, { g67: 0 })), 2);
+  // not read: nothing there that checks out, X/Y (no Z-Crystals), unknown family
+  assert.equal(zCrystals(ctr(USUM), memory().read, {}), null);
+  assert.equal(zCrystals(ctr(XY), memory().read, {}), null);
+  assert.equal(trialsPassed('usum', null), undefined);
+  assert.equal(trialsPassed('xy', [807]), undefined);
 });
 
 test('Ultra Sun / Ultra Moon: a slot the game emptied but kept the id of (count 0) doesn’t hide the bag (#45)', () => {

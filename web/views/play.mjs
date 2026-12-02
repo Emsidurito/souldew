@@ -10,7 +10,7 @@ import { serverErrorText } from '../lib/errors.mjs';
 import { gameById, gameTitle, speciesName, hackById, itemName, moveName } from '../lib/data.mjs';
 import { players as getPlayers, live, othersOf, runMode, runSection, runStateId, isTogether, missedQuestion, openAreas, markMissed, locationChoices, areaForCatch, genOfRun, profileOf, rules as getRules, logCheat, logWagerPaid, slotsOf, levelCap, pairState, areaName, dupeOf, areaForPlace, encounter, beforeBalls } from '../lib/run.mjs';
 import { findEntry, readLiveParty, readLiveBattle, playerBattle, withBattleHp, confirmFaints, inBattleFlag, LiveTables, expandedEntry } from '/shared/live/parse.mjs';
-import { applyCheat, cheatsFor, cheatBlock, cheatAllowed, bagLayoutKey, CHEATS, readBalls, locateCtrBag, moneyMax } from '/shared/live/cheats.mjs';
+import { applyCheat, cheatsFor, cheatBlock, cheatAllowed, bagLayoutKey, CHEATS, readBalls, zCrystals, locateCtrBag, moneyMax } from '/shared/live/cheats.mjs';
 import { CheatMenu, cheatConfirmText, cheatDoneText, cheatFailText } from './cheatmenu.mjs';
 import { DeathReveal, effectiveSpeed } from '../lib/reveal.mjs';
 import { MusicKeyTracker } from '/shared/live/location.mjs';
@@ -22,7 +22,7 @@ import { StatePanel, SaveAge, useSaveGuard, describeState, stateInfo, slotName, 
 import { RunStrip, LinkedPairs, GroupTrack, BattlePanel, RulesDrawer, useBattlePanelPrefs } from './session-info.mjs';
 import { LocationSign, readHere, nextHere, areaOfHere, musicInfo, loadRomLocations, romSpeciesNow, romDataReady, romWramNow, romMaps3Now, romOwnNow, romDataNow, resetRomData } from './location.mjs';
 import { FeatureCheck, romFeatures } from '/shared/live/features.mjs';
-import { gymCapsFamily } from '/shared/routes.mjs';
+import { gymCapsFamily, trialsPassed } from '/shared/routes.mjs';
 import { shiftEntry } from '/shared/live/romwram.mjs';
 import { TeamGuard } from '/shared/live/teamguard.mjs';
 import { RulesTab } from './board.mjs';
@@ -1221,7 +1221,8 @@ export function GameSession({ session, mode }) {
             if (romDataReady() && (!fc || fcOwn !== romOwnNow())) {
               fcOwn = romOwnNow();
               const rd = romDataNow();
-              const curatedCaps = /^IP[KG]/.test(String(target.code || '')) || (!!rd?.vanilla && !!gymCapsFamily(target.gameId));
+              // (3DS: X/Y, ORAS by badges, Sun/Moon, Ultra Sun/Ultra Moon by trials – a 3DS game isn't checked for changes)
+              const curatedCaps = /^IP[KG]/.test(String(target.code || '')) || ((!!rd?.vanilla || rd?.header?.system === '3ds') && !!gymCapsFamily(target.gameId));
               fc = new FeatureCheck(romFeatures(rd, addresses, { curatedCaps }));
               fc.noteTypes(romFeatures(rd, addresses).types);
             }
@@ -1289,6 +1290,8 @@ export function GameSession({ session, mode }) {
               setLiveState({ status: 'live', entry: entry.name });
               if (Number.isInteger(entry.gen)) setLiveGen((g) => (g === entry.gen ? g : entry.gen));
               setLiveGame((g) => (g === entry.id ? g : entry.id || ''));
+              // Sun/Moon, Ultra Sun/Ultra Moon have no badges: the trials passed, by their Z-Crystals in the bag (the level cap)
+              const trials = entry.gen === 7 && !fight ? trialsPassed(entry.id, zCrystals(ent, e.read, state)) : undefined;
               if (fc) {
                 const gen = GEN[target.system] === 4 && entry.gen === 5 ? 5 : entry.gen;
                 fc.noteParty(res.party);
@@ -1300,7 +1303,7 @@ export function GameSession({ session, mode }) {
                 const joined = keys.filter((k) => !seenKeys.has(k));
                 for (const k of joined) seenKeys.add(k);
                 fc.noteCatch(joined.length);
-                if (res.badges !== undefined && (own?.caps || /^IP[KG]/.test(String(target.code || '')) || own?.vanilla)) fc.noteCap(0);
+                if ((res.badges !== undefined || trials !== undefined) && (own?.caps || /^IP[KG]/.test(String(target.code || '')) || own?.vanilla || (ent.platform === '3ds' && gymCapsFamily(target.gameId)))) fc.noteCap(0);
                 const ch = fc.changed();
                 if (ch.changed) {
                   diag('features', { status: ch.status, why: ch.why });
@@ -1313,7 +1316,7 @@ export function GameSession({ session, mode }) {
               // (a game still in a link room after its session ended – it says so itself: nothing of it is the run's)
               const g0 = isRun && !target.link ? gameOfEntry(ent) : null;
               const linkedGame = !!g0 && gameLinked(g0, e.read, { inBattle: !!seen });
-              if (isRun) snapRef.current?.({ source: 'live', party, boxes: res.boxes || null, ...(res.box ? { box: res.box } : {}), game: entry.id, here: hereNow, ...(res.badges !== undefined ? { badges: res.badges } : {}), ...(romCaps !== undefined ? { romCaps } : {}), ...(linkedGame ? { linkedGame: true } : {}) }, { battle: fight, held: shown.held });
+              if (isRun) snapRef.current?.({ source: 'live', party, boxes: res.boxes || null, ...(res.box ? { box: res.box } : {}), game: entry.id, here: hereNow, ...(res.badges !== undefined ? { badges: res.badges } : {}), ...(trials !== undefined ? { trials } : {}), ...(romCaps !== undefined ? { romCaps } : {}), ...(linkedGame ? { linkedGame: true } : {}) }, { battle: fight, held: shown.held });
               const g = pay && gameNow();
               if (g) {
                 if (ent.gen === 3 && world3?.from !== ent) world3 = { from: ent, t: worldTable(ent) };

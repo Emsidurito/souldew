@@ -766,7 +766,7 @@ export function ReadsLine({ src, gameId = null }) {
     Promise.all([rd, ADDRESSES]).then(([d, addr]) => {
       if (!on) return;
       if (!d?.header || !addr) return setSt({ state: 'unknown', f: null });
-      const curatedCaps = /^IP[KG]/.test(String(d.header.code || '')) || (!!d.vanilla && !!gymCapsFamily(gameId || ''));
+      const curatedCaps = /^IP[KG]/.test(String(d.header.code || '')) || ((!!d.vanilla || d.header.system === '3ds') && !!gymCapsFamily(gameId || ''));
       setSt({ state: 'ok', f: romFeatures(d, addr, { curatedCaps }) });
     }, () => on && setSt({ state: 'error', f: null }));
     return () => {

@@ -528,6 +528,7 @@
   "cap.eliteFour": "Elite Four",
   "cap.gym": "Gym {n}",
   "cap.gymLeader": "{name} (gym {n})",
+  "cap.levelsChangedHint": "Ace level of the next boss in the unmodified game – this run’s randomizer changed the trainers’ levels",
   "cap.near": "Close to the cap: {n} level left.|Close to the cap: {n} levels left.",
   "cap.off": "No level caps",
   "cap.over": "Over the cap! Level {lv} > {cap} – box or swap before the next boss.",

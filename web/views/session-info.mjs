@@ -73,7 +73,7 @@ export function RunStrip({ mine, onRules }) {
   const r = getRules(doc, manifest);
   const names = getPlayers(doc, manifest);
   const solo = isNuzlocke(manifest);
-  const { cap, boss, vanilla } = r.levelCaps ? levelCap(doc, manifest, me) : {};
+  const { cap, boss, vanilla, levelsChanged } = r.levelCaps ? levelCap(doc, manifest, me) : {};
   const top = Math.max(0, ...(mine || []).filter((m) => !m.isEgg).map((m) => m.level || 0));
   const state = !cap || !top ? 'ok' : top > cap ? 'over' : top >= cap - 2 ? 'near' : 'ok';
   const blocked = blockedTypes(doc, runData, me, manifest);
@@ -85,7 +85,7 @@ export function RunStrip({ mine, onRules }) {
     : t('session.livesShared', 'shared life left|shared lives left', { count: lv?.left });
   return html`<section class="run-strip">
     <div class="rs-row">
-      ${cap ? html`<div class=${`cap ${state}`} title=${vanilla ? t('cap.vanillaHint', 'Ace level of the next boss in the unmodified game') : ''}>
+      ${cap ? html`<div class=${`cap ${state}`} title=${vanilla ? (levelsChanged ? t('cap.levelsChangedHint', 'Ace level of the next boss in the unmodified game – this run’s randomizer changed the trainers’ levels') : t('cap.vanillaHint', 'Ace level of the next boss in the unmodified game')) : ''}>
         <span class="cap-k">${t('cap.title', 'Level cap')}</span><b class="num">${cap}</b>
         ${boss?.name && html`<span class="cap-boss">${boss.name}</span>`}
         ${top > 0 && html`<span class="cap-top">${t('cap.yourTop', 'yours: Lv {lv}', { lv: top })}</span>`}

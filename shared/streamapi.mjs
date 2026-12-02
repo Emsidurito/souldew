@@ -12,7 +12,7 @@ import { runGen, areaLabel, statusKey, validLevel } from './overlay.mjs';
 import { legendaryKind } from './legendaries.mjs';
 import { rulesWithDefaults } from './rules.mjs';
 import { livesLeft, livesOf, deathsIn } from './lives.mjs';
-import { levelCapFor, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer } from './routes.mjs';
+import { levelCapFor, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from './routes.mjs';
 
 export const API_VERSION = 1;
 export const API_PREFIX = '/api/v1';
@@ -111,8 +111,12 @@ export function levelCapOf(manifest, rules, raw, badges, slot = null) {
     return { cap: r.cap, boss: r.boss ? { key: r.boss.key, name: BOSS_NAMES[r.boss.key] || r.boss.key } : null };
   }
   const name = (b) => b.name || (b.badge !== undefined ? (b.leader ? `${prettyTrainer(b.leader)} (gym ${b.badge + 1})` : `Gym ${b.badge + 1}`) : b.key);
-  // the curated gym aces of the unmodified games (a ROM hack's trainers have other levels) …
-  const v = manifest?.game?.hackId || manifest?.game?.hackName || manifest?.patch ? null : vanillaCapFor(gymCapsFamily(manifest?.game?.id || manifest?.base?.gameId || ''), badges);
+  // the curated gym aces of the unmodified games (a ROM hack's trainers have other levels) – Sun/Moon, Ultra Sun/Ultra
+  // Moon by the trials passed (live:<slot>.trials, web/lib/run.mjs) instead of badges …
+  const family = gymCapsFamily(manifest?.game?.id || manifest?.base?.gameId || '');
+  const trials = slot ? raw?.[`live:${slot}`]?.v?.trials : undefined;
+  const count = capsByTrials(family) ? (Number.isInteger(trials) ? trials : null) : badges;
+  const v = manifest?.game?.hackId || manifest?.game?.hackName || manifest?.patch ? null : vanillaCapFor(family, count);
   if (v) return { cap: v.cap, boss: { key: v.boss.key, name: name(v.boss) } };
   // … else the caps read from the player's game (romcaps:<slot>, web/lib/run.mjs) once its badges were read
   const live = slot ? raw?.[`live:${slot}`]?.v : null;

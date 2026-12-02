@@ -112,6 +112,7 @@
   "cap.over": "Über dem Cap! Level {lv} > {cap} – vor dem nächsten Boss in die Box oder austauschen.",
   "cap.title": "Level-Cap",
   "cap.vanillaHint": "Level des stärksten Pokémon des nächsten Bosses im unveränderten Spiel",
+  "cap.levelsChangedHint": "Level des stärksten Pokémon des nächsten Bosses im unveränderten Spiel – der Randomizer dieses Runs hat die Trainer-Level verändert",
   "cap.yourTop": "deins: Lv. {lv}",
   "cause.trainer": "Trainerkampf",
   "cause.wild": "Wildkampf",

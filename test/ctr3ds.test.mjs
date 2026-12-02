@@ -144,6 +144,8 @@ test('what souldew reads in a 3DS game: its header finds the memory table entry 
   const f = romFeatures(d, addresses);
   for (const k of ['party', 'items', 'moves', 'location', 'battle', 'catch', 'types']) assert.equal(f[k], 'yes', k);
   assert.equal(f.caps, 'no');
+  // (the play view and the library pass curatedCaps for a 3DS game of a family with curated caps – X/Y, ORAS, SM, USUM)
+  assert.equal(romFeatures(d, addresses, { curatedCaps: true }).caps, 'yes');
   // no zone table: no place, the rest still
   writeFileSync(file, cciWithRomfs({}, {}));
   const g = romFeatures(ctrData(file), addresses);

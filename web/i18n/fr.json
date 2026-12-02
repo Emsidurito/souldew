@@ -112,6 +112,7 @@
   "cap.over": "Limite dépassée ! Niveau {lv} > {cap} – mets-le dans la boîte ou remplace-le avant le prochain boss.",
   "cap.title": "Limite de niveau",
   "cap.vanillaHint": "Niveau du Pokémon le plus fort du prochain boss dans le jeu non modifié",
+  "cap.levelsChangedHint": "Niveau du Pokémon le plus fort du prochain boss dans le jeu non modifié – le randomizer de cette run a modifié les niveaux des dresseurs",
   "cap.yourTop": "toi : N. {lv}",
   "cause.trainer": "combat de dresseur",
   "cause.wild": "combat sauvage",

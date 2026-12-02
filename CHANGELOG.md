@@ -2,6 +2,15 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## Unreleased
+
+- **3DS: level caps for X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon and Ultra Sun/Ultra Moon.** With the level cap rule
+  on, the 3DS games showed no cap at all. Now X/Y and Omega Ruby/Alpha Sapphire show the ace level of the next gym
+  leader (then the Elite Four) by the badges you have, read from your game. Sun/Moon and Ultra Sun/Ultra Moon have no
+  badges: there the cap follows the island challenge – the next trial's totem or kahuna – counted by the trial
+  Z-Crystals in your bag. The caps are the unmodified games' levels; in a randomized run that changed the trainers' or
+  totems' levels, the cap's tooltip says so.
+
 ## 3.0.2
 
 - **DS Union Room: you see each other again (Black/White, from your running games).** When two players linked their
