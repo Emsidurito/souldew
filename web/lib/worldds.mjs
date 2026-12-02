@@ -40,6 +40,8 @@ export async function startDs(host, cfg) {
   ]);
   const code = rom && rom.length > 0x200 ? String.fromCharCode(...rom.subarray(0x0c, 0x10)) : cfg.code || '';
   const entry = findEntry(addresses, { platform: 'nds', code });
+  // (Black 2: the Gen 5 mod's overlay, web/lib/worldbw.mjs – whatever goes wrong there, the game runs on without it)
+  if (entry?.gen === 5) return import('/lib/worldbw.mjs').then((m) => m.startBw(host, cfg, { entry, rom, code })).catch((e) => (console.warn('shared world (Gen 5)', e), none({ code, why: 'gen5' })));
   // (another language of a known game shares the save layout, not the RAM: no overlay rather than a wrong one)
   const t = entry && !entry.scanOnly ? dsWorldTable(entry) : null;
   if (!t || !rom) return none({ code });

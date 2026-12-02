@@ -43,6 +43,7 @@ const WORLD_FAMILY = {
   'pokemon-emerald': 'e', 'pokemon-emerald-de': 'e',
   'pokemon-firered': 'frlg', 'pokemon-leafgreen': 'frlg', 'pokemon-firered-de': 'frlg', 'pokemon-leafgreen-de': 'frlg',
   'pokemon-platinum': 'dppt', 'pokemon-heartgold': 'hgss', 'pokemon-soulsilver': 'hgss',
+  'pokemon-black-2': 'b2w2', // (the Gen 5 mod: shared/worldbw.mjs – White 2 joins once it was run with it)
 };
 
 /**
@@ -99,7 +100,7 @@ export function linkWith(a, b) {
 }
 
 /** A DS game in a language without Shared World yet: its game code (CPUF, IPKD …) doesn't end in E (USA). */
-export const dsOtherLanguage = (g) => g?.system === 'nds' && /^[A-Z0-9]{4}$/.test(g.code || '') && g.code[3] !== 'E';
+export const dsOtherLanguage = (g) => g?.system === 'nds' && /^[A-Z0-9]{4}$/.test(g.code || '') && g.code[3] !== 'E' && !(g.gen === 5 && g.code[3] === 'O'); // (Gen 5's English (US/EU) codes end in O – the Gen 5 mod)
 
 /** Every pair of players with what they can do: [{ a, b, ...linkWith }] (slots in order). */
 export function linkPairs(games, slots) {

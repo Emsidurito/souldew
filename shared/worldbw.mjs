@@ -1,0 +1,330 @@
+// Shared World in Black 2 (the mod's Gen 5 part – mod/README.md): the partners drawn into the 3D field of Black 2 the
+// way souldew draws them in Platinum and HeartGold (shared/worldds.mjs, web/lib/worldds.mjs). Nothing is written into
+// the game: souldew reads where the player stands and how the game's own 3D camera looks at the field, and draws the
+// partners on top of the picture.
+//
+// Where the reads come from: the symbols of ds-pokemon-hacking/swan (GPL-3.0 – its ESDB symbol maps and structs for
+// White 2 US and Black 2 US), each one checked in a running Black 2 US (scripts as in docs/MULTIPLAYER.md; dates below):
+//   g_GameSystem (a pointer to the GameSystem: CurrentEvent +0x18, m_GameData +0x1C, m_Field +0x20) – White 2 US
+//     0x02141134, Black 2 US 0x40 lower like its other symbols there (g_VBlankCallback, g_SystemFont);
+//   Field (m_Player +0x94, IsMapLoadFinished +0xD0, m_Status +0xD4, FramesSinceStart +0xDC, ZoneID +0xE0) →
+//     m_Player (FieldPlayer) → m_Core (FieldPlayerCore: m_Field +8, State +0xC, Sex +0x18, Actor +0x1C) →
+//     Actor (FieldActor: ModelID +0xC, FaceDir +0x18, GPos +0x3C – 3 × s16 tiles, WPos +0x44 – VecFx32) and
+//     State (PlayerState in GameData +0x114: ZoneID +0, IsPosRail +0x1B);
+//   NNS_G3dGlb (NitroSystem's 3D globals: projection +0x08, camera +0x4C – as in Gen 4) – Black 2 US 0x02143A0C,
+//     measured by souldew itself (docs/MULTIPLAYER.md › "Feasibility for the other generations").
+// The overworld sprites are BTX0 textures like Gen 4's (a/0/4/8, each sheet named t4x4x<frames>), picked through the
+// game's own sprite table (a/0/4/7: the player's six models, walking/cycling/surfing × hero/heroine).
+// The field runs at 60 fps (FramesSinceStart counts with the VBlank counter): every frame is one of its iterations.
+//
+// This module has no browser in it (tests: test/worldbw.test.mjs); the overlay is web/lib/worldbw.mjs.
+import { DIR } from './world.mjs';
+import { project, parseBtx, btxSheet, DS_SCREEN } from './worldds.mjs';
+
+export { project, DS_SCREEN };
+
+const u16 = (b, o) => b[o] | (b[o + 1] << 8);
+const s16 = (b, o) => (u16(b, o) << 16) >> 16;
+const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+const s32 = (b, o) => u32(b, o) | 0;
+const ok = (b, n) => !!b && b.length >= n;
+const inRam = (p) => p >= 0x02000000 && p < 0x02400000;
+
+/** One tile in world units (fx32 / 4096): 16; a player stands on its centre. */
+export const BW_TILE = 16;
+/**
+ * The mod's game family on the wire (shared/world.mjs packState `fam`): Black 2 and White 2 share their maps. A number
+ * souldew itself doesn't use – an official build never draws a Black 2 player of the mod's, and the other way round.
+ */
+export const BW_FAMILY = 'b2w2';
+export const BW_FAM = 952;
+/**
+ * A sprite pixel in world units: the game's billboards are 32 × 32 pixels of 0.896 units (measured on the player and on
+ * Hugh standing beside them in Aspertia City, 2 Dec 2026: drawn 1:1 where one world unit covers 1.116 pixels, their
+ * top-left where this puts it – (112, 68) and (130, 68), the frames decoded from the ROM matching the picture to 2–3 of
+ * 255 per channel).
+ */
+export const BW_SPRITE_UNIT = 1 / 1.1158;
+/** How far below the standing point a billboard's bottom edge is, in sprite pixels (the same two sprites). */
+export const BW_FOOT = 1.3;
+
+// Gen 5 Direction (DIR_UP 0, DOWN 1, LEFT 2, RIGHT 3) → the wire's
+const FACING = [DIR.N, DIR.S, DIR.W, DIR.E];
+
+/**
+ * The games this knows, by game code (checked in a running Black 2 US, 2 Dec 2026: g_GameSystem holds the GameSystem's
+ * address; NNS_G3dGlb's first word 0x17101610). Black 2 US only: White 2's addresses are swan's too, but no White 2 was
+ * run with them – a game that isn't checked gets no overlay (souldew's rule for its own tables).
+ */
+const GAMES = {
+  IREO: { id: 'black2_us', gameSystem: 0x021410f4, glb: 0x02143a0c },
+};
+
+/** The offsets (swan's structs, each checked in the running game). */
+const OFF = {
+  // GameSystem (at *g_GameSystem)
+  event: 0x18, // CurrentEvent: a script, a warp … (0: none)
+  field: 0x20, // m_Field
+  // Field
+  player: 0x94, // m_Player (FieldPlayer: m_Field +0, m_Core +4)
+  loaded: 0xd0, // IsMapLoadFinished
+  status: 0xd4, // m_Status (FIELDMAP_STATUS_RUN 3)
+  frames: 0xdc, // FramesSinceStart (one per frame: the field runs at 60 fps)
+  zoneF: 0xe0, // ZoneID
+  // FieldPlayerCore
+  coreField: 0x08,
+  coreState: 0x0c,
+  coreSex: 0x18,
+  coreActor: 0x1c,
+  // FieldActor
+  model: 0x0c, // ModelID (a/0/4/7's id)
+  face: 0x18, // FaceDir
+  gpos: 0x3c, // GPos: x, y, z tiles (s16)
+  wpos: 0x44, // WPos: VecFx32 – a player standing on tile (x, z) is at (x·16 + 8, h, z·16 + 8)
+  // PlayerState (in GameData)
+  zone: 0x00,
+  rail: 0x1b, // IsPosRail
+};
+const FIELD_RANGE = [OFF.loaded, OFF.zoneF + 4 - OFF.loaded];
+const ACTOR_RANGE = [OFF.model, OFF.wpos + 12 - OFF.model];
+
+/**
+ * The Shared World table of a Black 2 ROM by its game code, or null: { gen: 5, id, family, fam, gameSystem (the
+ * pointer's address), glb (NNS_G3dGlb), foot, toward, rom: where the sprites and tables are }.
+ */
+export function bwWorldTable(code) {
+  const g = GAMES[String(code || '').toUpperCase()];
+  if (!g) return null;
+  return {
+    gen: 5, id: g.id, family: BW_FAMILY, fam: BW_FAM, gameSystem: g.gameSystem, glb: g.glb, foot: BW_FOOT, toward: 8, followers: null, screen: DS_SCREEN,
+    rom: { sprites: 'a/0/4/8', spriteConfig: 'a/0/4/7', zones: 'a/0/1/2', matrices: 'a/0/0/9' },
+  };
+}
+
+/**
+ * Where the game draws a w × h billboard standing at a world point: its top-left and size on the picture, its scale
+ * `k` (1: pixel for pixel), the feet's line and the centre – or null behind the camera (shared/worldds.mjs billboard,
+ * with Black 2's sprite size).
+ */
+export function billboard(m, x, y, z, w = 32, h = 32, foot = BW_FOOT) {
+  const p = project(m, x, y, z);
+  if (!p) return null;
+  const k = p.s * BW_SPRITE_UNIT;
+  return { x: p.x - (w / 2) * k, y: p.y - (h - foot) * k, w: w * k, h: h * k, k, foot: p.y + foot * k, cx: p.x };
+}
+
+/**
+ * The heap objects of the field as the RAM mirror has them now: { gs, field, core, state, actor } or null (no field:
+ * the title screen, a battle, a map being built). The field's move when a map is loaded – asked again now and then.
+ */
+export function bwPointers(t, read) {
+  const gp = read(t.gameSystem, 4);
+  const gs = ok(gp, 4) ? u32(gp, 0) : 0;
+  if (!inRam(gs)) return null;
+  const g = read(gs + OFF.field, 4);
+  const field = ok(g, 4) ? u32(g, 0) : 0;
+  if (!inRam(field)) return null;
+  const pp = read(field + OFF.player, 4);
+  const player = ok(pp, 4) ? u32(pp, 0) : 0;
+  if (!inRam(player)) return null;
+  const fp = read(player, 8);
+  if (!ok(fp, 8) || u32(fp, 0) !== field) return null;
+  const core = u32(fp, 4);
+  if (!inRam(core)) return null;
+  const c = read(core, 0x20);
+  if (!ok(c, 0x20) || u32(c, OFF.coreField) !== field) return null;
+  const state = u32(c, OFF.coreState);
+  const actor = u32(c, OFF.coreActor);
+  if (!inRam(state) || !inRam(actor)) return null;
+  return { gs, field, core, state, actor };
+}
+
+/**
+ * What the overlay needs with every picture (the native player's WATCH): the two matrices, the GameSystem's event and
+ * field, the Field's state, the player's core, state and actor – 6 ranges, ~0x110 bytes.
+ */
+export function bwWatchRanges(t, ptr) {
+  if (!t) return [];
+  const r = [[t.glb + 8, 0x74]]; // projMtx (4×4), mtxmode, cameraMtx (4×3)
+  if (ptr) r.push([ptr.gs + OFF.event, 12], [ptr.field + FIELD_RANGE[0], FIELD_RANGE[1]], [ptr.core + OFF.coreField, 0x18], [ptr.state, 0x20], [ptr.actor + ACTOR_RANGE[0], ACTOR_RANGE[1]]);
+  return r;
+}
+
+const fx = (b, o) => s32(b, o) / 4096;
+
+/**
+ * One picture's reading: { fc, P, C (matrices), field, task (the event running, 0 for none), status, loaded, running,
+ * zone, key (the map key: bwMapKey), rail, player: { tx, ty, tz (tiles), x, y, z (world units), facing (0–3), model,
+ * gender } } – `ptr` the pointers it was watched with. Null while the bytes aren't there; `field: false` without one.
+ */
+export function bwReadFrame(t, read, ptr) {
+  const g = read(t.glb + 8, 0x74);
+  if (!ok(g, 0x74)) return null;
+  const P = [];
+  for (let i = 0; i < 16; i++) P.push(fx(g, i * 4));
+  const C = [];
+  for (let i = 0; i < 12; i++) C.push(fx(g, 0x44 + i * 4));
+  const out = { fc: 0, keys: 0, P, C, field: false, task: 0 };
+  if (!ptr) return out;
+  const s = read(ptr.gs + OFF.event, 12);
+  if (!ok(s, 12)) return out;
+  out.task = u32(s, 0);
+  if (u32(s, OFF.field - OFF.event) !== ptr.field) return out;
+  const f = read(ptr.field + FIELD_RANGE[0], FIELD_RANGE[1]);
+  const c = read(ptr.core + OFF.coreField, 0x18);
+  const st = read(ptr.state, 0x20);
+  const a = read(ptr.actor + ACTOR_RANGE[0], ACTOR_RANGE[1]);
+  if (!ok(f, FIELD_RANGE[1]) || !ok(c, 0x18) || !ok(st, 0x20) || !ok(a, ACTOR_RANGE[1])) return out;
+  // (the core must still be this field's and its actor the one watched – else a map is being swapped)
+  if (u32(c, 0) !== ptr.field || u32(c, OFF.coreActor - OFF.coreField) !== ptr.actor) return out;
+  const af = (k) => k - ACTOR_RANGE[0];
+  const ff = (k) => k - FIELD_RANGE[0];
+  const status = u32(f, ff(OFF.status));
+  const loaded = u32(f, ff(OFF.loaded));
+  const zone = u16(st, OFF.zone);
+  return {
+    ...out,
+    field: true,
+    fc: u32(f, ff(OFF.frames)),
+    status,
+    loaded,
+    running: status === 3 && !!loaded, // FIELDMAP_STATUS_RUN, the map loaded
+    zone,
+    key: bwMapKey(t, zone),
+    rail: st[OFF.rail],
+    player: {
+      model: u16(a, af(OFF.model)),
+      facing: u16(a, af(OFF.face)),
+      tx: s16(a, af(OFF.gpos)),
+      ty: s16(a, af(OFF.gpos + 2)),
+      tz: s16(a, af(OFF.gpos + 4)),
+      x: fx(a, af(OFF.wpos)),
+      y: fx(a, af(OFF.wpos + 4)),
+      z: fx(a, af(OFF.wpos + 8)),
+      gender: u32(c, OFF.coreSex - OFF.coreField) & 1,
+    },
+  };
+}
+
+/**
+ * The map a zone belongs to for the partners: the zones of a map matrix of several blocks (the region's outdoors, big
+ * caves) share their coordinates – the matrix is the key (0x8000 | its id); a zone of its own (a house, a Pokémon Center
+ * – many of them use the same matrix) is keyed by its zone id. Called with a reading (its key) or with (t, zone).
+ */
+export function bwMapKey(t, zone) {
+  if (zone === undefined) return t?.key ?? 0;
+  const k = t?.zoneKeys?.[zone];
+  return (k === undefined ? zone : k) & 0xffff;
+}
+
+/**
+ * Every zone's map key from the ROM: the zone table (a/0/1/2: 48 bytes per zone, its matrix at +4) and the matrices
+ * (a/0/0/9: u32 with-zones flag, u16 width, u16 height …). → Uint16Array by zone id.
+ */
+export function bwZoneKeys(zones, matrices) {
+  const n = Math.floor(zones.length / 48);
+  const keys = new Uint16Array(n);
+  for (let z = 0; z < n; z++) {
+    const m = u16(zones, z * 48 + 4);
+    const mb = matrices[m];
+    const big = !!mb && mb.length >= 8 && u16(mb, 4) * u16(mb, 6) > 1;
+    keys[z] = big ? 0x8000 | m : z;
+  }
+  return keys;
+}
+
+// the player's models in the sprite table (a/0/4/7: u32 count, then 28 bytes per model – its sheet at +16): Black 2's
+// hero walking 231, cycling 232, surfing 233; heroine 240, 241, 242 (1–6 are Black's and White's – still in the ROM)
+const MODELS = { walk: [231, 240], bike: [232, 241], surf: [233, 242] };
+const MODEL_KIND = { 231: 'walk', 232: 'bike', 233: 'surf', 240: 'walk', 241: 'bike', 242: 'surf' };
+
+/** The sheet index (in a/0/4/8) of a model of the sprite table, or −1. */
+export function bwModelSheet(config, model) {
+  const n = config && config.length >= 4 ? u32(config, 0) : 0;
+  for (let i = 0; i < n; i++) {
+    const o = 4 + i * 28;
+    if (o + 28 > config.length) break;
+    if (u16(config, o) === model) return u16(config, o + 16);
+  }
+  return -1;
+}
+
+/** The players' sheets: { walk: [hero, heroine], bike: [...], surf: [...] } (btxSheet's), a sheet null where missing. */
+export function bwAvatarSheets(sprites, config) {
+  const out = {};
+  for (const [kind, models] of Object.entries(MODELS)) {
+    out[kind] = models.map((m) => {
+      const i = bwModelSheet(config, m);
+      const b = i >= 0 ? sprites[i] : null;
+      return b && parseBtx(b) ? btxSheet(b) : null;
+    });
+  }
+  return out;
+}
+
+const DIR_INDEX = { [DIR.N]: 0, [DIR.S]: 1, [DIR.W]: 2, [DIR.E]: 3 };
+
+/**
+ * Which frame of a player's sheet shows (wire facing, moving, the distance walked in world units, speed, kind): three
+ * frames per direction (north, south, west, east: standing, one foot, the other), the running ones after the walking
+ * ones (frames 12–23); the cycling sheet's first 12 the same way; surfing one per direction.
+ */
+export function bwAvatarFrame(sheet, facing, moving, dist, speed = 1, kind = 'walk') {
+  const d = DIR_INDEX[facing] ?? 1;
+  const n = sheet.frames.length;
+  if (n < 12 || kind === 'surf') return Math.min(n - 1, d);
+  const step = moving ? [0, 1, 0, 2][Math.floor(dist / 8) % 4] : 0;
+  const run = moving && kind === 'walk' && speed > 1.5 && n >= 24;
+  return (run ? 12 : 0) + d * 3 + step;
+}
+
+/** Every frame a direction can show (the figure the local player covers partners with). */
+export function bwDirFrames(sheet, facing) {
+  const d = DIR_INDEX[facing] ?? 1;
+  const n = sheet.frames.length;
+  return n >= 12 ? [0, 1, 2].map((i) => d * 3 + i) : [Math.min(d, n - 1)];
+}
+
+/**
+ * The local player for the partners from a reading: { map, x, y (world units on the ground plane: x and z), h (height),
+ * tx, ty (the tile, x and z), facing (wire), kind, gender } or null – also on a rail (Black 2's curved bridges and
+ * paths, where the position isn't on the grid: not drawn there in this version).
+ */
+export function bwPlayer(t, r) {
+  const p = r?.field ? r.player : null;
+  if (!p || p.facing > 3 || r.rail) return null;
+  return { map: r.key, x: p.x, y: p.z, h: p.y, tx: p.tx, ty: p.tz, facing: FACING[p.facing], kind: MODEL_KIND[p.model] || 'walk', gender: p.gender };
+}
+
+/** Can partners be drawn now? The field runs (loaded, its status RUN) and no event holds the player (a script, a warp). */
+export const bwDrawable = (r) => !!r?.field && !!r.running && !r.task;
+
+/**
+ * The reading the picture on screen was drawn with (shared/worldds.mjs Displayed, for a field that runs every frame):
+ * one snapshot per field iteration – told apart by FramesSinceStart – and the picture shows the one before the newest
+ * (`lag` 1: the 3D engine draws what the previous iteration built).
+ */
+export class BwDisplayed {
+  constructor({ lag = 1, keep = 4 } = {}) {
+    this.lag = lag;
+    this.keep = keep;
+    this.q = [];
+    this.lastFc = null;
+  }
+  feed(r) {
+    if (!r) return this.shown;
+    if (!this.q.length || r.fc !== this.lastFc) {
+      this.q.push(r);
+      if (this.q.length > this.keep) this.q.shift();
+    } else this.q[this.q.length - 1] = r;
+    this.lastFc = r.fc;
+    return this.shown;
+  }
+  get shown() {
+    return this.q.length ? this.q[Math.max(0, this.q.length - 1 - this.lag)] : null;
+  }
+  reset() {
+    this.q = [];
+    this.lastFc = null;
+  }
+}

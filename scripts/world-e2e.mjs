@@ -1161,6 +1161,10 @@ async function main() {
       step: async (i, dir) => { await ds.turn(i, dir); await stepFrames(i, [dir], 6, 34); },
       press: (i, key) => stepFrames(i, [key], 4, 8),
     };
+    // ("Which player are you?" – web/views/whoami.mjs – when a page still asks: its own player)
+    for (const [i, pr] of profiles.entries()) {
+      await ev(i, `(() => { const b = [...document.querySelectorAll('.modal button, dialog button')].find((x) => x.textContent.trim() === ${JSON.stringify(pr.name)}); if (b) b.click(); return !!b; })()`).catch(() => null);
+    }
     // title → continue → overworld
     for (const [i] of profiles.entries()) {
       await until(`page ${i} in the overworld`, async () => {
@@ -1168,8 +1172,8 @@ async function main() {
         // (the Game Boy games have no overworld callback: a loaded map, unlocked, is it)
         if (s?.local && s.cam && !s.cam.locked && !s.cam.replay && (s.cam.cb2 || s.gb) && s.cam.fade === 0 && s.drawable !== false) return true;
         // (the DS: the field runs, nothing holds the player)
-        if (s?.gen === 4 && s.local && s.drawable) return true;
-        if (s?.gen === 4 && s.local) {
+        if (s?.gen >= 4 && s.local && s.drawable) return true;
+        if (s?.gen >= 4 && s.local) {
           // (the field is there – A would talk to whoever stands in front: wait, and say what holds it)
           log(`page ${i}: field not drawable yet`, JSON.stringify({ field: s.field, perFrame: s.perFrame }));
           await sleep(1500);
@@ -1202,7 +1206,7 @@ async function main() {
     }));
     log('overlay draws', JSON.stringify(drawRate));
     const st = await Promise.all(profiles.map((_, i) => world(i)));
-    const isDs = st[0]?.gen === 4;
+    const isDs = st[0]?.gen >= 4; // (Gen 5: the mod's Black 2 – web/lib/worldbw.mjs)
     log('local states', JSON.stringify(st.map((s) => ({ game: s?.game, perFrame: s?.perFrame, local: s?.local, learned: s?.learned, sprite: s?.sprite, cam: s?.cam }))));
     const gameRect = async (i) => {
       const r = JSON.parse(await ev(i, `(() => { const f = document.querySelector('.console-screen iframe'); const c = (f.contentWindow.document.getElementById('screen') || f.contentWindow.__emu.canvas()).getBoundingClientRect(); const fr = f.getBoundingClientRect(); return JSON.stringify({ x: Math.round(fr.left + c.left), y: Math.round(fr.top + c.top), width: Math.round(c.width), height: Math.round(c.height) }); })()`));
@@ -1233,7 +1237,7 @@ async function main() {
         tombs: [{ id: 'tomb:p2:test', slot: 'p2', fam: 0, map: b.map, x: b.x - 32, y: b.y + 16, h: b.h }],
         ping: null };
       const fam = await emu(0, 'w?.state?.()?.game');
-      const famNo = { platinum_us: 21, heartgold_us: 22, soulsilver_us: 22 }[fam] || 0;
+      const famNo = { platinum_us: 21, heartgold_us: 22, soulsilver_us: 22, black2_us: 952 }[fam] || 0;
       data.tombs[0].fam = famNo;
       const feed = (d) => emu(0, `(w.together(${JSON.stringify(d)}), true)`);
       for (let n = 0; n < 6; n++) { await feed(data); await sleep(150); }

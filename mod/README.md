@@ -1,7 +1,7 @@
-# Mod «Veros» en Negro 2 / Blanco 2 para souldew
+# Mod «Veros» en Negro 2 para souldew
 
 Un mod pequeño de [souldew](https://github.com/souldewapp/souldew) que añade el **Shared World** («Veros»: tus
-compañeros andando por tu mapa) a **Pokémon Negro 2 y Blanco 2**, igual que souldew ya lo hace en Gen 1–4.
+compañeros andando por tu mapa) a **Pokémon Negro 2**, igual que souldew ya lo hace en Gen 1–4.
 
 Todo lo demás es souldew tal cual: cada versión del mod es **el instalador oficial de souldew** con unos pocos archivos
 del mod encima. Cuando el autor de souldew incluya esto por su cuenta, el mod se retira solo y os devuelve a la app
@@ -14,17 +14,27 @@ oficial.
    - Se instala encima de souldew: tus runs, partidas guardadas y biblioteca siguen ahí.
 2. Ya está. Las actualizaciones (las de souldew y las del mod) llegan solas dentro de la app, como siempre.
 
-En partida, el interruptor para veros es el mismo que en los demás juegos: se activa y desactiva por run, cuando quieras.
+En partida, el interruptor para veros es el mismo que en los demás juegos («Show partners in my game», en el panel
+de la derecha): se activa y desactiva por run, cuando quieras.
 
-**Todos tenéis que usar el mod** para veros en Negro 2 / Blanco 2, y la **versión americana en inglés** del juego
-(código `IREO` para Negro 2, `IRDO` para Blanco 2).
+**Todos tenéis que usar el mod** para veros, y la **versión americana/europea en inglés de Pokémon Negro 2** (código
+`IREO`). Las raids, los intercambios, los combates, el «Jugar juntos» y todo lo demás son los de souldew, igual que en
+la app oficial.
+
+Qué se ve: tus compañeros andando, corriendo, en bici o surfeando por tu mapa, con su propio personaje (Nate o Rosa),
+su nombre encima, los emoticonos, el menú al acercarte y pulsar A, y piedra-papel-tijera. En el exterior os veis aunque
+estéis en zonas distintas (una ciudad y la ruta de al lado); en un edificio, solo dentro del mismo.
+
+Límites de esta versión: Blanco 2 todavía no (nadie lo ha probado con el mod); no hay Pokémon siguiéndoos; en los
+puentes y caminos curvos de Negro 2 (donde el personaje no va por casillas) el compañero que esté ahí no se dibuja hasta
+que sale.
 
 **Volver a la app oficial:** instala souldew desde [su página](https://github.com/souldewapp/souldew/releases/latest).
 Una versión oficial siempre se instala encima del mod sin perder nada.
 
 ## Qué toca y qué no
 
-- Solo actúa en Negro 2 y Blanco 2. En cualquier otro juego, souldew funciona exactamente igual que el oficial.
+- Solo actúa en Negro 2. En cualquier otro juego, souldew funciona exactamente igual que el oficial.
 - Solo **lee** la memoria del juego para saber dónde estáis; nunca escribe en el juego ni en las partidas guardadas.
 - Si algo del mod falla, se apaga solo y el juego sigue como si no hubiera mod.
 - Quien juegue con la app oficial no se ve afectado: los mensajes del mod usan su propia «familia» de juego y la app
