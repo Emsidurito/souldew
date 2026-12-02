@@ -46,7 +46,9 @@ Una versión oficial siempre se instala encima del mod sin perder nada.
 
 - Solo actúa en Negro 2. En cualquier otro juego, souldew funciona exactamente igual que el oficial.
 - Solo **lee** la memoria del juego para saber dónde estáis; nunca escribe en el juego ni en las partidas guardadas.
-- Si algo del mod falla, se apaga solo y el juego sigue como si no hubiera mod.
+- Si algo del mod falla, se apaga solo y el juego sigue como si no hubiera mod; a los pocos segundos vuelve a
+  arrancar solo (3 veces por sesión como mucho: 3, 10 y 30 s después). Cada fallo queda apuntado en la app para
+  arreglarlo (el almacenamiento local de souldew, clave `sl-mod-gen5-failures`).
 - Quien juegue con la app oficial no se ve afectado: los mensajes del mod usan su propia «familia» de juego y la app
   oficial los ignora.
 - Los ejecutables, los emuladores, Java y Electron del instalador son **los oficiales**, byte a byte: el mod no

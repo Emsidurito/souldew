@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bwWorldTable, bwPointers, bwWatchRanges, bwReadFrame, bwPlayer, bwDrawable, bwMapKey, bwZoneKeys, bwModelSheet,
-  bwAvatarFrame, bwDirFrames, BwDisplayed, billboard, bwCamera, BW_FAM, BW_TILE,
+  bwAvatarFrame, bwDirFrames, BwDisplayed, billboard, bwCamera, bwRestartDelay, BW_HEALTHY_MS, BW_FAM, BW_TILE,
 } from '../shared/worldbw.mjs';
 import { packState, unpackState, DIR, FAMILIES } from '../shared/world.mjs';
 import { DS_FAMILIES } from '../shared/worldds.mjs';
@@ -279,4 +279,9 @@ test('the wire carries a Black 2 position: the region-wide coordinates and the f
   assert.equal(s.map, 0x8000);
   assert.deepEqual([s.x, s.y, s.h, s.facing, s.kind, s.gender], [me.x, me.y, 32, DIR.E, 'walk', 1]);
   assert.ok(29 * 32 * BW_TILE < 0x8000 && 27 * 32 * BW_TILE < 0x8000, 'the whole outdoor matrix fits');
+});
+
+test('after an error the overlay starts again – 3, 10, 30 s – and then stays off for the session', () => {
+  assert.deepEqual([1, 2, 3, 4, 0, -1, 1.5, undefined].map((n) => bwRestartDelay(n)), [3000, 10000, 30000, null, null, null, null, null]);
+  assert.equal(BW_HEALTHY_MS, 60000, 'a minute without an error and the count begins again');
 });

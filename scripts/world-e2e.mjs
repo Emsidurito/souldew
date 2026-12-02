@@ -296,6 +296,21 @@ async function soak({ world, hold, ev, emu, log, sleep, out, profiles, savePath,
       await check();
       report.notes.push({ at: Date.now() - t0, toggleOn: await toggle(2), cOverlay: (await world(2))?.enabled });
     }
+    // an error on purpose in B's overlay (the Gen 5 mod's supervisor: it must turn off cleanly and come back by itself)
+    if (!report.fault && done > 0.45 && profiles.length > 1) {
+      report.fault = { at: Date.now() - t0, injected: await emu(1, '(f.contentWindow.__swFault = 1, true)').catch(() => false) };
+      await sleep(1500);
+      const s1 = await world(1);
+      report.fault.down = { failures: s1?.mod?.failures ?? null, restarting: s1?.mod?.restarting ?? null };
+      let back = null;
+      for (let k = 0; k < 20 && !back; k++) {
+        await sleep(1000);
+        const s = await world(1);
+        if (s?.perFrame && !s?.mod?.restarting && s?.failed == null && s?.local) back = { afterS: k + 1, drawable: s.drawable, failures: s.mod?.failures };
+      }
+      report.fault.back = back;
+      await check();
+    }
     if (!saved && done > 0.66) {
       saved = true;
       for (const [k] of profiles.entries()) await emu(k, '(e.setSpeed(1), true)').catch(() => null);
@@ -335,7 +350,9 @@ async function soak({ world, hold, ev, emu, log, sleep, out, profiles, savePath,
   await check();
   for (const [i] of profiles.entries()) await shot('soak-end', i, true);
   const saveNote = report.notes.find((x) => x.save);
-  report.ok = !report.failed.length && !report.unsupported.length && !!saveNote?.save.changed && report.missingWhenFree <= Math.max(2, report.drawnWhenFree * 0.05);
+  // (B's overlay failed once on purpose – its supervisor started it again: that one error, nothing else)
+  const faultOk = !report.fault || (report.fault.down?.failures === 1 && !!report.fault.back);
+  report.ok = faultOk && !report.failed.length && !report.unsupported.length && !!saveNote?.save.changed && report.missingWhenFree <= Math.max(2, report.drawnWhenFree * 0.05);
   writeFileSync(join(out, 'soak.json'), JSON.stringify(report, null, 1));
   log('soak', JSON.stringify(report));
   if (!report.ok) process.exitCode = 1;

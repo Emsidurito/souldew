@@ -5,13 +5,15 @@
 // Nothing is written into the game. No followers (Black 2 has no overworld Pokémon of its own to draw them with).
 //
 // Started by web/lib/worldds.mjs startDs for a Gen 5 game. Anything going wrong here – at the start or with any picture
-// – turns the overlay off for the rest of the session (`fail`): the game runs on as without it.
+// – turns the overlay off (`fail`): the game runs on as without it, and `supervise` starts it again a few seconds later
+// (3 times a session at most – shared/worldbw.mjs bwRestartDelay), each error noted (localStorage FAIL_KEY, the last 20,
+// and debug().mod) for a bug report.
 import { Track, unpackState, Follower, followerHidden, DIR, chainReaders, rangeReader, APress, PictureClock, pixelSnapper, StepGate } from '/shared/world.mjs';
 import { edgeArrow } from '/shared/together.mjs';
 import { measureTint, depthAt, parseDepth, depthMask, depthRects, depthPixel, dsFacedPartner, DS_SCREEN } from '/shared/worldds.mjs';
 import {
   bwWorldTable, bwPointers, bwWatchRanges, bwReadFrame, BwDisplayed as Displayed, billboard, project, bwPlayer, bwDrawable, bwMapKey,
-  bwAvatarSheets, bwAvatarFrame, bwDirFrames, bwZoneKeys, BW_TILE as DS_TILE,
+  bwAvatarSheets, bwAvatarFrame, bwDirFrames, bwZoneKeys, bwRestartDelay, BW_HEALTHY_MS, BW_TILE as DS_TILE,
 } from '/shared/worldbw.mjs';
 import { ART, HAND_ART, artSize } from '/lib/worldart.mjs';
 import { WORLD_CSS, drawBubble, createWorldUi } from '/lib/worldui.mjs';
@@ -44,7 +46,103 @@ export async function startBw(host, cfg, { entry, rom, code }) {
   const gfx = await loadGraphics(rom, t).catch((e) => (console.warn('shared world (Gen 5) sprites', e), null));
   if (!gfx?.avatars?.walk?.[0] || !gfx.zoneKeys) return none({ code, why: 'sprites' });
   t.zoneKeys = gfx.zoneKeys;
-  return worldBw(host, t, gfx);
+  return supervise(host, t, gfx);
+}
+
+const FAIL_KEY = 'sl-mod-gen5-failures';
+/** The errors noted so far on this computer (newest last), or []. */
+function failuresKept() {
+  try {
+    const a = JSON.parse(localStorage.getItem(FAIL_KEY) || '[]');
+    return Array.isArray(a) ? a : [];
+  } catch {
+    return [];
+  }
+}
+function keepFailure(f) {
+  try {
+    localStorage.setItem(FAIL_KEY, JSON.stringify([...failuresKept(), f].slice(-20)));
+  } catch { /* (storage full or off: the debug state still has it) */ }
+}
+
+/**
+ * The overlay the player page gets: worldBw, started again after an error (bwRestartDelay) with the last config and the
+ * playing-together data – the partners come back with their next messages. Every entry point of the overlay goes to
+ * the one running now; while none runs (waiting to start again, or given up) they do nothing.
+ */
+function supervise(host, t, gfx) {
+  let inner = null;
+  let cfg = null;
+  let tg = null;
+  let failures = 0;
+  let startedAt = 0;
+  let timer = 0;
+  let stopped = false;
+  let gaveUp = false;
+  const log = [];
+  const start = () => {
+    timer = 0;
+    if (stopped) return;
+    try {
+      inner = worldBw(host, t, gfx, { onFail });
+      startedAt = performance.now();
+      if (cfg) inner.setConfig(cfg);
+      if (tg) inner.together(tg);
+    } catch (e) {
+      inner = null;
+      onFail(String(e?.stack || e).slice(0, 600));
+    }
+  };
+  function onFail(error) {
+    inner = null;
+    // (a minute without an error since the last start: that start was healthy – count from the beginning again)
+    if (startedAt && performance.now() - startedAt > BW_HEALTHY_MS) failures = 0;
+    failures++;
+    const delay = bwRestartDelay(failures);
+    gaveUp = delay == null;
+    const f = { at: new Date().toISOString(), n: failures, error: String(error).slice(0, 600), restartMs: delay, app: 'gen5' };
+    log.push(f);
+    if (log.length > 20) log.shift();
+    keepFailure(f);
+    console.warn(`shared world (Gen 5): error ${failures}${gaveUp ? ' – off for this session' : `, starting again in ${delay / 1000} s`}`);
+    if (!gaveUp && !stopped) timer = setTimeout(start, delay);
+  }
+  start();
+  const call = (name, ...a) => inner?.[name]?.(...a);
+  return {
+    t,
+    ownFollower: false,
+    setConfig(c) {
+      cfg = { ...(cfg || {}), ...c };
+      call('setConfig', c);
+    },
+    partner: (slot, wire) => call('partner', slot, wire),
+    gone: (slot) => call('gone', slot),
+    emote: (slot, name) => call('emote', slot, name),
+    rps: (v) => call('rps', v),
+    rpsRound: (r) => call('rpsRound', r),
+    canPresent: () => !!call('canPresent'),
+    onDepth: (b) => call('onDepth', b),
+    onWatched: (b) => call('onWatched', b),
+    input: (bits) => call('input', bits),
+    together(d) {
+      tg = d;
+      call('together', d);
+    },
+    rewatch: () => call('rewatch'),
+    menuOpen: () => !!call('menuOpen'),
+    trace: (on) => call('trace', on) ?? null,
+    debug() {
+      const d = inner ? inner.debug() : { supported: true, game: t.id, gen: 5, enabled: !!cfg?.enabled, running: false };
+      return { ...d, mod: { failures, gaveUp, restarting: !!timer, log: log.slice(-5), kept: failuresKept().length } };
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      call('stop');
+      inner = null;
+    },
+  };
 }
 
 /** The players' sheets per kind and gender and the map keys of the zones, taken out of the ROM once (not kept). */
@@ -63,7 +161,7 @@ async function loadGraphics(rom, t) {
   return { avatars: bwAvatarSheets(sprites, config), followers: null, icons: null, zoneKeys: bwZoneKeys(zones, matrices) };
 }
 
-function worldBw(host, t, gfx) {
+function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
   const style = document.createElement('style');
   style.textContent = WORLD_CSS;
   document.head.append(style);
@@ -219,7 +317,14 @@ function worldBw(host, t, gfx) {
   function frame(now) {
     if (stopped) return;
     raf = requestAnimationFrame(frame);
-    guard(() => render(now, false));
+    guard(() => {
+      // (tests: an error on purpose – the overlay must turn off cleanly and come back)
+      if (globalThis.__swFault > 0) {
+        globalThis.__swFault--;
+        throw new Error('test fault');
+      }
+      render(now, false);
+    });
   }
   /**
    * Runs one step of the overlay; an error turns the overlay off for good (this session): nothing drawn, no reads
@@ -245,6 +350,9 @@ function worldBw(host, t, gfx) {
     try {
       stopAll();
     } catch { /* (as far as it gets) */ }
+    try {
+      onFail(failed);
+    } catch { /* (the supervisor's own trouble must not come back here) */ }
   }
 
   /** `fresh`: a new picture's bytes came (the snapshot queue moves on); else the same picture is drawn again. */

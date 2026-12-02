@@ -384,3 +384,15 @@ export class BwDisplayed {
     this.lastFc = null;
   }
 }
+
+/**
+ * When the overlay starts again after an error (web/lib/worldbw.mjs supervise): 3, 10 and 30 seconds after the 1st,
+ * 2nd and 3rd error of a session – null after that: it stays off until the game is started again (an error that comes
+ * back every time must not keep the page busy). A start that then ran a minute without an error counts as healthy:
+ * the count begins again.
+ */
+export const BW_RESTARTS = [3000, 10000, 30000];
+export const BW_HEALTHY_MS = 60000;
+export function bwRestartDelay(failures) {
+  return Number.isInteger(failures) && failures >= 1 && failures <= BW_RESTARTS.length ? BW_RESTARTS[failures - 1] : null;
+}
