@@ -32,6 +32,29 @@ export const ROM_EXTENSIONS = ['gb', 'gbc', 'sgb', 'gba', 'nds'];
 export const isCtrExt = (ext) => CTR_EXTENSIONS.includes(String(ext || '').toLowerCase());
 export const PATCH_EXTENSIONS = ['xdelta', 'vcdiff', 'xdelta3', 'bps', 'ips', 'ups'];
 
+/**
+ * The generation of a DS game by its game code – the first three letters are the same in every language and region
+ * (IRBO Black USA/Europe, IRBF France, IRBJ Japan): Diamond ADA, Pearl APA, Platinum CPU, HeartGold IPK, SoulSilver IPG
+ * are Gen 4; Black IRB, White IRA, Black 2 IRE, White 2 IRD are Gen 5. ROM hacks keep their base game's code. → 4, 5 or
+ * null (another code).
+ */
+export function dsGeneration(code) {
+  const c = String(code || '').trim().slice(0, 3).toUpperCase();
+  if (['IRB', 'IRA', 'IRE', 'IRD'].includes(c)) return 5;
+  if (['ADA', 'APA', 'CPU', 'IPK', 'IPG'].includes(c)) return 4;
+  return null;
+}
+
+/**
+ * The generation of a game the catalog doesn't name (another language, a ROM hack), from its system and – for a DS game –
+ * its game code (dsGeneration). An unknown DS code counts as Gen 4, a 3DS game as Gen 6 (both as before). → 1–6 or null.
+ */
+export function systemGeneration(system, code = '') {
+  const s = String(system || '');
+  if (s === 'nds') return dsGeneration(code) || 4;
+  return { gb: 1, sgb: 1, gbc: 2, gba: 3, '3ds': 6 }[s] || null;
+}
+
 const NINTENDO_LOGO_START = [0xce, 0xed, 0x66, 0x66, 0xcc, 0x0d, 0x00, 0x0b];
 
 /**

@@ -29,7 +29,8 @@ test('battle helper folded in or not, remembered per profile (#10) – in the pl
 test('the battle helper, team and savestates judge by the running game\'s generation, not the system\'s', () => {
   const play = src('play.mjs');
   assert.match(play, /if \(Number\.isInteger\(entry\.gen\)\) setLiveGen\(/);
-  assert.match(play, /const gameGen = liveGen \|\| GEN\[target\.system\] \|\| null;/);
+  // (a DS game by its game code: Black/White, Black 2/White 2 are Gen 5 – #87)
+  assert.match(play, /const gameGen = liveGen \|\| \(GEN\[target\.system\] \? systemGeneration\(target\.system, target\.code\) : null\);/);
   assert.equal(play.split('gen=${GEN[target.system]}').length - 1, 0, 'no component gets the system\'s generation');
   for (const c of ['BattlePanel', 'StatePanel', 'LinkedPairs', 'PartyGrid']) assert.match(play, new RegExp(`<\\$\\{${c}\\}[^>]*gen=\\$\\{gameGen\\}`), c);
   // what it changes: a Gen 7 battle (Sun's Rowlet against a Fairy or Steel type) …
