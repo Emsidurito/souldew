@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { matchCatalog, dsGeneration, systemGeneration } from '../shared/romid.mjs';
-import { findEntry, readLiveParty, LiveTables } from '../shared/live/parse.mjs';
+import { findEntry, readLiveParty, readLiveBattle, battleCode5, LiveTables } from '../shared/live/parse.mjs';
 import { encryptPK4 } from '../shared/gen4save.mjs';
 import { runGen } from '../shared/overlay.mjs';
 import { gameInfo } from '../shared/playtogether.mjs';
@@ -142,3 +142,79 @@ test('French White (scanOnly): the team is the party in the trainer\'s save data
   assert.equal(findEntry(TABLE, { platform: 'nds', code: 'IRAO' }).scanOnly, undefined);
 });
 
+// ---- the battle in a game whose memory souldew doesn't know (scanOnly): the battle code itself -------------------------
+// (the bytes of the battle overlay at the English flag – Black/White overlay 93; checked in the four US/EU ROMs)
+const BW_BATTLE = [0x00, 0x21, 0x21, 0x54, 0x92, 0x30, 0x21, 0x54, 0x01, 0x20, 0x28, 0x60, 0x75, 0x4e, 0x70, 0x1e];
+const FIELD = [0x41, 0xf8, 0x00, 0x20, 0x68, 0x72, 0x68, 0x68, 0x9c, 0xf7, 0x14, 0xfe, 0x28, 0x72, 0x28, 0x68]; // the field's code there (White)
+
+function germanWhite() {
+  const m = memory();
+  const SAVE = 0x02234a00 + 0x340; // (another language: the save data elsewhere than the English 0x022349CC)
+  const me = pk5({ pid: 0x8efb4911, species: 498, level: 12, hp: 30, maxHp: 30 });
+  m.write(SAVE, core([me]));
+  m.write(SAVE + 0x600 + 0x14, [31337 & 0xff, 31337 >> 8, 4242 & 0xff, 4242 >> 8]);
+  m.write(0x021d07b8, [0x34, 0x12]); // the English flag's address: something else in this language
+  return m;
+}
+const CODE_AT = 0x021d0c40; // where this language's battle overlay puts those bytes
+const poll = (e, m, state, n = 1) => {
+  let fight;
+  for (let i = 0; i < n; i++) fight = readLiveBattle(e, m.read, T, state, readLiveParty(e, m.read, T, state).party);
+  return fight;
+};
+
+test('German White (scanOnly): a long battle stays a battle – no "not caught" question after 90 s – and ends with it (#87)', () => {
+  const e = findEntry(TABLE, { platform: 'nds', code: 'IRAD' });
+  assert.equal(e.scanOnly, true);
+  assert.equal(battleCode5(e).bytes.length, 16);
+  assert.equal(battleCode5(findEntry(TABLE, { platform: 'nds', code: 'IRAO' })), null, 'English White: its own checked flag');
+  assert.equal(battleCode5(findEntry(TABLE, { platform: 'nds', code: 'IPKD' })), null, 'not Gen 5');
+  assert.equal(battleCode5(findEntry(TABLE, { platform: 'nds', code: 'IRDF' })).bytes.length, 20, 'French White 2: Black 2/White 2\'s');
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    const m = germanWhite();
+    m.write(CODE_AT, FIELD);
+    const state = {};
+    assert.equal(poll(e, m, state, 5), null, 'overworld');
+    // a wild battle: the opponent's party and the player's in the heap, the battle overlay loaded
+    m.write(0x02280000, core([pk5({ pid: 0x0bad0001, species: 506, level: 4, hp: 15, maxHp: 15 })]));
+    m.write(0x02290000, core([pk5({ pid: 0x8efb4911, species: 498, level: 12, hp: 30, maxHp: 30 })]));
+    m.write(CODE_AT, BW_BATTLE);
+    assert.equal(poll(e, m, state, 5)?.enemy?.species, 506, 'the battle');
+    assert.equal(state.g5codeAt, CODE_AT, 'the battle code found once in RAM');
+    // the player thinks for two minutes, nothing changes in the heap copies (Gen 5 keeps their HP as the battle began)
+    now += 120000;
+    assert.equal(poll(e, m, state, 3)?.enemy?.species, 506, 'still the battle after two minutes');
+    // the battle ends: the field's code is back (the heap copies stay as the game left them)
+    m.write(CODE_AT, FIELD);
+    assert.equal(poll(e, m, state, 1)?.enemy?.species, 506, 'one odd read is no end yet');
+    assert.equal(poll(e, m, state, 3), null, 'the battle is over');
+    now += 5000;
+    assert.equal(poll(e, m, state, 5), null, 'and its leftover copies stay off the panel');
+    // the next battle (a new opponent): on again at once
+    m.write(0x022a0000, core([pk5({ pid: 0x0bad0002, species: 519, level: 3, hp: 13, maxHp: 13 })]));
+    m.write(CODE_AT, BW_BATTLE);
+    assert.equal(poll(e, m, state, 5)?.enemy?.species, 519);
+
+    // a language whose battle code differs (not found): the heap copies decide, as before
+    const m2 = germanWhite();
+    const s2 = {};
+    m2.write(0x02280000, core([pk5({ pid: 0x0bad0001, species: 506, level: 4, hp: 15, maxHp: 15 })]));
+    m2.write(0x02290000, core([pk5({ pid: 0x8efb4911, species: 498, level: 12, hp: 30, maxHp: 30 })]));
+    assert.equal(poll(e, m2, s2, 5)?.enemy?.species, 506);
+    assert.equal(s2.g5codeAt, undefined);
+    // … and the bytes at two places in RAM are no answer either
+    const m3 = germanWhite();
+    const s3 = {};
+    m3.write(0x02280000, core([pk5({ pid: 0x0bad0001, species: 506, level: 4, hp: 15, maxHp: 15 })]));
+    m3.write(0x02290000, core([pk5({ pid: 0x8efb4911, species: 498, level: 12, hp: 30, maxHp: 30 })]));
+    m3.write(CODE_AT, BW_BATTLE);
+    m3.write(0x02370000, BW_BATTLE);
+    poll(e, m3, s3, 9);
+    assert.equal(s3.g5codeAt, undefined);
+  } finally {
+    Date.now = realNow;
+  }
+});

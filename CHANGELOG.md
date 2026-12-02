@@ -46,6 +46,10 @@
   recognised like the English and German ones (Korean Black 2/White 2 without a cover), and a DS game souldew doesn't
   know is told apart by its game code. In these editions your team is also no longer mistaken for an opponent's party
   that a battle left behind in the game's memory.
+- **Black/White and Black 2/White 2 in German, French and the other languages: a long battle stays a battle (#87).**
+  After about a minute and a half of any battle, souldew took it to be over – the "not caught, mark the area?"
+  question came up in the middle of the fight and the battle panel emptied. Now souldew recognises the battle itself in
+  these editions too and follows it to its real end, however long you take.
 - **Illusion no longer gives itself away (Zorua, Zoroark – Black/White, Black 2/White 2, #83).** The battle panel
   showed the real Pokémon while the game still showed its disguise. Now the panel shows the Pokémon it pretends to be
   until a hit breaks the disguise – and if it kills one of yours, the real one is recorded as the killer.
