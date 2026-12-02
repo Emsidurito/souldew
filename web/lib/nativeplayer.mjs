@@ -235,6 +235,9 @@ function streamFrame() {
   const x = streamCanvas.getContext('2d');
   x.imageSmoothingEnabled = false; // a whole factor down: the game's pixels exactly
   x.drawImage(canvas, 0, 0, w, h);
+  // (the Gen 5 mod, web/lib/worldbw.mjs: the partners it draws into this game go along to the ones watching – top screen)
+  const ov = window.__swStreamLayer?.();
+  if (ov) x.drawImage(ov, 0, 0, sideBySide() ? w / 2 : w, sideBySide() ? h : h / 2);
 }
 function onVideo(p) {
   const v = new DataView(p.buffer, p.byteOffset, 8);

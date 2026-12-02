@@ -53,6 +53,13 @@ test('Gen 5 mod: web/lib/worldds.mjs startDs hands a Gen 5 game to the mod – a
   assert.match(src('web/lib/worldoverlay.mjs'), /if \(host\.system === 'nds'\) return \(await import\('\/lib\/worldds\.mjs'\)\)\.startDs\(host, cfg\)/);
 });
 
+test('Gen 5 mod: the picture the partners watch (nativeplayer streamFrame) carries the overlay layer the mod hands it', () => {
+  const np = src('web/lib/nativeplayer.mjs');
+  const fn = np.slice(np.indexOf('function streamFrame()'), np.indexOf('function onVideo('));
+  assert.match(fn, /x\.drawImage\(canvas, 0, 0, w, h\);\s*\n[^\n]*\n\s*const ov = window\.__swStreamLayer\?\.\(\);\s*\n\s*if \(ov\) x\.drawImage\(ov, 0, 0, sideBySide\(\) \? w \/ 2 : w, sideBySide\(\) \? h : h \/ 2\);/);
+  assert.match(src('web/lib/worldbw.mjs'), /window\.__swStreamLayer = streamLayer;/);
+});
+
 test('Gen 5 mod: two Black 2 players can see each other (the Play together chips) – White 2 not before it was run', () => {
   const g = (id, code) => ({ id, root: id, gen: 5, system: 'nds', hack: null, code, quetzal: false });
   assert.equal(linkWith(g('pokemon-black-2', 'IREO'), g('pokemon-black-2', 'IREO')).world, true);

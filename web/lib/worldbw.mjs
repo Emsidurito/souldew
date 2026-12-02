@@ -174,6 +174,10 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
   layer.append(canvas);
   document.body.append(layer);
   const ctx = canvas.getContext('2d');
+  // the picture the partners watch of this game (web/lib/nativeplayer.mjs streamFrame) gets this layer too: the partners
+  // drawn here go along – while it shows (the name tags are HTML: not in it)
+  const streamLayer = () => (!stopped && canvas.style.opacity !== '0' ? canvas : null);
+  window.__swStreamLayer = streamLayer;
   ctx.imageSmoothingEnabled = false;
   const scratch = document.createElement('canvas');
   scratch.width = DS_SCREEN.w;
@@ -787,6 +791,7 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
   function stopAll() {
     if (stopped) return;
     stopped = true;
+    if (window.__swStreamLayer === streamLayer) window.__swStreamLayer = null;
     cancelAnimationFrame(raf);
     clearTimeout(aTimer);
     try {
