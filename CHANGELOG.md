@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- **Joining a partner's new attempt no longer leaves souldew stuck (#69).** When you pressed “Join” while your game
+  was open, souldew closed the game and started it again right away – then “Your game is still running” and the old
+  “Run failed” notice piled up on top of each other, the new run never opened, and nothing seemed to react. Now the
+  game closes, you land on the new run's join page, and no other window pops up behind it. If souldew takes too long
+  to answer, the window says so and you can simply try again; a window that runs into a problem closes with a short
+  note instead of blocking the app.
 - **DS screens side by side: the battle helper scrolls again (#99).** With the panel under the game, the battle
   helper was cut off after a few lines – the matchups and your team's check were out of reach, with nothing to
   scroll. Now every part of the panel scrolls on its own when it doesn't fit.

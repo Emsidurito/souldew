@@ -1,5 +1,5 @@
 // Shared UI pieces.
-import { html, useState, useEffect, useRef, useMemo, createContext, useContext } from '/vendor/htm-preact.mjs';
+import { html, useState, useEffect, useRef, useMemo, createContext, useContext, useErrorBoundary } from '/vendor/htm-preact.mjs';
 import { spriteUrl, typeLabel, pokeapi, speciesName, FAKEMON as FAKEMON_ID } from './data.mjs';
 import { t } from './i18n.mjs';
 import { diagDump } from './diag.mjs';
@@ -69,6 +69,21 @@ export function useFocusTrap(ref, active, { trap = true, restore = true } = {}) 
       if (restore && opener?.isConnected && (box.contains(document.activeElement) || document.activeElement === document.body)) opener.focus?.({ preventScroll: true });
     };
   }, [active]);
+}
+
+/**
+ * Around the app-wide dialogs (the run is over, a partner's new attempt, a pair died …): an error in one closes that
+ * dialog and says so in a toast – it never leaves an open modal dialog behind that blocks the whole window (#69).
+ * `id`: what the dialog shows (a new one starts clean), `onError`: drops the dialog's state.
+ */
+export function DialogBoundary({ children, id, onError, toast }) {
+  const [error, reset] = useErrorBoundary((e) => {
+    console.error('dialog', e);
+    onError?.();
+    toast?.({ kind: 'warn', title: t('err.dialogTitle', 'That didn’t work'), text: t('err.dialogText', 'A window ran into a problem and was closed. Your runs and games are fine.') });
+  });
+  useEffect(() => { if (error) reset(); }, [id]);
+  return error ? null : children;
 }
 
 let modalSeq = 0;
