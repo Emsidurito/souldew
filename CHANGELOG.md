@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+- **Sacred Gold, Storm Silver and other HeartGold/SoulSilver hacks: no more wrong level caps.** A run of any patched
+  HeartGold or SoulSilver got the level caps of Definitive HeartGold – a different hack with other trainers. Now only
+  the original games and Definitive HeartGold show caps (theirs); another hack on them shows no cap rather than a wrong
+  one, and the route list stays. A Definitive HeartGold ROM you patched yourself and linked to it in the library now
+  gets Definitive HeartGold's caps too (it had the original game's).
 - **Light Platinum: the right level caps again.** Since 3.0.2 its first gym showed a level cap of 64 – souldew took
   the hack's post-game league for its badges. Now the caps follow the hack's own gym leaders (22 for the first gym up to
   64 for the eighth) and end with the champion the badges lead to (77), not the post-game one.

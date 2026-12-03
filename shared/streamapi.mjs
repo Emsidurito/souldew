@@ -12,7 +12,7 @@ import { runGen, areaLabel, statusKey, validLevel } from './overlay.mjs';
 import { legendaryKind } from './legendaries.mjs';
 import { rulesWithDefaults } from './rules.mjs';
 import { livesLeft, livesOf, deathsIn } from './lives.mjs';
-import { levelCapFor, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from './routes.mjs';
+import { levelCapFor, hgssCaps, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from './routes.mjs';
 
 export const API_VERSION = 1;
 export const API_PREFIX = '/api/v1';
@@ -105,9 +105,11 @@ const HGSS = ['IPKE', 'IPGE', 'IPKD', 'IPGD', 'IPKF', 'IPGF', 'IPKS', 'IPGS', 'I
 export function levelCapOf(manifest, rules, raw, badges, slot = null) {
   if (!rules?.levelCaps || !Number.isInteger(badges)) return null;
   if (HGSS.includes(String(manifest?.game?.code || '').toUpperCase())) {
+    const caps = hgssCaps(manifest);
+    if (!caps) return null;
     const defeated = {};
     for (const [k, e] of Object.entries(raw)) if (k.startsWith('boss:') && e?.v) defeated[k.slice(5)] = e.v;
-    const r = levelCapFor(badges, defeated, !manifest?.patch);
+    const r = levelCapFor(badges, defeated, caps === 'vanilla');
     return { cap: r.cap, boss: r.boss ? { key: r.boss.key, name: BOSS_NAMES[r.boss.key] || r.boss.key } : null };
   }
   const name = (b) => b.name || (b.badge !== undefined ? (b.leader ? `${prettyTrainer(b.leader)} (gym ${b.badge + 1})` : `Gym ${b.badge + 1}`) : b.key);

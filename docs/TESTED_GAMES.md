@@ -461,6 +461,11 @@ German FireRed/LeafGreen (2.3.1, issue #16) – the memory table was right, two 
   moves' types aren't read (pokeemerald-expansion packs gBattleMoves differently): the battle helper shows matchups by
   the Pokémon's types only, not per move.
 - Unbound / Radical Red / Blaze Black 2 Redux / Run & Bun / Too Many Types: no level cap (see above).
+- **Sacred Gold / Storm Silver and other HeartGold/SoulSilver hacks** (not tested – no patch at hand, 3.0.3): no level
+  cap. HeartGold/SoulSilver's caps are curated lists (shared/routes.mjs), not read from the ROM; until 3.0.3 every
+  patched HGSS run got Definitive HeartGold's list, and an already-patched ROM linked to a hack got vanilla HGSS's. Now
+  only the unmodified game (vanilla list) and Definitive HG (by its catalog id or patch name: its own list) have caps;
+  any other hack on them shows none (routes.mjs hgssCaps; test/tracking.test.mjs). The route list (HGSS's map) stays.
   Unbound's optional hard cap isn't read. The Rare Candy cheat is off in the CFRU hacks (the bag isn't FireRed's).
   Unbound: no wild battle and no real catch in this round – the save at hand stands in the Battle Tower; the catch was
   checked by a Pokémon joining the team in RAM.

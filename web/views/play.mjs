@@ -23,7 +23,7 @@ import { StatePanel, SaveAge, useSaveGuard, describeState, stateInfo, slotName, 
 import { RunStrip, LinkedPairs, GroupTrack, BattlePanel, RulesDrawer, useBattlePanelPrefs } from './session-info.mjs';
 import { LocationSign, readHere, nextHere, areaOfHere, musicInfo, loadRomLocations, romSpeciesNow, romDataReady, romWramNow, romMaps3Now, romOwnNow, romDataNow, resetRomData } from './location.mjs';
 import { FeatureCheck, romFeatures } from '/shared/live/features.mjs';
-import { gymCapsFamily, trialsPassed } from '/shared/routes.mjs';
+import { gymCapsFamily, hgssCaps, trialsPassed } from '/shared/routes.mjs';
 import { shiftEntry } from '/shared/live/romwram.mjs';
 import { TeamGuard } from '/shared/live/teamguard.mjs';
 import { RulesTab } from './board.mjs';
@@ -1236,7 +1236,9 @@ export function GameSession({ session, mode }) {
               fcOwn = romOwnNow();
               const rd = romDataNow();
               // (3DS: X/Y, ORAS by badges, Sun/Moon, Ultra Sun/Ultra Moon by trials – a 3DS game isn't checked for changes)
-              const curatedCaps = /^IP[KG]/.test(String(target.code || '')) || ((!!rd?.vanilla || rd?.header?.system === '3ds') && !!gymCapsFamily(target.gameId));
+              // (HeartGold/SoulSilver: the unmodified game and Definitive HG – routes.mjs hgssCaps)
+              const hg = /^IP[KG]/.test(String(target.code || '')) && (target.kind === 'run' ? !!hgssCaps(manifest) : !!rd?.vanilla);
+              const curatedCaps = hg || ((!!rd?.vanilla || rd?.header?.system === '3ds') && !!gymCapsFamily(target.gameId));
               fc = new FeatureCheck(romFeatures(rd, addresses, { curatedCaps }));
               fc.noteTypes(romFeatures(rd, addresses).types);
             }

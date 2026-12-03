@@ -1,7 +1,7 @@
 // SoulLink domain logic on top of the shared run document. Game-agnostic: HeartGold/SoulSilver
 // (incl. Definitive HG) use a curated route list with level caps, every other game builds its
 // area list on the fly from the catch locations the players report.
-import { PROGRESSION, VANILLA_CAPS, areaForMetLocation, levelCapFor, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from '/shared/routes.mjs';
+import { PROGRESSION, VANILLA_CAPS, areaForMetLocation, levelCapFor, hgssCaps, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from '/shared/routes.mjs';
 import { gen4data, speciesName, pokeapi, giftItemName, itemNameByKey, gameById as catalogGame } from './data.mjs';
 import { t, currentLang } from './i18n.mjs';
 import { ALL_SLOTS, slotsOf, runMode, isNuzlocke, isTogether, othersOf, runSection } from '/shared/slots.mjs';
@@ -66,7 +66,9 @@ export function locationName(gen, id) {
 export function profileOf(manifest) {
   const code = String(manifest?.game?.code || '').toUpperCase();
   if (['IPKE', 'IPGE', 'IPKD', 'IPGD', 'IPKF', 'IPGF', 'IPKS', 'IPGS', 'IPKI', 'IPGI'].includes(code)) {
-    return { id: 'hgss', curated: true, vanillaCaps: !manifest?.patch };
+    // the route list is the game's map – a hack on it keeps it; the caps only when they are known (routes.mjs hgssCaps)
+    const caps = hgssCaps(manifest);
+    return { id: 'hgss', curated: true, vanillaCaps: caps === 'vanilla', noCaps: !caps };
   }
   return { id: 'dynamic', curated: false };
 }
@@ -113,7 +115,7 @@ export function progression(doc, manifest) {
     list = PROGRESSION.map((x) => ({
       ...x,
       name: x.kind === 'boss' ? bossNames[x.key] || x.name : (x.special === 'starter' ? t('area.starter', 'Starter') : locationName(4, x.met[0]) || x.name),
-      cap: x.kind === 'boss' && profile.vanillaCaps ? VANILLA_CAPS[x.key] ?? x.cap : x.cap,
+      cap: x.kind !== 'boss' ? x.cap : profile.noCaps ? null : profile.vanillaCaps ? VANILLA_CAPS[x.key] ?? x.cap : x.cap,
     }));
   } else {
     list = [{ kind: 'area', key: 'starter', name: t('area.starter', 'Starter'), met: [], special: 'starter' }];
@@ -1016,6 +1018,7 @@ export function levelCap(doc, manifest, slot) {
     const r = romCapFor(doc.get(`romcaps:${slot}`, null), l?.badgesRead ? l.badges : undefined);
     return r ? { cap: r.cap, boss: { ...r.boss, name: bossName(r.boss) }, rom: true } : { cap: null, boss: null };
   }
+  if (profile.noCaps) return { cap: null, boss: null };
   const badges = live(doc, slot)?.badges ?? 0;
   const r = levelCapFor(badges, doc.scan('boss:'), profile.vanillaCaps);
   return { cap: r.cap, boss: r.boss ? { ...r.boss, name: BOSS_NAMES()[r.boss.key] || r.boss.name } : null };

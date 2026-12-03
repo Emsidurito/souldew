@@ -147,6 +147,21 @@ export function areaForMetLocation(id) {
 }
 
 /**
+ * Which curated caps a HeartGold/SoulSilver run has: 'vanilla' (the unmodified game: VANILLA_CAPS), 'definitive'
+ * (Definitive HG – PROGRESSION's own) or null. Null for any other hack built on it (Sacred Gold, Storm Silver, one the
+ * player only named …): its trainers are its own, and neither list fits them – no cap beats a wrong one. Definitive HG
+ * is told by its catalog id (run created from it, or an already-patched ROM linked to it) or the patch's name (runs
+ * from before patches carried an id; the known patch is named by its SHA-1: server/lib/roms.mjs KNOWN_PATCHES).
+ */
+export function hgssCaps(manifest) {
+  const g = manifest?.game || {};
+  const p = manifest?.patch || null;
+  const dhg = 'definitive-heartgold';
+  if (g.hackId === dhg || p?.hackId === dhg || /definitive\s*heart\s*gold/i.test(`${p?.name || ''} ${g.hackName || ''}`)) return 'definitive';
+  return p || g.hackId || g.hackName ? null : 'vanilla';
+}
+
+/**
  * Level cap = ace level of the next unbeaten mandatory boss. Badge-based: 0..7 Johto
  * gyms, then E4 (until 8 badges + champion), Kanto leaders, Blue, Red. A boss marked as defeated on the board counts
  * as beaten too – a gym leader as well, before the badge was read from the game (not playing right now, an older

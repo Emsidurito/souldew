@@ -750,10 +750,11 @@ function CtrUpdateFacts({ rom, waiting = null, randomizable = false }) {
 /**
  * "What souldew can read for this game": the features its ROM data makes possible (shared/live/features.mjs – the same
  * judgement the play view starts from), worked out from the file itself (/api/rom/locations, cached after the first
- * time). `src` = the /api/… URL the emulator would load, `gameId` = the catalog game (its curated cap list).
+ * time). `src` = the /api/… URL the emulator would load, `gameId` = the catalog game (its curated cap list), `hackId`
+ * the catalog hack the file is (Definitive HG's curated caps).
  */
 let ADDRESSES = null;
-export function ReadsLine({ src, gameId = null }) {
+export function ReadsLine({ src, gameId = null, hackId = null }) {
   // 'checking' → 'ok' (features), 'unknown' (the ROM's data couldn't be worked out: a damaged file, a scan that took too
   // long – nothing is said about it rather than "nothing"), 'error' (the request failed: a wrong base ROM for a patch …)
   const [st, setSt] = useState({ state: 'checking', f: null });
@@ -766,7 +767,9 @@ export function ReadsLine({ src, gameId = null }) {
     Promise.all([rd, ADDRESSES]).then(([d, addr]) => {
       if (!on) return;
       if (!d?.header || !addr) return setSt({ state: 'unknown', f: null });
-      const curatedCaps = /^IP[KG]/.test(String(d.header.code || '')) || ((!!d.vanilla || d.header.system === '3ds') && !!gymCapsFamily(gameId || ''));
+      // (HeartGold/SoulSilver: the unmodified game and Definitive HG – another hack on it has trainers of its own)
+      const hg = /^IP[KG]/.test(String(d.header.code || '')) && (!!d.vanilla || hackId === 'definitive-heartgold');
+      const curatedCaps = hg || ((!!d.vanilla || d.header.system === '3ds') && !!gymCapsFamily(gameId || ''));
       setSt({ state: 'ok', f: romFeatures(d, addr, { curatedCaps }) });
     }, () => on && setSt({ state: 'error', f: null }));
     return () => {
@@ -837,7 +840,7 @@ function HackDetail({ id, onClose, openGame }) {
           <dt>${t('lib.difficulty', 'Difficulty')}</dt><dd>${difficultyLabel(h.difficulty)}${h.nuzlockeFriendly ? ` · ${t('lib.nuzlocke', 'Nuzlocke-friendly')}` : ''}</dd>
           <dt>${t('lib.randomizer', 'Randomizer')}</dt><dd>${{ yes: t('lib.yes', 'Supported'), no: t('lib.no', 'Not supported'), unknown: t('lib.unknown', 'Unknown') }[h.uprCompatible] || '–'}</dd>
           ${h.live && html`<dt>${t('lib.live', 'Live tracking')}</dt><dd>${liveLabel(h.live)}${h.liveNote && html`<div class="small muted">${liveNote(h.liveNote)}</div>`}</dd>`}
-          ${(ready || canPatch) && html`<${ReadsLine} src=${ready ? `/api/library/rom?id=${encodeURIComponent(ready.id)}` : `/api/library/patched?romId=${encodeURIComponent(baseRom.id)}&patchId=${encodeURIComponent(patch.id)}`} />`}
+          ${(ready || canPatch) && html`<${ReadsLine} src=${ready ? `/api/library/rom?id=${encodeURIComponent(ready.id)}` : `/api/library/patched?romId=${encodeURIComponent(baseRom.id)}&patchId=${encodeURIComponent(patch.id)}`} hackId=${h.id} />`}
           ${ready ? html`<dt>${t('lib.patchedRom', 'Your ROM')}</dt><dd><span class="mono small">${ready.name}</span>${ready.hackMarked
             ? html`<div class="small muted">${t('lib.hackMarked', 'You marked this ROM as this hack.')}
                 <button class="btn small ghost" onClick=${() => markRomHack(ready, {}, { toast, reloadLibrary })}>${t('lib.hackUndo', 'Undo')}</button></div>`
