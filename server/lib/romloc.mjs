@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import zlib from 'node:zlib';
 import { romLocations, gen3MapTable, gen3MapHeaders, gen3RamMoved, gbMapHeaders } from '../../shared/live/romloc.mjs';
-import { romSpecies, gen3Forms, gen3ItemNames, gen3MoveNames, gen3MoveMap } from '../../shared/live/romspecies.mjs';
+import { romSpecies, gen3Forms, gen3ItemNames, gen3MoveNames, gen3MoveMap, gen5Species, gen5ItemNames } from '../../shared/live/romspecies.mjs';
 import { romTypes } from '../../shared/live/romtypes.mjs';
 import { romCaps } from '../../shared/live/romcaps.mjs';
 import { gbWramShift } from '../../shared/live/romwram.mjs';
@@ -26,7 +26,7 @@ import { identifyCtr } from '../../shared/ctr.mjs';
 import { ctrZonePlaces } from '../../shared/live/ctrzones.mjs';
 import { musicIndex } from '../../shared/ctr/musicindex.mjs';
 
-const VERSION = 26; // bump when romData() / ctrData() change what they find or the shape of the result (13: types and level caps from the ROM, 14: 3DS zone tables, 15: their header, 16: Gen 3 hacks with moved RAM, badge flags by the leaders' order, 17: Black/White zone headers, 18: catch rates with the types, the Game Boy enemy's status / catch rate / battle type moved with a hack's RAM, 19: the Game Boy map headers, Gen 3 map headers, Black 2/White 2 zone headers – the place sign checks the game's copy of the current map's header against them, 20: Yellow's map headers (249 maps) and its memory table entry found from its ROM header, 21: Gen 5 forms' types, 22: a 3DS game's music streams – shared/ctr/musicindex.mjs, 23: GBA species' abilities and the ability names – romtypes.mjs gbaAbilities, 24: an expanded GBA engine's species after a gap of left-out ones and its Megas / Primal forms – romspecies.mjs gen3Forms, 25: Pokémon Quetzal – its own party struct (`layout3`), place names, item names and one species table, not two, 26: level caps of a randomized game whose trainer classes were renamed – Gen 3 leaders by their badge flags, Diamond/Pearl/Platinum by class number, #70)
+const VERSION = 29; // bump when romData() / ctrData() change what they find or the shape of the result (13: types and level caps from the ROM, 14: 3DS zone tables, 15: their header, 16: Gen 3 hacks with moved RAM, badge flags by the leaders' order, 17: Black/White zone headers, 18: catch rates with the types, the Game Boy enemy's status / catch rate / battle type moved with a hack's RAM, 19: the Game Boy map headers, Gen 3 map headers, Black 2/White 2 zone headers – the place sign checks the game's copy of the current map's header against them, 20: Yellow's map headers (249 maps) and its memory table entry found from its ROM header, 21: Gen 5 forms' types, 22: a 3DS game's music streams – shared/ctr/musicindex.mjs, 23: GBA species' abilities and the ability names – romtypes.mjs gbaAbilities, 24: an expanded GBA engine's species after a gap of left-out ones and its Megas / Primal forms – romspecies.mjs gen3Forms, 25: Pokémon Quetzal – its own party struct (`layout3`), place names, item names and one species table, not two, 26: level caps of a randomized game whose trainer classes were renamed – Gen 3 leaders by their badge flags, Diamond/Pearl/Platinum by class number, #70, 27: Gen 5 species by the ROM's names – a hack with Pokémon past 649 (Boundless Black 2) – and its item names, 28: Gen 3 caps by the base game's badge flags where a hack kept them – Light Platinum – and the champion of the league the badges lead to, 29: a hack's own level caps from its profile – Boundless Black 2)
 const memo = new Map(); // ROM id → { result, failedAt? }
 /** A scan that failed is tried again after this long (a file a scanner held, a drive that slept). */
 const RETRY_FAILED_MS = (process.env.NODE_TEST_CONTEXT && Number(process.env.SLS_ROMDATA_RETRY_MS)) || 30000;
@@ -87,13 +87,15 @@ export function romData(u8, sharedDir, { step = () => {}, light = null } = {}) {
   const data = romLocations(u8, o);
   if (data) data.vanilla = vanilla;
   step();
-  const species = romSpecies(u8, o);
+  // (a Gen 5 ROM: its species text – a hack with Pokémon past 649 numbers them its own way, romspecies.mjs gen5Species)
+  const species = romSpecies(u8, o) || gen5Species(u8, o);
+  const g3 = species?.gen === 3;
   step();
   // an expanded GBA engine moved gMapHeader: the place comes from SaveBlock1's map and the ROM's map table instead.
   // So did a decomp hack that kept the retail species but added variables of its own (its code never names the base
   // game's gPlayerParty): its team is searched for like an expanded engine's (`moved`, web/views/play.mjs)
-  if (data && species?.engine === 'expanded') data.maps3 = gen3MapTable(u8);
-  else if (data && species && !vanilla) {
+  if (data && g3 && species.engine === 'expanded') data.maps3 = gen3MapTable(u8);
+  else if (data && g3 && !vanilla) {
     const h = identifyRom(u8.subarray(0, 0x200));
     const entry = h?.system === 'gba' ? findEntry(o.addresses, { platform: 'gba', code: h.code, title: h.title }) : null;
     if (entry?.gen === 3 && gen3RamMoved(u8, entry)) data.maps3 = { ...gen3MapTable(u8), moved: true };
@@ -103,7 +105,9 @@ export function romData(u8, sharedDir, { step = () => {}, light = null } = {}) {
   step();
   // an expanded engine numbers its items and moves its own way (Complete FireRed Upgrade: Unbound, Radical Red): the
   // game's item names (held items by name) and its moves in the app's numbering (the battle helper's moves)
-  const own = species?.engine === 'expanded' ? ownTables3(u8, o) : { items: null, moves: null };
+  // A Gen 5 hack with Pokémon past 649 renumbered its items too (Boundless Black 2: 1,179): their names from its text
+  const own = g3 && species.engine === 'expanded' ? ownTables3(u8, o)
+    : species?.gen === 5 && species.engine === 'expanded' ? { items: nameList(gen5ItemNames(u8)), moves: null } : { items: null, moves: null };
   step();
   // the game's types – names, each Pokémon's, the chart, the moves' (shared/live/romtypes.mjs): any ROM, so a hack that
   // changed them shows what it uses; a retail ROM reads as the app's own data
@@ -111,7 +115,7 @@ export function romData(u8, sharedDir, { step = () => {}, light = null } = {}) {
   step();
   // an expanded engine's alternate forms are species of their own, mapped to their species by name: which of them are
   // Megas and Primal forms (shown as such – the rules go by the species) comes from the base stats romTypes found
-  if (species?.engine === 'expanded') {
+  if (g3 && species.engine === 'expanded') {
     const forms = gen3Forms(u8, species, types?.source?.baseStats != null ? { offset: types.source.baseStats, stride: types.source.stride } : null);
     if (forms) species.forms = forms;
     step();
@@ -151,6 +155,8 @@ function gbMaps(u8, o) {
  * moves its own way (Complete FireRed Upgrade: hundreds of known moves elsewhere); pokeemerald-expansion keeps the
  * National order and its moves stay as they are.
  */
+const nameList = (names) => (names ? { names } : null);
+
 function ownTables3(u8, o) {
   const items = gen3ItemNames(u8, o.gen3Charset);
   const mn = gen3MoveNames(u8, o.gen3Charset, o.moveNames.map((l) => l[1]).filter(Boolean));

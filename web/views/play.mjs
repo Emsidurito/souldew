@@ -23,7 +23,7 @@ import { StatePanel, SaveAge, useSaveGuard, describeState, stateInfo, slotName, 
 import { RunStrip, LinkedPairs, GroupTrack, BattlePanel, RulesDrawer, useBattlePanelPrefs } from './session-info.mjs';
 import { LocationSign, readHere, nextHere, areaOfHere, musicInfo, loadRomLocations, romSpeciesNow, romDataReady, romWramNow, romMaps3Now, romOwnNow, romDataNow, resetRomData } from './location.mjs';
 import { FeatureCheck, romFeatures } from '/shared/live/features.mjs';
-import { gymCapsFamily, trialsPassed } from '/shared/routes.mjs';
+import { gymCapsFamily, hgssCaps, trialsPassed } from '/shared/routes.mjs';
 import { shiftEntry } from '/shared/live/romwram.mjs';
 import { TeamGuard } from '/shared/live/teamguard.mjs';
 import { RulesTab } from './board.mjs';
@@ -1201,8 +1201,10 @@ export function GameSession({ session, mode }) {
           }
           // A GBA ROM hack on an expanded engine (romspecies.mjs) keeps neither the species numbers nor the RAM layout
           // of the game it was built from: reading it with that game's addresses would show made-up Pokémon. Say so.
-          const sp = entry.gen === 3 ? romSpeciesNow() : null;
-          if (entry.gen <= 3 && !romDataReady()) {
+          // (so does a DS hack with a game code of its own – shared/hackprofiles.mjs: Boundless Black 2's Pokémon past 649
+          // are numbered its own way, read by the names in its ROM – romspecies.mjs gen5Species)
+          const sp = entry.gen === 3 || entry.hack ? romSpeciesNow() : null;
+          if ((entry.gen <= 3 || entry.hack) && !romDataReady()) {
             // (GB and GBA games are read once the ROM's own data is known – a moment after the start: a hack may keep
             // its variables elsewhere or other Pokémon in the slots)
           } else if (entry.gen === 3 && romOwnNow()?.failed && !romOwnNow()?.vanilla) {
@@ -1223,7 +1225,7 @@ export function GameSession({ session, mode }) {
             if (wram && wramEntry?.from !== entry) wramEntry = { from: entry, entry: { ...shiftEntry(entry, wram), wram } };
             // an expanded GBA engine (Run & Bun), or a decomp hack whose RAM moved (romloc.mjs gen3RamMoved): the team is
             // searched for, the place read through SaveBlock1; Rare Candies only where it kept the base game's bag
-            const expanded = sp?.engine === 'expanded' || (entry.gen === 3 && !!romMaps3Now()?.moved);
+            const expanded = entry.gen === 3 && (sp?.engine === 'expanded' || !!romMaps3Now()?.moved);
             const ent = wram ? wramEntry.entry : expanded ? scan3Entry(entry) : entry;
             if (expanded) setCheatGame(cheatsFor(ent).join(','));
             if (liveRef.current?.entry !== ent) liveRef.current = { ...liveRef.current, entry: ent }; // (the cheats use it)
@@ -1249,7 +1251,9 @@ export function GameSession({ session, mode }) {
               fcOwn = romOwnNow();
               const rd = romDataNow();
               // (3DS: X/Y, ORAS by badges, Sun/Moon, Ultra Sun/Ultra Moon by trials – a 3DS game isn't checked for changes)
-              const curatedCaps = /^IP[KG]/.test(String(target.code || '')) || ((!!rd?.vanilla || rd?.header?.system === '3ds') && !!gymCapsFamily(target.gameId));
+              // (HeartGold/SoulSilver: the unmodified game and Definitive HG – routes.mjs hgssCaps)
+              const hg = /^IP[KG]/.test(String(target.code || '')) && (target.kind === 'run' ? !!hgssCaps(manifest) : !!rd?.vanilla);
+              const curatedCaps = hg || ((!!rd?.vanilla || rd?.header?.system === '3ds') && !!gymCapsFamily(target.gameId));
               fc = new FeatureCheck(romFeatures(rd, addresses, { curatedCaps }));
               fc.noteTypes(romFeatures(rd, addresses).types);
             }

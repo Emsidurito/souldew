@@ -30,6 +30,25 @@
   live tracking, Gen 1 and Gold/Silver included. When it's only likely, it waits in “From your game” with your route
   already chosen, and it's never added a second time. The encounter window also offers a Pokémon that has evolved
   since (a Pidgeotto for the Pidgey you entered).
+- **Sacred Gold, Storm Silver and other HeartGold/SoulSilver hacks: no more wrong level caps.** A run of any patched
+  HeartGold or SoulSilver got the level caps of Definitive HeartGold – a different hack with other trainers. Now only
+  the original games and Definitive HeartGold show caps (theirs); another hack on them shows no cap rather than a wrong
+  one, and the route list stays. A Definitive HeartGold ROM you patched yourself and linked to it in the library now
+  gets Definitive HeartGold's caps too (it had the original game's).
+- **Light Platinum: the right level caps again.** Since 3.0.2 its first gym showed a level cap of 64 – souldew took
+  the hack's post-game league for its badges. Now the caps follow the hack's own gym leaders (22 for the first gym up to
+  64 for the eighth) and end with the champion the badges lead to (77), not the post-game one.
+- **Boundless Black 2: live tracking, checked with the real game.** The hack gave itself a game code of its own, so
+  souldew took it for an unknown game and read nothing. Now the library knows it as Boundless Black 2 (built on
+  Black 2), and live tracking was played with the real v1.0.8 from a new game to Route 19: the starter and its moves,
+  the rival battle, the places (Aspertia City, the Aspertia Gate, Route 19), wild Pokémon past Gen 5 (Skwovet, Pawmi)
+  and regional forms (Galarian Zigzagoon, Paldean Wooper – their types from the game, shown under the species' name and
+  picture), held items, abilities, and catches filed under Route 19. The hack's own level caps are shown (15 before
+  Cheren up to 74 for the Champion). Bianca's catching demo on Route 19 isn't taken for a battle of yours. Not
+  checked yet: catches sent to the PC (boxes 25–40 aren't read), places in Johto and Mega Evolution. The cheats, link
+  trades and battles and raids are off for it. Randomizing: the new-run assistant now says by name that souldew's
+  randomizer can't randomize a hack it doesn't know (Boundless Black 2, Unbound, Radical Red …) – the Nuzlocke or a
+  regular SoulLink still works.
 - **Joining a partner's new attempt no longer leaves souldew stuck (#69).** When you pressed “Join” while your game
   was open, souldew closed the game and started it again right away – then “Your game is still running” and the old
   “Run failed” notice piled up on top of each other, the new run never opened, and nothing seemed to react. Now the

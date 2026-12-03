@@ -12,6 +12,7 @@
 import { GAMES, gameOfEntry, locateMoney, camIdle } from '../linkbattle.mjs';
 import { worldTable, readCamera } from '../world.mjs';
 import { cheatGroups } from '../rules.mjs';
+import { hackOff } from '../hackprofiles.mjs';
 
 export { CHEAT_GROUPS } from '../rules.mjs';
 
@@ -175,6 +176,9 @@ const miscLen = (L) => Math.max(L.misc.money + 4, L.misc.bp ? L.misc.bp[0] + L.m
 
 function layoutOf(entry) {
   if (!entry) return null;
+  // a hack that renumbered its items (shared/hackprofiles.mjs `off: cheats` – Boundless Black 2): no bag layout, so no
+  // cheats, gifts or Poké Ball count – rather than base-game item numbers written into its bag
+  if (entry.hack && hackOff({ hackId: entry.hack }, 'cheats')) return null;
   if (entry.gen >= 6) return CTR[entry.id] && entry.gen === CTR[entry.id].gen ? { kind: 'ctr', ...CTR[entry.id] } : null;
   const id = String(entry.id || '').replace(/~.*$/, ''); // scanned DS relatives: "heartgold_us~IPKD"
   if (entry.gen <= 2) {
