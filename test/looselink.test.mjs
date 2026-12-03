@@ -55,11 +55,21 @@ test('only when it is clear: another place, another line, two that fit – nothi
   const d = mkDoc();
   byHand(d, 'm3-101', 'p1', 16);
   byHand(d, 'starter', 'p1', 4);
-  // a Pidgey met on Route 2 (102) at another level than the one entered isn't Route 1's (the PC wasn't read – another
-  // Pidgey could wait there); two Charmanders (a trade): which one is the starter?
-  snap(d, 'p1', [mon({ key: 'a1' }), mon({ key: 'a3', nickname: 'TRADED' }), mon({ key: 'a2', species: 16, metLocation: 102, metLevel: 3 })]);
+  // dupes clause off: a Pidgey met on Route 2 (102) – an area without an encounter – may be Route 2's own catch while
+  // Route 1's waits in the PC: not linked, and not filed under Route 2 either (the same Pokémon twice) – it waits in
+  // "From your game" with Route 1 chosen (#92); two Charmanders (a trade): which one is the starter?
+  d.set('rules', { ...(d.get('rules') || {}), dupes: 'off' });
+  R.areaForCatch(d, FR, 3, 102);
+  const res = snap(d, 'p1', [mon({ key: 'a1' }), mon({ key: 'a3', nickname: 'TRADED' }), mon({ key: 'a2', species: 16, metLocation: 102, metLevel: 3 })]);
   assert.equal(d.get('enc:m3-101:p1').key, null);
   assert.equal(d.get('enc:starter:p1').key, null);
+  assert.equal(d.get('enc:m3-102:p1'), undefined, 'not filed a second time');
+  const hint = res.inbox.find((it) => it.mon.key === 'a2');
+  assert.deepEqual([hint.reason, hint.guess], ['handEntry', 'm3-101']);
+  // the nickname entered with it is the Pokémon's own: that one, wherever it was met
+  R.setEncounter(d, FR, 'm3-101', 'p1', { nickname: 'Birdy' }, { by: 'p1' });
+  snap(d, 'p1', [mon({ key: 'a1' }), mon({ key: 'a3', nickname: 'TRADED' }), mon({ key: 'a2', species: 16, nickname: 'BIRDY', metLocation: 102, metLevel: 3 })]);
+  assert.equal(d.get('enc:m3-101:p1').key, 'a2');
   // a missed encounter entered by hand is left alone
   const d2 = mkDoc();
   R.setEncounter(d2, FR, 'm3-101', 'p1', { outcome: 'missed', species: 16 }, { by: 'p1' });
@@ -117,11 +127,15 @@ test('#92: never the wrong Pokémon – two of the line, two entered by hand, a 
   snap6(d, [s1, w1, zig()]);
   assert.equal(unlinked(d), null);
   assert.equal(d.get('enc:m6-174:p1').key, null);
-  // met at an area without an encounter (dupes off): it may be that area's own catch – left to the usual filing
+  // met at an area without an encounter (dupes off): it may be that area's own catch – not linked, not filed there
+  // either: it waits in "From your game" with the area it was entered for chosen
   d = base();
   d.set('rules', { ...(d.get('rules') || {}), dupes: 'off' });
-  snap6(d, [s1, w1, zig({ metLocation: 176 })]);
+  R.areaForCatch(d, AS, 6, 176);
+  const waits = snap6(d, [s1, w1, zig({ metLocation: 176 })]);
   assert.equal(unlinked(d), null);
+  assert.equal(d.get('enc:m6-176:p1'), undefined);
+  assert.deepEqual(waits.inbox.map((it) => [it.reason, it.guess]), [['handEntry', 'm6-172']]);
   // the level entered is below the level it was met at / above the one it has
   d = base();
   byHand6(d, 'm6-172', 263, 2);
@@ -131,13 +145,20 @@ test('#92: never the wrong Pokémon – two of the line, two entered by hand, a 
   byHand6(d, 'm6-172', 263, 9);
   snap6(d, [s1, w1, zig()]);
   assert.equal(unlinked(d), null);
-  // no level entered and the PC unread (3DS): another Zigzagoon could be in it – not linked; with the whole PC read it is
+  // a nickname entered that isn't its own, entered as shiny when it isn't
   d = base();
-  byHand6(d, 'm6-172', 263, null);
+  R.setEncounter(d, AS, 'm6-172', 'p1', { nickname: 'Ziggy' }, { by: 'p1' });
+  snap6(d, [s1, w1, zig({ nickname: 'ZAGGY' })]);
+  assert.equal(unlinked(d), null);
+  d = base();
+  R.setEncounter(d, AS, 'm6-172', 'p1', { shiny: true }, { by: 'p1' });
   snap6(d, [s1, w1, zig()]);
   assert.equal(unlinked(d), null);
-  snap6(d, [s1, w1, zig()], []);
-  assert.equal(unlinked(d), 'z1');
+  // a dead hand entry's Pokémon is gone from the game – a new Zigzagoon isn't it
+  d = base();
+  R.markDead(d, AS, 'm6-172', { slot: 'p1' });
+  snap6(d, [s1, w1, zig()]);
+  assert.equal(unlinked(d), null);
   // an egg hatched / a traded one isn't a catch of that route
   d = base();
   snap6(d, [s1, w1, zig({ eggLocation: 60002 })]);
@@ -155,4 +176,39 @@ test('#92: the dupes clause gives the met area\'s slot to the hand-entered encou
   snap6(d, [mon({ key: 's1', species: 258 }), mon({ key: 'z1', species: 263, metLocation: 176, metLevel: 3, level: 4 })]);
   assert.equal(d.get('enc:m6-172:p1').key, 'z1');
   assert.equal(d.get('enc:m6-176:p1'), undefined, 'and not filed a second time');
+});
+
+// #92 for every generation the team is read in: Gen 1 (and Gold/Silver) records no place a Pokémon was met – the only
+// one of the line entered by hand is that Pokémon, wherever it was entered; two of the line stay unlinked.
+const RED = { id: 'red92', mode: 'nuzlocke', game: { id: 'pokemon-red', system: 'gb' }, players: { p1: { name: 'Ana' } } };
+const rd1 = { familyRoot: (id) => ({ 17: 16, 18: 16, 20: 19 })[id] || id, types: () => [] };
+const snap1 = (d, party) => R.applySnapshot(d, RED, 1, 'p1', { source: 'live', party }, { rd: rd1 });
+const gb = (o = {}) => ({ key: 'g1', species: 16, nickname: 'PIDGEY', level: 6, hp: 20, maxHp: 20, ...o });
+// (Gen 1 has no place table: an area is added by name on the Routes tab)
+const route1 = (d) => d.set('area:route-1', { name: 'Route 1', met: [], order: 1 });
+
+test('#92 Gen 1: no met place – the only Pokémon of the line is linked to the encounter entered by hand', () => {
+  const d = mkDoc();
+  route1(d);
+  R.setEncounter(d, RED, 'starter', 'p1', { outcome: 'caught', species: 4, key: 'c1', level: 5 }, { by: 'p1' });
+  R.setEncounter(d, RED, 'route-1', 'p1', { outcome: 'caught', species: 16, nickname: '', level: null, shiny: false, key: null }, { by: 'p1' });
+  const res = snap1(d, [gb({ key: 'c1', species: 4 }), gb({ species: 17, level: 18 })]);
+  assert.equal(d.get('enc:route-1:p1').key, 'g1', 'the Pidgeotto is the Pidgey entered for Route 1');
+  assert.equal(d.get('enc:route-1:p1').species, 17);
+  assert.deepEqual(res.inbox, []);
+  // two of the line: which one? nothing is linked
+  const d2 = mkDoc();
+  route1(d2);
+  R.setEncounter(d2, RED, 'route-1', 'p1', { outcome: 'caught', species: 16, nickname: '', level: null, shiny: false, key: null }, { by: 'p1' });
+  snap1(d2, [gb(), gb({ key: 'g2' })]);
+  assert.equal(d2.get('enc:route-1:p1').key, null);
+});
+
+test('#92: the edit modal lists the evolved Pokémon for a species entered by hand', () => {
+  const d = mkDoc();
+  snap1(d, [gb({ key: 'c1', species: 4 }), gb({ species: 18, level: 36 })]);
+  // (the run hasn't filed g1 – Gen 1 has no met place: it waits untracked)
+  const cands = R.linkCandidates(d, 'p1', 16, [], { rd: rd1, manifest: RED, area: 'route-1' });
+  assert.ok(cands.some((c) => c.key === 'g1' && c.species === 18), 'a Pidgeot for a Pidgey');
+  assert.equal(R.linkCandidates(d, 'p1', 16, []).length, 0, 'without the line (no rd): only that species');
 });

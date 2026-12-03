@@ -4,6 +4,32 @@
 
 ## Unreleased
 
+- **Cheats: “Your bag wasn't found” says why, and finds the bag in more Game Boy Advance games (#94).** In Emerald
+  and FireRed/LeafGreen, a version that keeps its save data in another place than the one souldew knows is now looked
+  for in the game's memory – and only used when that place is certain, so nothing is ever written to the wrong spot.
+  When the bag still can't be found, the details line of the message now names what didn't fit (as it already does for
+  the Game Boy games since 3.0.2, which search for the bag themselves, Yellow included).
+- **Sun/Moon and Ultra Sun/Ultra Moon: the battle helper follows your switches (#90).** In these games souldew only
+  guessed who was out from HP changes, so a Pokémon sent in without taking a hit was missed and the helper showed the
+  wrong one. Now souldew also reads the battle's own order of your Pokémon, which puts the one out first. Because we
+  couldn't check it in these games ourselves yet, souldew only trusts it once it has seen the order change in a battle,
+  and it goes back to guessing if the order ever contradicts what happens. Until then, tapping the right Pokémon in the
+  helper still fixes it. (X/Y and Omega Ruby/Alpha Sapphire have followed switches since 3.0.2.)
+- **Changing an encounter by hand no longer throws live tracking off (#91).** When you deleted a Pokémon live
+  tracking had filed and entered it again under another route, it came back to the old route by itself on the next
+  read and the new entry stayed “in your Box”; entering another Pokémon over a tracked one made souldew put the old
+  one back (“… evolved into …”). Now what you change by hand stays: a Pokémon you take off its encounter waits in
+  “From your game” until you assign it, the encounter you enter for it instead is linked to it, and the encounter
+  window can move a team member from one route to another in one step. Next to “Live tracking” in the play view,
+  a small button reads your team and PC from the game again and matches them with the run – what you entered by hand
+  is kept.
+- **A Pokémon you add by hand on the Route Board is found in your team (#92).** On the 3DS games (seen in Alpha
+  Sapphire) and wherever the game names a place differently than your route, a catch entered by hand kept saying
+  “in your Box” while the Pokémon was in your team. Now souldew links it when it's clearly that Pokémon – the only one
+  of its evolution line, with nothing you entered (level, nickname, shiny) speaking against it – in every game with
+  live tracking, Gen 1 and Gold/Silver included. When it's only likely, it waits in “From your game” with your route
+  already chosen, and it's never added a second time. The encounter window also offers a Pokémon that has evolved
+  since (a Pidgeotto for the Pidgey you entered).
 - **Joining a partner's new attempt no longer leaves souldew stuck (#69).** When you pressed “Join” while your game
   was open, souldew closed the game and started it again right away – then “Your game is still running” and the old
   “Run failed” notice piled up on top of each other, the new run never opened, and nothing seemed to react. Now the

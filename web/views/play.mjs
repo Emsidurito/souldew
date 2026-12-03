@@ -474,6 +474,7 @@ export function GameSession({ session, mode }) {
   // The long-running loops below must always see the current applySnap (the doc may load later).
   const snapRef = useRef(applySnap);
   snapRef.current = applySnap;
+  const resyncRef = useRef(null); // "Re-sync from game" (the live loop sets it while the game runs)
   // Deaths shown when the game shows them (lib/reveal.mjs): the live loop runs every reading through it – the team,
   // the battle helper and the run see a Pokémon go down once the game has shown it; its death is recorded at once
   // (applySnapshot `held`). revealRef: the run reveals the held deaths the play view no longer holds.
@@ -1168,6 +1169,20 @@ export function GameSession({ session, mode }) {
       let lastTeam = null; // the team the guard let through last
       let lastBalls = 0; // when the bag was last looked at for Poké Balls
       setFeatures(null);
+      // "Re-sync from game" (the team panel, #91): the reader starts over as if the game had just been opened – the team,
+      // the PC and the places souldew found them at are read anew – and the next snapshot matches the run with them (an
+      // encounter entered by hand gets its Pokémon where that is clear – web/lib/run.mjs looseLinker). Nothing the
+      // player entered is undone, nothing is filed twice.
+      resyncRef.current = () => {
+        if (stopped) return false;
+        for (const k of Object.keys(state)) if (k !== 'onDiag' && k !== 'gbSram') delete state[k];
+        teamGuard.reset();
+        lastTeam = null;
+        seenKeys = null;
+        lastLocate = 0;
+        diag('live', { type: 'resync' });
+        return true;
+      };
       const tick = () => {
         if (stopped) return;
         const e = emu();
@@ -1845,6 +1860,11 @@ export function GameSession({ session, mode }) {
   // the menu: this game's cheats that the run allows; the reason line is the same for all of them
   const cheatShown = cheatIds.filter(allowedHere);
   const cheatWhy = cheatWhyOf(cheatShown[0] || cheatIds[0] || 'rareCandy');
+  // "Re-sync from game": the live loop reads everything anew (resyncRef); says so, gives the game the keys back
+  const resync = () => {
+    if (resyncRef.current?.()) flash(t('play.resynced', 'Reading your team and PC from the game again …'), 2500);
+    focusGame();
+  };
   const doCheat = async () => {
     const pending = confirmCheat;
     setConfirmCheat(null);
@@ -2104,6 +2124,7 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
   const groups = isRun && names && !solo && !isTogether(manifest);
   const teamEl = html`
     <${LiveStatus} status=${liveState.status} phase=${phase} names=${names} me=${me} others=${others}
+      onResync=${isRun && !isTogether(manifest) && ['live', 'searching'].includes(liveState.status) ? resync : null}
       extra=${html`${worldOk && worldSupported && html`<${WorldToggle} on=${worldOn} onChange=${setWorldOn} live=${worldNear} follow=${followOn} onFollow=${worldOwnFollow ? setFollowOn : null} />`}
         ${worldOk && !worldSupported && worldLanguage(liveRef.current?.entry) && html`<span class="tiny muted">${t('world.needsEnglish', 'Showing partners in your game needs the English (US) version of this game – the other languages keep their memory elsewhere. Trading and battling in the Union Room work in every language.')}</span>`}
         ${ownGame && html`<${PingButton} />`}`} />
