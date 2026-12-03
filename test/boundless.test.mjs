@@ -1,7 +1,8 @@
 // Pokémon Boundless Black 2 (shared/hackprofiles.mjs): a Black 2 hack with a game code of its own (IMWE) and 1,025
 // Pokémon. Recognised by that code, read as Black 2 with its own species, items and abilities, with what isn't safe
-// for it switched off. NOT YET CHECKED WITH THE REAL GAME: the synthetic tests below build what the hack's public
-// documentation describes; the last test runs on a real patched ROM when there is one:
+// for it switched off. Checked with the real game (v1.0.8, from a new game to Route 19 – scripts/rom-matrix/plans/
+// boundless-black-2.json); the synthetic tests below build what that showed and what the hack's documentation
+// describes for the rest; the last test runs on a real patched ROM when there is one:
 //   SOULDEW_TEST_ROMS=/folder/with/roms node --test test/boundless.test.mjs
 // (any .nds in the folder whose header says IMWE – "Boundless Black 2 v1.0.8.nds": boundless-black-2-v1.0.8.xdelta from the
 // download/ folder of github.com/magickappy/boundless-black-2 – not a release – on Black 2 (USA, Europe) D4427FD1, the
@@ -116,10 +117,13 @@ function memory(mons) {
 
 // ---------------------------------------------------------------- the profile
 
-test('Boundless Black 2: one profile, unverified, built on Black 2 – its code reads as Black 2’s, nothing else changes', () => {
+test('Boundless Black 2: one profile, checked with the real game, built on Black 2 – its code reads as Black 2’s, nothing else changes', () => {
   const p = hackProfile({ system: 'nds', code: 'imwe' });
   assert.equal(p.hackId, 'boundless-black-2');
-  assert.equal(p.verified, false, 'not checked with a real ROM yet');
+  assert.equal(p.verified, true, 'checked with the real v1.0.8 ROM');
+  // what the real game hasn't shown yet stays named (docs/TESTED_GAMES.md › "Boundless Black 2")
+  for (const k of ['boxes', 'johto', 'mega', 'faint', 'badges']) assert.ok(p.unchecked.includes(k), k);
+  assert.ok(Object.isFrozen(p.unchecked));
   assert.equal(p.randomizer, 'unsupported');
   assert.equal(hackProfile({ hackId: 'boundless-black-2' }), p);
   assert.equal(hackProfile({ platform: 'nds', code: 'IMWE' }), p, 'a live bridge’s HELLO names the platform');

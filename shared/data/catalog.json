@@ -3058,9 +3058,9 @@
    "uprCompatible": "no",
    "uprNote": "It has a game code of its own (IMWE) and 1,025 Pokémon, 1,179 items and Generation 9's moves; UPR ZX only knows Black 2's data and doesn't load it. The community randomizers made for it are days old and personal projects – souldew doesn't use them.",
    "color": "#3A3550",
-   "live": "untested",
+   "live": "partial",
    "liveNote": "bb2",
-   "notes": "Released 28 November 2026 on the author’s GitHub: an xdelta patch for Black 2 (USA, Europe), whose result has the game code IMWE instead of IREO – recognised by that code (romCode; shared/hackprofiles.mjs), every version. Not checked with a real ROM yet: the live reader follows the hack's public documentation (community save tools) and is marked unverified – docs/TESTED_GAMES.md › Boundless Black 2 lists what to check.",
+   "notes": "Released 28 November 2026 on the author’s GitHub: an xdelta patch for Black 2 (USA, Europe) in the download/ folder of its repository (not a release), whose result has the game code IMWE instead of IREO – recognised by that code (romCode; shared/hackprofiles.mjs), every version. Checked with the real v1.0.8 ROM from a new game to Route 19 – docs/TESTED_GAMES.md › Boundless Black 2 says what was checked and what wasn't yet.",
    "uncertain": true,
    "uncertainFields": [
     "latestVersion",
