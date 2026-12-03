@@ -18,6 +18,7 @@
 // Garbage in RAM (a hack with another layout) gives null, never throws.
 
 import { shiftEntry } from './romwram.mjs';
+import { baseCodeOf } from '../hackprofiles.mjs';
 
 const hex = (v) => (typeof v === 'string' ? parseInt(v, 16) : Number(v));
 const u16le = (b, o) => b[o] | (b[o + 1] << 8);
@@ -365,7 +366,7 @@ const BW_READ = 0x32; // the header and the zone id after it
 
 /** 'bw' | 'b2w2' when the ROM's data lets the place be read (Black/White: with its zone headers), else null. */
 const gen5Family = (rom) => {
-  const c = String(rom?.code || '').slice(0, 3).toUpperCase();
+  const c = baseCodeOf(rom?.code).slice(0, 3);
   const fam = rom?.family || (c === 'IRB' || c === 'IRA' ? 'bw' : c === 'IRE' || c === 'IRD' ? 'b2w2' : null);
   return (fam === 'bw' && rom.zoneHeaders) || fam === 'b2w2' ? fam : null;
 };

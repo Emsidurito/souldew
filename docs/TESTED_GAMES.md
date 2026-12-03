@@ -103,6 +103,41 @@ items: as before.
 | **Too Many Types 1.6** (Emerald) | ✅ | ✅ | ✅ | **Checked (2.3.1, issue #3)** with the v1.6 BPS (source Emerald 1F1C08FB, result E91FEF2D – byte for byte the pre-patched ROM from the hack's site, which the library now recognises by that CRC32). pokeemerald-expansion like Run & Bun: species by name (1235, National Dex order), the team searched for in RAM (0x02023644), the place through SaveBlock1 (pointer 0x03005D9C). Starts in the bedroom: Fennekin from Birch's bag → "Starter", Littleroot Town / Route 101 / Route 103, the wild Poochyena L2 13 → 6 → 0 as on screen. **Fixed:** its battlers are 0x60 bytes, not Run & Bun's 0x5C – gBattleMons (0x020230F8) wasn't found, so the panel didn't know who was out; the size is now found with it. Checked: a switch to Poochyena (index 1, 16/16), May's Popplio L5 on Route 103 → trainer (20 → 11 as on screen, Fennekin 10/19). **Real catch:** Poochyena L3 → "Route 101" (Poké Balls written into the bag; TMT1 keeps the bag's key at the base game's 0xAC). **Types:** its own (57 besides "???", e.g. Fennekin is Fire + type 36) – shown as none, see below. The matrix plan plays the same route on its own (starter, the wild Poochyena, Route 101 and the catch, all ✅ with the BPS-patched ROM; the pre-patched one is the same file). It answers the battle menu with A only: in these hacks B (and START) jump to RUN, a second B flees, and an A while a text prints starts the text again. Plan: [too-many-types.json](../scripts/rom-matrix/plans/too-many-types.json). |
 | **Too Many Types 2 1.5.2** (Emerald) | ✅ | ✅ | ✅ | **Checked (2.3.1, issue #3)** with a pre-patched v1.5.2 ROM (D25FBCCC) and an older BPS patch ("1.1.1 mirror", result 69ECC373 – identified from its checksums, the library links it to the hack). **Fixed – it read as plain Emerald before:** a newer pokeemerald-expansion keeps the species names inside gSpeciesInfo (0x104 bytes per species, 1543 of them incl. its own Ligmiblin, Regisus …), so no species table was found; its team has no count byte in front and gEnemyParty sits before gPlayerParty (0x02032A3C / 0x02032C94, now named by the code: the pair 600 bytes apart it uses most); gMain moved to 0x03004084 (the battle flag at +0x439, found next to that literal in the code); the species field carries the Tera type in its top bits (Chimchar reads 0x5986). Now: Lilycove City (where the story starts), Chimchar L5 from Mom's package → "Starter", the rival's Froakie L5 at the west exit → trainer (19 → 11, Chimchar 17/20 as on screen), Route 121, a wild Sewaddle → wild, a switch (index 1). **Real catch:** Sewaddle L2 → "Route 121". The matrix plan plays this on its own – ✅ for party, place, battle and catch with v1.5.2 and with the 1.1.1 patch applied by souldew's patcher (Chimchar, the rival's Froakie, a catch on Route 121). The species picker offers everything up to #1024 plus the hack's own Pokémon (TMT1: up to #905). Plan: [too-many-types-2.json](../scripts/rom-matrix/plans/too-many-types-2.json). |
 
+#### Boundless Black 2 – prepared, not yet checked (3.0.3)
+
+**Not checked with the real game.** Boundless Black 2 (magickappy, released 28 November 2026: a Black 2 hack with all
+1,025 Pokémon, Megas, regional forms and Johto) changed its header's game code to `IMWE` – before 3.0.3 souldew took it
+for an unknown Gen 4 game and read nothing. It now has a hack profile ([shared/hackprofiles.mjs](../shared/hackprofiles.mjs),
+`verified: false`) built from the hack's public documentation and the community's save tools, not from the game:
+
+| Part | What souldew does | Source (unverified) |
+|---|---|---|
+| Recognition | the code `IMWE` → the catalog hack `boundless-black-2`, its game Black 2, Gen 5 – whatever the file is called | the community randomizer patches `IMWE` back to `IREO` for UPR |
+| Team | Black 2's memory layout, found through the party search (`black2_us~IMWE`) | the save tools read Black 2's offsets |
+| Species | 1–649 by number; past 649 (710–1085 in the hack's own order) by the names in the ROM's species text, never by number; a name no Pokémon has as the hack's own | the PKHeX fork's notes: 1,086 internal species IDs |
+| Items | held items by the names in the ROM's item text (1,179) – never Black 2's name of that number | the same: 1,179 item IDs |
+| Moves | Generation 9's numbers, up to 919 | the same |
+| Abilities | the high byte at +0x43 when "B2A" + 1 stands at +0x44; shown up to 298 (past that the hack numbers them its own way) | the same |
+| Place | Black 2's zone headers and place names from the ROM; a zone with bits 0–1 of +0x1B set (never in Black 2 or Blaze Black 2 Redux) has no place rather than a wrong one | measured on Black 2 / Blaze Black 2 Redux only |
+| PC | boxes 1–24 as catches only (`box`): boxes 25–40 live in the hack's own save part, so a Pokémon missing from 1–24 isn't reported as gone | the same: 40 boxes |
+| Off | cheats, gifts and the Poké Ball count (renumbered items), link trades and battles, Play together, raids; souldew's randomizer (the New-run assistant says so by the hack's name) | – |
+
+**What the owner needs to do to check it.** Patch Black 2 (USA, Europe), CRC32 `D4427FD1`, with the hack's own patch
+`boundless-black-2-v1.0.8.xdelta` from its GitHub release (the result: `Boundless Black 2 v1.0.8.nds`, game code
+`IMWE`), put the patched `.nds` into a folder outside the repository (never commit it) and run
+
+```sh
+SOULDEW_TEST_ROMS=<that folder> node --test test/boundless.test.mjs
+node scripts/rom-matrix.mjs <that folder> --live --only "Boundless" --saves <folder with a .sav>
+```
+
+The first checks the ROM's data (1,025 Pokémon named, the item names, the places, every Pokémon's types); the second
+plays it with [boundless-black-2.json](../scripts/rom-matrix/plans/boundless-black-2.json), which starts from a save
+next to the ROM (`Boundless Black 2 v1.0.8.sav`, anywhere with wild Pokémon – a new game's intro is the hack's own and
+has no plan). Then check by hand: a Pokémon past Gen 5 in the team (species, held item, ability), a catch in Unova and
+one in Johto (the place sign), a box past 24, a Mega Evolution in battle (the panel – the hack keeps it afterwards). Only
+when all of that holds: `verified: true`, catalog `live: "partial"` and the library's note rewritten to what was seen.
+
 ### Nintendo 3DS
 
 **souldew's own player (macOS, Apple Silicon)** – Azahar 2126.2's libretro core with souldew's patch, Vulkan through

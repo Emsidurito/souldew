@@ -16,6 +16,7 @@
 import { listNdsFiles, ndsFile, parseNarc } from '../nds.mjs';
 import { byteTable } from './charmap.mjs';
 import { gen4Messages, gen5Messages } from './romloc.mjs';
+import { baseCodeOf } from '../hackprofiles.mjs';
 
 const u16 = (b, o) => b[o] | (b[o + 1] << 8);
 const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -371,7 +372,7 @@ const DPPT_BOSSES = new Map([[62, 'leader'], [64, 'leader'], ...[74, 75, 76, 77,
  * the game's text. HeartGold/SoulSilver have a curated list and aren't read here.
  */
 export function dsCaps(rom, opts = {}) {
-  const code = String.fromCharCode(...rom.subarray(0x0c, 0x10)).slice(0, 3);
+  const code = baseCodeOf(String.fromCharCode(...rom.subarray(0x0c, 0x10))).slice(0, 3);
   if (!/^[A-Z0-9]{3}$/.test(code)) return { why: 'not a DS game' };
   const files = listNdsFiles(rom);
   const has = (p) => files.some((f) => f.path === p);

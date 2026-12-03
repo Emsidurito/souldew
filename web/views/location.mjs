@@ -72,7 +72,7 @@ export function resetRomData() {
   setRomSpecies(null);
 }
 
-/** The running ROM's species table (romSpecies(): { engine, map, unknown } – GBA only), null while unknown. */
+/** The running ROM’s species table (romSpecies(): { engine, map, unknown } – GBA; a Gen 5 ROM’s: gen5Species), null while unknown. */
 export const romSpeciesNow = () => ROMLOC.species;
 /**
  * What else the server read from the running ROM, or null while it loads: { items, moves } (an expanded GBA engine's

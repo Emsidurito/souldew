@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+- **Boundless Black 2 is recognised – live tracking prepared, not yet checked with the real game.** The hack gave
+  itself a game code of its own, so souldew took it for an unknown game and read nothing. Now the library knows it as
+  Boundless Black 2 (built on Black 2), and live tracking reads it like Black 2 with the hack's own Pokémon – all
+  1,025, by the names in the ROM, never by number –, its held items and its abilities. It hasn't been played with the
+  real game yet, and the library says so. The cheats, link trades and battles and raids are off for it. Randomizing:
+  the new-run assistant now says by name that souldew's randomizer can't randomize a hack it doesn't know (Boundless
+  Black 2, Unbound, Radical Red …) – the Nuzlocke or a regular SoulLink still works.
 - **Joining a partner's new attempt no longer leaves souldew stuck (#69).** When you pressed “Join” while your game
   was open, souldew closed the game and started it again right away – then “Your game is still running” and the old
   “Run failed” notice piled up on top of each other, the new run never opened, and nothing seemed to react. Now the

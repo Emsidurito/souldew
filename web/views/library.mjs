@@ -801,6 +801,7 @@ const liveNote = (k) => ({
   cfru: t('lib.liveNote.cfru', 'Team, place, battles and catches are read live, held items by the names the game gives them, types and matchups from the ROM. No level cap is shown – the hack’s leaders can’t be told apart with confidence – and the cheats are off.'),
   rnb: t('lib.liveNote.rnb', 'Team, place, battles and catches are read live. The cheats are off and held items aren’t named – the hack numbers its items its own way.'),
   types: t('lib.liveNote.types', 'Team, place, battles and catches are read live, the hack’s own types and their matchups from the ROM. The cheats are off.'),
+  bb2: t('lib.liveNote.bb2', 'Not checked with the real game yet – what souldew reads follows the hack’s public documentation: team, place, battles and catches (also those sent to PC boxes 1–24), held items by the game’s own names and its Pokémon past Gen 5 by their names from the ROM. Not read: PC boxes 25–40, and places in Johto may show no name. No level cap is shown. Off for this hack: the cheats, souldew’s randomizer, link trades and battles, and raids.'),
   quetzal: t('lib.liveNote.quetzal', 'Team, place, battles and catches are read live, held items by the names the game gives them, its own Pokémon by their names from the ROM. The PC boxes aren’t read and no level cap is shown (the hack has its own). Off for this hack: the cheats, souldew’s randomizer (use the hack’s own), link trades and battles, Shared World and raids.'),
 }[k] || '');
 

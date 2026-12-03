@@ -80,7 +80,7 @@ process.env.SLS_DATA_DIR = join(out, 'data'); // server modules read it when the
 const only = (opt('only') || '').toLowerCase();
 
 const imp = (p) => import(pathToFileURL(join(root, p)).href);
-const { identifyRom, matchCatalog } = await imp('shared/romid.mjs');
+const { identifyRom, matchCatalog, matchHackHeader } = await imp('shared/romid.mjs');
 const { crc32Hex } = await imp('shared/checksum.mjs');
 const { applyPatch, detectPatchFormat, describePatch } = await imp('shared/patchers.mjs');
 const { findEntry } = await imp('shared/live/parse.mjs');
@@ -172,8 +172,10 @@ function identify(r) {
   const crc = crc32Hex(bytes);
   const m = id ? matchCatalog({ ...id, crc }, catalog) : null;
   // a ROM that was patched before (Too Many Types from a download site): a known version of a hack by its CRC32
-  const hack = r.hack || catalog.hacks.find((h) => (h.romCrc32 || []).includes(crc))?.id || null;
-  return Object.assign(r, { system: id?.system || null, code: id?.code || '', title: id?.title || '', crc, gameId: m?.game?.id || null, exactMatch: !!m?.exact, generation: m?.game?.generation || null, hack });
+  // (or by its header: a hack with a game code of its own – Boundless Black 2's IMWE – or a title of its own)
+  const hack = r.hack || catalog.hacks.find((h) => (h.romCrc32 || []).includes(crc))?.id || (id ? matchHackHeader(id, catalog)?.id : null) || null;
+  const base = !m && hack ? catalog.games.find((g) => g.id === catalog.hacks.find((h) => h.id === hack)?.baseGameId) : null;
+  return Object.assign(r, { system: id?.system || null, code: id?.code || '', title: id?.title || '', crc, gameId: m?.game?.id || base?.id || null, exactMatch: !!m?.exact, generation: m?.game?.generation || base?.generation || null, hack });
 }
 for (const r of roms) {
   identify(r);

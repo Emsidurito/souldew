@@ -1,0 +1,29 @@
+{
+ "id": "boundless-black-2",
+ "hacks": [
+  "boundless-black-2"
+ ],
+ "core": "desmume",
+ "save": true,
+ "note": "Boundless Black 2 from a save (NOT YET RUN – no patched ROM was at hand when it was written; its new game's intro is the hack's own and has no plan): the patched 'Boundless Black 2 v1.0.8.nds' (game code IMWE) and 'Boundless Black 2 v1.0.8.sav' (or boundless-black-2.sav) next to it – any save that stands in tall grass or a cave, best with a Pokémon past Gen 5 in the team. Continue, read the team (species by the ROM's names, held items by its item names) and the place sign, walk until a wild Pokémon appears, read the battle, then run. Expectations are left open on purpose: what the save holds decides them – compare the checks' screenshots with what souldew read.",
+ "steps": [
+  { "do": "wait", "frames": 900 },
+  { "do": "mash", "keys": [["START"], ["A"]], "every": 40, "max": 4000, "until": "overworld", "note": "title screen, Continue" },
+  { "do": "mash", "keys": [["B"]], "max": 300 },
+  { "do": "wait", "frames": 180 },
+  { "do": "check", "name": "save" },
+  { "do": "shot", "name": "save" },
+  { "do": "mash", "keys": [["LEFT"], ["RIGHT"], ["UP"], ["DOWN"]], "hold": 20, "every": 10, "max": 15000, "until": "battle", "note": "walk until a wild Pokémon appears", "required": false },
+  { "do": "mash", "keys": [["B"]], "max": 600 },
+  { "do": "check", "name": "wild" },
+  { "do": "shot", "name": "wild" },
+  { "do": "mash", "keys": [["B"], ["DOWN"], ["RIGHT"], ["A"]], "every": 30, "max": 6000, "until": "nobattle", "note": "Run" },
+  { "do": "mash", "keys": [["B"]], "max": 300 },
+  { "do": "check", "name": "fled" },
+  { "do": "shot", "name": "fled" }
+ ],
+ "expect": {
+  "save": { "party": {}, "place": true },
+  "wild": { "battle": { "kind": "wild" } }
+ }
+}

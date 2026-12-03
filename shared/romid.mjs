@@ -1,6 +1,7 @@
 // Identify a Game Boy / Game Boy Color / Game Boy Advance / Nintendo DS ROM from its header. Nintendo 3DS files are
 // identified by shared/ctr.mjs (they are read in pieces, never whole).
 import { CTR_EXTENSIONS } from './ctr.mjs';
+import { baseCodeOf, hackProfile } from './hackprofiles.mjs';
 
 export { CTR_EXTENSIONS };
 
@@ -35,11 +36,12 @@ export const PATCH_EXTENSIONS = ['xdelta', 'vcdiff', 'xdelta3', 'bps', 'ips', 'u
 /**
  * The generation of a DS game by its game code – the first three letters are the same in every language and region
  * (IRBO Black USA/Europe, IRBF France, IRBJ Japan): Diamond ADA, Pearl APA, Platinum CPU, HeartGold IPK, SoulSilver IPG
- * are Gen 4; Black IRB, White IRA, Black 2 IRE, White 2 IRD are Gen 5. ROM hacks keep their base game's code. → 4, 5 or
- * null (another code).
+ * are Gen 4; Black IRB, White IRA, Black 2 IRE, White 2 IRD are Gen 5. ROM hacks keep their base game's code – or have a
+ * profile that names it (shared/hackprofiles.mjs: Boundless Black 2's IMWE is Black 2's IREO). → 4, 5 or null (another
+ * code).
  */
 export function dsGeneration(code) {
-  const c = String(code || '').trim().slice(0, 3).toUpperCase();
+  const c = baseCodeOf(code).slice(0, 3);
   if (['IRB', 'IRA', 'IRE', 'IRD'].includes(c)) return 5;
   if (['ADA', 'APA', 'CPU', 'IPK', 'IPG'].includes(c)) return 4;
   return null;
@@ -91,10 +93,13 @@ export function identifyRom(head, ext = '') {
  */
 export function matchHackHeader(rom, catalog) {
   const title = String(rom?.title || '').trim().toUpperCase();
-  if (!title) return null;
-  const code = String(rom.code || '').trim().toUpperCase();
-  return (catalog?.hacks || []).find((h) => h.romTitle && String(h.romTitle).toUpperCase() === title && (!rom.system || h.system === rom.system)
-    && (!h.romCode || String(h.romCode).toUpperCase() === code)) || null;
+  const code = String(rom?.code || '').trim().toUpperCase();
+  const byTitle = title && (catalog?.hacks || []).find((h) => h.romTitle && String(h.romTitle).toUpperCase() === title && (!rom.system || h.system === rom.system)
+    && (!h.romCode || String(h.romCode).toUpperCase() === code));
+  if (byTitle) return byTitle;
+  // a hack that gave itself a game code of its own (shared/hackprofiles.mjs – Boundless Black 2's IMWE): that code alone
+  const p = code ? hackProfile({ system: rom.system, code }) : null;
+  return (p && (catalog?.hacks || []).find((h) => h.id === p.hackId)) || null;
 }
 
 /** Match an identified ROM against the catalog (by CRC first, then serial/title). */
