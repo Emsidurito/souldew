@@ -85,7 +85,8 @@ Lo hace solo `.github/workflows/mod-release.yml`, cada pocas horas y cuando sube
    descomprime y comprueba que su código es, byte a byte, el de esa versión (`official`).
 3. Pone los archivos del mod encima del código de souldew (`overlay`): los nuevos se añaden; los que el mod cambia se
    sustituyen si souldew no los tocó desde la base, o se fusionan si sí – y si la fusión choca, **no se publica nada**.
-4. Pasa **el lint, las pruebas y la comprobación de traducciones de souldew** con el mod dentro.
+4. Pasa **el lint, las pruebas y la comprobación de traducciones de souldew** con el mod dentro (el `en.json` del mod,
+   con sus propios textos, tiene que ser tal cual lo escribe el extractor de souldew).
 5. Mete esos mismos archivos en la app oficial descomprimida, cambia la versión (`3.0.2-gen5.1`) y de dónde salen las
    actualizaciones (este repositorio, con la clave del mod) (`finish`), y la reempaqueta con la configuración de
    souldew (`electron-builder --prepackaged`).
