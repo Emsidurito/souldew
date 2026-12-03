@@ -825,7 +825,11 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
     const a = tr[tr.length - 2];
     const b = tr[tr.length - 1];
     if (a && b && (a.x !== b.x || a.y !== b.y)) facing = Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? (b.x > a.x ? DIR.E : DIR.W) : b.y > a.y ? DIR.S : DIR.N;
-    return { ...r, facing, dist: f.dist };
+    // (walking while it moved a moment ago: the page draws more often than the game makes pictures – drawn again with
+    // the game a picture behind, the follower stood still there and lost its step frame)
+    const now = performance.now();
+    if (r.moving) f.movedAt = now;
+    return { ...r, moving: now - (f.movedAt || 0) < 150, facing, dist: f.dist };
   }
 
   // ---- the local player for the partners ------------------------------------------------------------------------------
