@@ -80,7 +80,7 @@ const outText = (why) => ({
   unsupported: t('raid.outUnsupported', 'game can’t take part'),
 }[why] || '');
 
-const pct = (bp) => `${Math.ceil((bp / FULL) * 100)} %`;
+const pct = (bp, full = FULL) => `${Math.ceil((bp / full) * 100)} %`;
 
 /** The raid this player sees (an invite, the one they're in, one that just ended) and what to say about it. */
 function useCurrent() {
@@ -112,11 +112,12 @@ function Players({ cur, name, me }) {
 function Pools({ pool, gen = 4, species = null }) {
   if (!pool.size) return null;
   const now = pool.pools.findIndex((p) => p > 0);
+  const full = pool.full || FULL; // (boss mode: one bar per player)
   return html`<div class="raid-pools" role="group" aria-label=${t('raid.pool', 'Shared HP')}>
     ${species && html`<${Sprite} id=${species} size=${30} gen=${gen} />`}
     ${pool.pools.map((bp, i) => html`<div key=${i} class=${`raid-pool ${i === now ? 'now' : ''} ${bp === 0 ? 'down' : ''}`}
-      title=${t('raid.poolN', 'Pokémon {n}: {pct}', { n: i + 1, pct: pct(bp) })}><${HpBar} hp=${bp} max=${FULL} /></div>`)}
-    <span class="raid-pct">${now >= 0 ? pct(pool.pools[now]) : '0 %'}</span>
+      title=${t('raid.poolN', 'Pokémon {n}: {pct}', { n: i + 1, pct: pct(bp, full) })}><${HpBar} hp=${bp} max=${full} /></div>`)}
+    <span class="raid-pct">${now >= 0 ? pct(pool.pools[now], full) : '0 %'}</span>
   </div>`;
 }
 
@@ -157,6 +158,7 @@ function RaidBlock({ c, where, species = null, gen = 4 }) {
       say = t('raid.inviteText', 'Together against the next trainer you all fight – one shared HP pool, so it’s beaten in everyone’s game at once. {deaths}', {
         deaths: raid.deaths ? t('raid.deathsOn', 'Pokémon that go down in it count.') : t('raid.deathsOff', 'Pokémon that go down in it don’t count.'),
       });
+      if (raid.scale) say += ` ${t('raid.bossOn', 'Boss mode: HP × {n}, and you all take your turns together.', { n: raid.players.length })}`;
       btns.push(html`<button class="btn small primary" onClick=${() => hub.answer(raid.id, true)}>${t('raid.join', 'Join')}</button>`,
         html`<button class="btn small ghost" onClick=${() => hub.answer(raid.id, false)}>${t('raid.notNow', 'Not now')}</button>`);
     } else say = t('raid.joined', 'You’re in – waiting for the others to answer.');
@@ -168,11 +170,14 @@ function RaidBlock({ c, where, species = null, gen = 4 }) {
     if (st.phase === 'fight' && boss) title = t('raid.titleBoss', 'Raid · {name}', { name: speciesName(boss) });
     if (my === 'out') say = t('raid.youOut', 'You’re out ({why}) – watch the others finish it.', { why: outText(st.outWhy[me]) });
     else if (my === 'done') say = t('raid.youDone', 'You beat it in your game – the others are still on it.');
-    else if (hub.holding()) {
+    else if (hub.holding() && hub.waiting?.()?.why === 'turn') {
+      say = t('raid.holdingTurn', 'Your game waits for {names} to finish their turn – then you all choose together (at most {s} s).', { names: hub.waiting().slots.map(name).join(', '), s: Math.round(RAID.turnMs / 1000) });
+    } else if (hub.holding()) {
       const waiting = rosterOf(raid, cur.seats).filter((s) => !cur.seats[s]?.b && !cur.seats[s]?.out).map(name);
       say = t('raid.holding', 'Your game waits for {names} to start their battle (at most {s} s).', { names: waiting.join(', '), s: Math.round(RAID.waitMs / 1000) });
     } else if (my === 'ready') say = t('raid.goFight', 'Raid on – walk into your next trainer battle.');
     else if (st.pool.size && st.pool.pools.every((p) => p === 0)) say = t('raid.lastHit', 'The pool is empty – one more hit finishes it in your game.');
+    else if (raid.scale) say = t('raid.fightingBoss', 'Boss mode: HP × {n} – every hit in anybody’s game comes off this pool, and you all take your turns together.', { n: rosterOf(raid, cur.seats).length });
     else say = t('raid.fighting', 'Every hit in anybody’s game comes off this pool.');
     if (my !== 'out' && my !== 'done') btns.push(html`<button class="btn small ghost" onClick=${() => hub.leave(raid.id)}>${t('raid.leave', 'Leave the raid')}</button>`);
   } else if (st.phase === 'won') {
@@ -235,6 +240,7 @@ export function RaidStart({ online = null }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState(null);
   const [why, setWhy] = useState('');
+  const [boss, setBoss] = useState(true);
   if (!hub || !manifest || !hub.available()) return null;
   if (online) hub.online = online;
   const names = getPlayers(doc, manifest);
@@ -246,8 +252,16 @@ export function RaidStart({ online = null }) {
   const myWhy = mine && !mine.ok ? raidWhyText(mine.why) : '';
   const can = Object.fromEntries(others.map((s) => [s, hub.canInvite(s)]));
   const chosen = pick || others.filter((s) => can[s].ok);
+  // boss mode (one bar per player, turns together): when everybody asked has a souldew that knows it, all in Black 2
+  const asked = chosen.filter((s) => can[s].ok);
+  const noBoss = asked.filter((s) => !hub.knowsBoss?.(s));
+  const notB2 = [me, ...asked].filter((s) => hub.knowsBoss?.(s) && !hub.bossReady?.(s));
+  const bossOk = !!hub.bossReady && asked.length > 0 && !noBoss.length && !notB2.length;
+  const bossWhy = noBoss.length
+    ? t('raid.bossOld', '{names}’s souldew doesn’t know boss mode', { names: noBoss.map(name).join(', ') })
+    : t('raid.bossGame', 'Boss mode is for Black 2: everybody has to be playing it');
   const start = () => {
-    const r = hub.start(chosen.filter((s) => can[s].ok));
+    const r = hub.start(asked, { boss: boss && bossOk });
     if (r?.error) setWhy(r.error === 'busy' ? t('raid.busyMine', 'You’re in a raid already.') : t('raid.nobodyCan', 'Nobody can join right now.'));
     else (setOpen(false), setWhy(''), setPick(null));
   };
@@ -261,6 +275,9 @@ export function RaidStart({ online = null }) {
     ${others.map((s) => html`<label class="check small" key=${s} title=${can[s].ok ? '' : raidWhyText(can[s].why, name(s))}>
       <input type="checkbox" disabled=${!can[s].ok} checked=${can[s].ok && chosen.includes(s)} onChange=${(e) => setPick(e.currentTarget.checked ? [...new Set([...chosen, s])] : chosen.filter((x) => x !== s))} />
       <span class=${`who-${s}`}>${name(s)}</span>${!can[s].ok && html`<span class="tiny muted"> · ${shortWhy(can[s].why)}</span>`}</label>`)}
+    <label class="check small" title=${bossOk ? t('raid.bossHint', 'The trainer’s Pokémon get one HP bar per player, and every game waits at its menu for the others: you all take your turns together.') : bossWhy}>
+      <input type="checkbox" disabled=${!bossOk} checked=${boss && bossOk} onChange=${(e) => setBoss(e.currentTarget.checked)} />
+      <span>${t('raid.boss', 'Boss mode (HP × players, turns together)')}</span></label>
     <button type="button" class="btn small primary" disabled=${!chosen.some((s) => can[s].ok) || !!myWhy} onClick=${start}>${t('raid.start', 'Start the raid')}</button>
     <button type="button" class="btn small ghost" onClick=${() => (setOpen(false), setWhy(''), setPick(null))}>${t('common.cancel', 'Cancel')}</button>
     <span class="small muted" style="flex-basis:100%">${myWhy || t('raid.startText', 'The next trainer battle each of you starts is the raid: every hit in anybody’s game comes off one shared HP pool.')}</span>

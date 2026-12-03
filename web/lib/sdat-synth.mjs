@@ -2,7 +2,8 @@
 // tempo (48 ticks per quarter, updated ~192 times a second like the ARM7's sound timer), 16 channels with the
 // driver's envelopes (attack/decay/sustain/release), LFO, portamento, pitch bend, pan and its decibel volume
 // tables. Plain DSP without Web Audio types: it runs inside the turbo mixer (AudioWorklet or its fallback) and in
-// tests. Output is the music alone, at normal speed – no sound effects.
+// tests. Output is the music at normal speed – and, where the page reads which ones the game starts (the Gen 5 mod:
+// shared/music5.mjs), its sound effects over it, each a sequence of the same archive played once (SdatSynth.se).
 
 const UPDATE_HZ = 33513982 / (64 * 2728); // ≈ 191.97: how often the driver updates sequences and channels
 const AMPL_MIN = -92544; // envelope floor (-723 × 128): silent
@@ -74,8 +75,10 @@ class Channel {
 
 /** One song: its sequencer and channels. render() adds its sound into the given buffers. */
 export class SseqPlayer {
-  constructor(pack, sampleRate, { seed = 1 } = {}) {
+  /** `ring`: a sound effect – a note held with no length rings on (its sample plays out) when its track ends. */
+  constructor(pack, sampleRate, { seed = 1, ring = false } = {}) {
     this.pack = pack;
+    this.ring = ring;
     this.sr = sampleRate;
     this.seq = pack.seq;
     this.vol = pack.vol ?? 127;
@@ -197,7 +200,8 @@ export class SseqPlayer {
       }
       case 0xff:
         t.ended = true;
-        for (const c of t.chans) this.release(c);
+        // (Black 2's newer sound effects start a sample with no length and end the track right away: it plays out)
+        for (const c of t.chans) if (!this.ring || c.len !== 0) this.release(c);
         return;
       case 0xfe:
         return;
@@ -586,6 +590,13 @@ export class SdatSynth {
     this.clock = 0; // samples rendered so far
     this.tmpL = null;
     this.tmpR = null;
+    // sound effects (se): packs keyed 's<seq>', the ones playing ({ id, player, p, g, s, at, stop }), the few waiting for
+    // their pack ({ id, key, at, stop })
+    this.sePacks = new Map();
+    this.ses = [];
+    this.seWaits = [];
+    this.seFade = Math.round(0.02 * sampleRate);
+    this.seStats = { started: 0, late: 0, cut: 0, stopped: 0, heard: 0 }; // (diagnostics)
   }
 
   has(key) {
@@ -600,6 +611,19 @@ export class SdatSynth {
       if (w.data) this.waves.set(w.uid, w);
       return this.waves.get(w.uid) || null;
     }) };
+    if (key[0] === 's') {
+      // a sound effect's – kept apart from the songs' and all kept (the page asks for each once; a game's are a few
+      // hundred KB besides their samples, which stay anyway)
+      this.sePacks.set(key, pack);
+      // the sounds that waited for it: from where the game is in them now (a moment late: from their start)
+      for (const w of this.seWaits.filter((x) => x.key === key)) {
+        const late = this.clock - w.at;
+        if (late < this.sr * 1.5) this.se(w, late < this.sr * 0.25 ? 0 : late);
+        else this.seStats.late++;
+      }
+      this.seWaits = this.seWaits.filter((x) => x.key !== key);
+      return;
+    }
     this.packs.delete(key);
     this.packs.set(key, pack);
     // (samples stay: the worker sends each one once, and a game's songs share a few banks – tens of MB at most)
@@ -636,6 +660,59 @@ export class SdatSynth {
     this.pendingKey = null;
   }
 
+  /** The game jumped (a state loaded, a reset): the sound effects of before fade out now, the waiting ones are dropped. */
+  seCut() {
+    for (const v of this.ses) if (!v.s) (v.s = -1 / this.seFade), this.seStats.cut++;
+    this.seWaits = [];
+  }
+
+  /**
+   * A sound effect the game started ({ id, key: its pack 's<seq>' }) – or stopped ({ id, stop: true }). It plays once
+   * at normal speed from now on; the game's sound players play one sound each, so one on the same player stops (fades
+   * out quickly); a sound the game stopped goes on for a second at most (a click the game raced through plays out, a
+   * sound it loops ends); at most four at once, none longer than 6 s – nothing piles up while the game races ahead.
+   * A sound whose pack isn't here yet waits for it (a few at most); `late`: samples since the game started it (its
+   * pack came late – it plays from there on, like a song caught up).
+   */
+  se(m, late = 0) {
+    if (!m?.id) return;
+    if (m.stop && !m.key) {
+      for (const v of this.ses) if (v.id === m.id) v.stop = true;
+      for (const w of this.seWaits) if (w.id === m.id) w.stop = true;
+      return;
+    }
+    const pack = this.sePacks.get(m.key);
+    if (!pack) {
+      this.seWaits.push({ id: m.id, key: m.key, at: this.clock, stop: false });
+      while (this.seWaits.length > 4) this.seWaits.shift(), this.seStats.late++;
+      return;
+    }
+    const at = this.clock - late;
+    // the game's sound player plays one sound: a newer one there already took its place
+    if (this.ses.some((v) => v.player === pack.player && v.at > at)) {
+      this.seStats.cut++;
+      return;
+    }
+    const p = new SseqPlayer(pack, this.sr, { ring: true });
+    if (late > 0) {
+      const scratch = new Float32Array(1024);
+      for (let done = 0; done < late && !p.ended; done += 1024) p.render(scratch, scratch, 0, Math.min(1024, late - done), 0);
+      if (p.ended) {
+        this.seStats.late++;
+        return;
+      }
+    }
+    for (const v of this.ses) if (v.player === pack.player && !v.s) (v.s = -1 / this.seFade), this.seStats.cut++;
+    this.seStats.started++;
+    this.ses.push({ id: m.id, player: pack.player, p, g: 1, s: 0, at, stop: !!m.stop });
+    while (this.ses.length > 4) this.ses.shift();
+  }
+
+  /** Has a sound effect's pack (the page asks the worker for the others once). */
+  hasSe(key) {
+    return this.sePacks.has(key);
+  }
+
   /** Adds n samples of music (× level) into outL/outR; level is the mixer's fade for the synth (0 = silent). */
   render(outL, outR, n, level) {
     this.clock += n;
@@ -643,6 +720,7 @@ export class SdatSynth {
       this.tmpL = new Float32Array(n);
       this.tmpR = new Float32Array(n);
     }
+    if (this.ses.length) this.renderSe(outL, outR, n, level);
     for (const v of [this.old, this.cur]) {
       if (!v) continue;
       const L = this.tmpL;
@@ -668,5 +746,26 @@ export class SdatSynth {
       }
     }
     if (this.old && this.old.g <= 0) this.old = null;
+  }
+
+  renderSe(outL, outR, n, level) {
+    const L = this.tmpL;
+    const R = this.tmpR;
+    for (const v of this.ses) {
+      const age = this.clock - v.at;
+      if (!v.s && (age > this.sr * 6 || (v.stop && age > this.sr))) (v.s = -1 / this.seFade), this.seStats.stopped++;
+      L.fill(0, 0, n);
+      R.fill(0, 0, n);
+      v.p.render(L, R, 0, n, this.gain);
+      if (level <= 0 && !v.s) continue;
+      if (level > 0 && !v.heard) (v.heard = true), this.seStats.heard++;
+      for (let i = 0; i < n; i++) {
+        if (v.s) v.g = Math.max(0, v.g + v.s);
+        const g = v.g * level;
+        outL[i] += L[i] * g;
+        outR[i] += R[i] * g;
+      }
+    }
+    this.ses = this.ses.filter((v) => !v.p.ended && v.g > 0);
   }
 }

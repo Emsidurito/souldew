@@ -10,10 +10,10 @@
 //   - the log entry once a raid is over (every computer writes the same one, keyed by the raid).
 import { useEffect, useState } from '/vendor/htm-preact.mjs';
 import {
-  RAID, RAID_VERSION, raidKey, seatKey, capKey, CAP_PREFIX, raidsIn, newRaid, newRaidId, raidStatus, raidOver, raidResult,
+  RAID, RAID_VERSION, RAID_BOSS, raidKey, seatKey, capKey, CAP_PREFIX, raidsIn, newRaid, newRaidId, raidStatus, raidOver, raidResult,
   raidFeedEntry, nextClock, RaidPlayer, rosterOf, foldPool,
 } from '/shared/raid.mjs';
-import { raidSupport, raidView, raidWrites } from '/shared/live/raidhp.mjs';
+import { raidSupport, raidView, raidWrites, raidLagWrites, raidLagUndo } from '/shared/live/raidhp.mjs';
 import { rules as getRules, slotsOf, runMode, logRaid } from './run.mjs';
 
 const hubs = new WeakMap(); // RunDoc → RaidHub
@@ -107,9 +107,24 @@ export class RaidHub {
     const g = game ? { gen: game.gen ?? null, ok: !!game.ok, why: game.why || null } : null;
     const k = JSON.stringify(g);
     const cur = this.doc.get(capKey(this.me));
-    if (k === this.lastCap && cur?.v === RAID_VERSION) return;
+    if (k === this.lastCap && cur?.v === RAID_VERSION && cur?.boss === RAID_BOSS) return;
     this.lastCap = k;
-    this.doc.set(capKey(this.me), { v: RAID_VERSION, at: this.now(), game: g });
+    this.doc.set(capKey(this.me), { v: RAID_VERSION, at: this.now(), game: g, boss: RAID_BOSS });
+  }
+
+  /** Does `slot`'s souldew know boss mode (one bar per player, turns together)? */
+  knowsBoss(slot) {
+    const b = this.capOf(slot)?.boss;
+    return Number.isInteger(b) && b >= RAID_BOSS;
+  }
+
+  /**
+   * Can `slot` fight in boss mode: a souldew that knows it, playing Black 2 (the Gen 5 mod) – the one game whose raid
+   * driver says when a turn runs (shared/live/raidds.mjs `busy`); the others' turns would only be guessed from the bar,
+   * and the games would wait at their menus for turns that never came.
+   */
+  bossReady(slot) {
+    return this.knowsBoss(slot) && this.capOf(slot)?.game?.gen === 5;
   }
 
   capOf(slot) {
@@ -168,12 +183,14 @@ export class RaidHub {
   }
 
   /** Start a raid with `players` (slots, without me). → the raid, or { error }. */
-  start(players) {
+  start(players, { boss = false } = {}) {
     if (!this.available()) return { error: 'rules' };
     if (this.activeFor()) return { error: 'busy' };
     const invite = players.filter((s) => s !== this.me && this.canInvite(s).ok);
     if (!invite.length) return { error: 'nobody' };
-    const raid = newRaid({ id: newRaidId(), host: this.me, players: invite, at: this.now(), deaths: this.rules().deaths });
+    // boss mode only when every player's souldew knows it (one that doesn't would fold another pool), all in Black 2
+    const big = !!boss && [this.me, ...invite].every((s) => this.bossReady(s));
+    const raid = newRaid({ id: newRaidId(), host: this.me, players: invite, at: this.now(), deaths: this.rules().deaths, scale: big, turns: big });
     this.doc.set(raidKey(raid.id), raid);
     this.doc.set(seatKey(raid.id, this.me), { v: RAID_VERSION, join: true, ev: [] });
     this._emit();
@@ -289,16 +306,22 @@ export class RaidHub {
       this.players.set(r.id, p);
     }
     const allIn = rosterOf(r.raid, r.seats).every((s) => r.seats[s]?.b || r.seats[s]?.out || r.seats[s]?.fin);
-    const res = p.tick({ view, pool: foldPool(r.raid, r.seats), now: this.now(), allIn, team });
+    // boss mode: the rounds of the partners still fighting (each game waits at its menu for those a turn behind)
+    const fighting = rosterOf(r.raid, r.seats).filter((s) => s !== this.me && r.seats[s]?.b && !r.seats[s]?.out && !r.seats[s]?.fin);
+    const turns = r.raid.turns ? fighting.map((s) => r.seats[s]?.t ?? 0) : null;
+    const res = p.tick({ view, pool: foldPool(r.raid, r.seats), now: this.now(), allIn, team, turns });
+    this.waitFor = res.hold ? { why: res.wait, slots: res.wait === 'turn' ? fighting.filter((s) => (r.seats[s]?.t ?? 0) === p.round - 1) : [] } : null;
     const seats = r.seats;
     // what the partners see of me: my team (still able to fight / all) and my opponent out now
     const tm = team?.length ? [team.filter((m) => m.hp > 0).length, Math.min(6, team.length)] : null;
     const bs = p.key && !p.ended && foe > 0 ? foe : null;
     const mine = r.seats[this.me] || {};
     const showChanged = (tm && String(tm) !== String(mine.tm || '')) || (bs && bs !== mine.bs);
-    if (res.begin || res.events.length || res.out || res.fin || showChanged) {
+    // (the rounds only in boss mode: a plain raid's seat stays upstream's, field for field)
+    const round = r.raid.turns ? res.round : 0;
+    if (res.begin || res.events.length || res.out || res.fin || showChanged || round) {
       this._seat(r.id, (s) => {
-        const next = { ...s, ...(tm ? { tm } : {}), ...(bs ? { bs } : {}) };
+        const next = { ...s, ...(tm ? { tm } : {}), ...(bs ? { bs } : {}), ...(round ? { t: round } : {}) };
         if (res.begin) next.b = { ...res.begin, gen: entry.gen, lc: nextClock(seats) };
         if (res.events.length) {
           let lc = nextClock(seats);
@@ -320,6 +343,27 @@ export class RaidHub {
             return res;
           }
         }
+      } finally {
+        this.writing = false;
+      }
+    }
+    // (the Gen 5 mod: a driver whose copies catch up once the player chose – shared/live/raidds.mjs lag5; a write that
+    // doesn't hold is measured again at the next menu. The fast player: decided on the core's memory as it is now, not
+    // the mirror's last look, and looked at again right after – the turn over in between, the write is taken back)
+    if (view?.chosen && !p.ended && raidLagWrites(entry, read, { ...this.gameState }, view).length) {
+      this.writing = true;
+      try {
+        const fresh = typeof emu?.fresh === 'function' ? () => emu.fresh().catch(() => false) : null;
+        if (!fresh || (await fresh())) {
+          const now = fresh ? raidView(entry, read, this.gameState) : view;
+          const lag = now?.chosen ? raidLagWrites(entry, read, this.gameState, now) : [];
+          if (lag.length && (await writeInOrder(lag, read, write)) && fresh && (await fresh())) {
+            const undo = raidLagUndo(entry, read, lag);
+            if (undo.length) await writeInOrder(undo, read, write);
+          }
+        }
+      } catch {
+        // the game is gone
       } finally {
         this.writing = false;
       }
@@ -377,9 +421,14 @@ export class RaidHub {
     return { party: party.map((m) => (m?.key && set.has(m.key) && m.hp === 0 ? { ...m, hp: 1 } : m)), held: nextHeld };
   }
 
-  /** Is this game waiting (paused by the raid) for the others' battles? */
+  /** Is this game waiting (paused by the raid) for the others' battles – or, in boss mode, their turn? */
   holding() {
     return this.held;
+  }
+
+  /** What the game waits for while held: { why: 'start' | 'turn', slots (the partners still in the turn) } or null. */
+  waiting() {
+    return this.held ? this.waitFor || null : null;
   }
 
   _resume(emu = this.lastEmu) {

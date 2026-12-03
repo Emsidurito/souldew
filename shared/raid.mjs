@@ -13,13 +13,19 @@
 //     game waits for the player's action, read back afterwards), and when this player is out.
 //
 // Doc entries (web/lib/doc.mjs – one writer per key, so nothing is lost to "last writer wins"):
-//   raid:<id>          the host's: { v, id, host, at, players, boss, state: 'open'|'go'|'cancel', go, deaths }
-//   raid:<id>:<slot>   each player's own: { v, join, why, b (their battle), ev (their events), out, fin }
-//   raidcap:<slot>     each player's: { v, at, game: { gen, ok, why } } – this build knows raids, and whether the game
-//                      they play now can take part (older 3.0 builds never write it: they get no invite)
+//   raid:<id>          the host's: { v, id, host, at, players, boss, state: 'open'|'go'|'cancel', go, deaths,
+//                      scale?, turns? } – boss mode (RAID_BOSS): the pool holds one bar per player, the games go turn
+//                      by turn together
+//   raid:<id>:<slot>   each player's own: { v, join, why, b (their battle), ev (their events), out, fin, t (the menu
+//                      their game is at: boss mode's rounds) }
+//   raidcap:<slot>     each player's: { v, at, game: { gen, ok, why }, boss } – this build knows raids, and whether the
+//                      game they play now can take part (older 3.0 builds never write it: they get no invite); `boss`:
+//                      it knows boss mode too (builds without it are never asked into one)
 
 /** The capability a build announces (raidcap:<slot>.v ≥ RAID_VERSION). */
 export const RAID_VERSION = 1;
+/** Boss mode (raid.scale / raid.turns) – a build that announces raidcap.boss ≥ this knows it. */
+export const RAID_BOSS = 1;
 /** 100 % of a pool, in basis points (integers only: every computer must compute exactly the same). */
 export const FULL = 10000;
 /** Times (ms) and limits. */
@@ -27,6 +33,7 @@ export const RAID = {
   answerMs: 30000, // invited players answer within this (then the raid starts with those who joined)
   countdownMs: 10000, // after the start: everybody gets ready, then walks into their next trainer battle
   waitMs: 45000, // a game whose battle began waits (paused at its first menu) this long for the others' to begin
+  turnMs: 20000, // boss mode: a game at its menu waits this long for the partners still in the turn before
   lateMs: 300000, // a player whose battle hasn't begun this long after the start is out
   goneMs: 30000, // no partner of the raid reachable this long: this player leaves (their game is left as it is)
   verifyMs: 900, // a write is read back once the page's memory mirror has caught up
@@ -53,10 +60,12 @@ export const newRaidId = (rand = (n) => globalThis.crypto.getRandomValues(new Ui
 // ---- doc entries: what we write, and what we take from the others -------------------------------------------------
 
 /** The host's raid record for a new raid. `boss`: { mode: 'next' } – the next trainer battle every player starts. */
-export function newRaid({ id, host, players, at, deaths = true }) {
+export function newRaid({ id, host, players, at, deaths = true, scale = false, turns = false }) {
   const list = [host, ...players.filter((s) => s !== host)].filter((s, i, l) => okSlot(s) && l.indexOf(s) === i).slice(0, RAID.maxPlayers);
-  return { v: RAID_VERSION, id, host, at, players: list, boss: { mode: 'next' }, state: 'open', go: null, deaths: !!deaths };
+  return { v: RAID_VERSION, id, host, at, players: list, boss: { mode: 'next' }, state: 'open', go: null, deaths: !!deaths, ...bossMode({ scale, turns }) };
 }
+/** Boss mode's fields of a raid record – only while on: a record without them is the raid every build knows. */
+const bossMode = (v) => ({ ...(v?.scale === true ? { scale: true } : {}), ...(v?.turns === true ? { turns: true } : {}) });
 
 /** A raid record from the doc, checked (null: not one). */
 export function cleanRaid(v, id) {
@@ -65,7 +74,7 @@ export function cleanRaid(v, id) {
   if (players[0] !== v.host || players.length < 2) return null;
   const state = ['open', 'go', 'cancel'].includes(v.state) ? v.state : 'open';
   return { v: RAID_VERSION, id, host: v.host, at: Number.isFinite(v.at) ? v.at : 0, players, boss: { mode: 'next' }, state,
-    go: Number.isFinite(v.go) ? v.go : null, deaths: v.deaths !== false };
+    go: Number.isFinite(v.go) ? v.go : null, deaths: v.deaths !== false, ...bossMode(v) };
 }
 
 /** A player's seat entry from the doc, checked – damage and heal events kept only while well-formed. */
@@ -92,6 +101,7 @@ export function cleanSeat(v) {
   // that is out in their game (National Dex number – randomized games have others)
   if (Array.isArray(v.tm) && int(v.tm[0], 0, 6) !== null && int(v.tm[1], 0, 6) !== null && v.tm[0] <= v.tm[1]) out.tm = [v.tm[0], v.tm[1]];
   if (int(v.bs, 1, 2000) !== null) out.bs = v.bs;
+  if (int(v.t, 0, 1e6) !== null) out.t = v.t; // (boss mode: the menu – the round – this player's game is at)
   if (v.out && typeof v.out === 'object' && OUT_WHY.includes(v.out.why)) out.out = { why: v.out.why, at: Number.isFinite(v.out.at) ? v.out.at : 0, lc: int(v.out.lc, 0, 1e9) ?? 0 };
   if (v.fin && typeof v.fin === 'object') out.fin = { at: Number.isFinite(v.fin.at) ? v.fin.at : 0, lc: int(v.fin.lc, 0, 1e9) ?? 0 };
   return out;
@@ -134,39 +144,57 @@ export function nextClock(seats) {
 // ---- the pool ----------------------------------------------------------------------------------------------------
 
 /**
- * The pool, folded from every roster player's events in the agreed order. → { size, pools: [bp per opponent slot],
- * dealt: { slot: bp taken off the pool }, downBy: [slot whose hit emptied each slot | null], events }
+ * The pool, folded from every roster player's events in the agreed order. → { size, full, pools: [bp per opponent
+ * slot], dealt: { slot: bp taken off the pool }, downBy: [slot whose hit emptied each slot | null], events }
  * A slot exists once a player's battle shows that many opponents (the biggest party any of them shows). Damage takes
- * at most what is left; a heal (a potion, a draining move, the opponent's item) goes back in, up to 100 % – never into
+ * at most what is left; a heal (a potion, a draining move, the opponent's item) goes back in, up to full – never into
  * a slot that is already empty (it stays down for everybody).
+ * `full`: 100 % of the pool – one bar (FULL), in boss mode (raid.scale) one bar per roster player: every game shows its
+ * share of all of it, a hit takes what it took in its game (of one bar), a knock-out one whole bar. In boss mode a slot
+ * that everybody still fighting knocked out in their game is down, whatever is left of it (nobody can hit it any more).
  */
 export function foldPool(raid, seats) {
   const roster = rosterOf(raid, seats);
   const size = Math.max(0, ...roster.map((s) => seats[s]?.b?.n || 0));
+  const full = raid?.scale ? FULL * Math.max(1, roster.length) : FULL;
   const evs = [];
   for (const s of roster) (seats[s]?.ev || []).forEach((e, n) => evs.push({ s, n, lc: e[0], k: e[1], i: e[2], bp: e[3] }));
   evs.sort((a, b) => a.lc - b.lc || (a.s < b.s ? -1 : a.s > b.s ? 1 : 0) || a.n - b.n);
-  const pools = Array.from({ length: size }, () => FULL);
+  const pools = Array.from({ length: size }, () => full);
   const downBy = Array.from({ length: size }, () => null);
   const dealt = Object.fromEntries(roster.map((s) => [s, 0]));
+  const kos = Array.from({ length: size }, () => new Set()); // (who knocked each slot out in their game)
   for (const e of evs) {
     if (e.i >= size) continue;
     if (e.k === 'd') {
+      if (e.bp === FULL) kos[e.i].add(e.s); // (a knock-out: RaidPlayer gives it the whole bar – no hit is that big)
       const take = Math.min(e.bp, pools[e.i]);
       if (take <= 0) continue;
       pools[e.i] -= take;
       dealt[e.s] += take;
       if (pools[e.i] === 0) downBy[e.i] = e.s;
-    } else if (pools[e.i] > 0) pools[e.i] = Math.min(FULL, pools[e.i] + e.bp);
+    } else if (pools[e.i] > 0) pools[e.i] = Math.min(full, pools[e.i] + e.bp);
   }
-  return { size, pools, dealt, downBy, events: evs.length };
+  if (raid?.scale) {
+    // down in the game of everybody still fighting (a player who beat their whole battle knocked every slot out)
+    const fighting = roster.filter((s) => !seats[s]?.out);
+    for (let i = 0; i < size; i++) {
+      if (pools[i] === 0 || !fighting.length || !fighting.every((s) => kos[i].has(s) || seats[s]?.fin)) continue;
+      pools[i] = 0;
+      downBy[i] = [...kos[i]].at(-1) || null;
+    }
+  }
+  return { size, full, pools, dealt, downBy, events: evs.length };
 }
 
-/** The HP a game should show for a pool value: its share of that game's max HP – at least 1 while the slot isn't empty. */
-export function hpFor(bp, maxHp) {
+/**
+ * The HP a game should show for a pool value: its share of that game's max HP – at least 1 while the slot isn't empty.
+ * `full`: the pool's 100 % (foldPool's: boss mode holds one bar per player).
+ */
+export function hpFor(bp, maxHp, full = FULL) {
   if (!(maxHp > 0)) return 0;
   if (bp <= 0) return 0;
-  return Math.max(1, Math.min(maxHp, Math.round((bp * maxHp) / FULL)));
+  return Math.max(1, Math.min(maxHp, Math.round((bp * maxHp) / full)));
 }
 
 /** A change of `delta` HP (negative: damage) in a game with `maxHp`, in basis points (at least 1 for any change). */
@@ -250,7 +278,9 @@ export const durationText = (ms) => (Number.isFinite(ms) ? `${Math.floor(ms / 60
  *   writes  [{ idx, hp }]: HP to write now (only while the game is quiet – waiting for the player's action)
  *   out     { why }: this player is out (their team is down, they left the battle, a write didn't hold)
  *   fin     this player's battle ended with the last opponent down in their game
- *   hold    the game should wait (paused) for the others' battles to begin
+ *   hold    the game should wait (paused) for the others' battles to begin – `wait`: 'start', or 'turn' (boss mode:
+ *           at its menu for the partners still in the turn before)
+ *   round   boss mode: the game reached the menu of a new round (its number – the seat's `t`)
  * Our own writes are never counted as damage: what we wrote is what we expect to read.
  */
 export class RaidPlayer {
@@ -264,14 +294,20 @@ export class RaidPlayer {
     this.ended = false;
     this.lastActive = null;
     this.held = null; // when this game started waiting for the others
+    this.round = 0; // boss mode: the menu this game is at (or left last) – one per turn
+    this.turnRan = true; // (the battle ran since the last menu: the next menu is a new round)
+    this.turnHeld = null; // { round, at }: this game waits at the menu of that round
+    this.turnHolding = false; // (it did at the last look)
+    this.wroteAt = null;
   }
 
   /**
-   * `view`: the driver's reading (null outside battle); `pool`: foldPool; `others`: { allIn } – every roster player's
-   * battle began (or they're out); `team`: this player's live party ([{ hp, maxHp }]) – a wiped team is out.
+   * `view`: the driver's reading (null outside battle); `pool`: foldPool; `allIn`: every roster player's battle began
+   * (or they're out); `team`: this player's live party ([{ hp, maxHp }]) – a wiped team is out; `turns` (boss mode):
+   * the rounds (seat `t`) of the partners still fighting – this game waits at its menu for those a turn behind.
    */
-  tick({ view, pool, now = Date.now(), allIn = true, team = null }) {
-    const res = { begin: null, events: [], writes: [], out: null, fin: null, hold: false };
+  tick({ view, pool, now = Date.now(), allIn = true, team = null, turns = null }) {
+    const res = { begin: null, events: [], writes: [], out: null, fin: null, hold: false, wait: null, round: null };
     if (this.ended) return res;
     if (!this.key) {
       // waiting for this player's raid battle: the next trainer battle that begins after the start
@@ -357,7 +393,7 @@ export class RaidPlayer {
         if (!this.max.has(f.idx) || f.idx >= pool.size || f.maxHp !== this.max.get(f.idx)) continue;
         if (f.hp === 0) continue; // down in this game: never brought back
         const isActive = active.includes(f.idx);
-        let want = hpFor(pool.pools[f.idx], f.maxHp);
+        let want = hpFor(pool.pools[f.idx], f.maxHp, pool.full);
         // the one out never goes to 0 by souldew: 1 HP, the game's next hit knocks it out itself
         if (isActive && want === 0) want = 1;
         if (want === f.hp) continue;
@@ -376,6 +412,29 @@ export class RaidPlayer {
     if (!allIn && view.quiet) {
       this.held ??= now;
       res.hold = now - this.held < RAID.waitMs;
+      if (res.hold) res.wait = 'start';
+    }
+    // boss mode's rounds: a menu reached after the battle ran is the next one (a look into the bag and back isn't –
+    // drivers that can tell say `busy` while the battle runs). At its menu the game waits for the partners still in
+    // the turn before – then everybody chooses together, and the opponent hits everybody in the same turn. Paused, it
+    // keeps waiting (an HP bar the pool moves isn't the player). A partner two turns behind isn't waited for.
+    // (without `busy`, a moment the HP bar slides after a write of ours isn't a turn either)
+    if (res.writes.length) this.wroteAt = now;
+    if (view.quiet) {
+      if (this.turnRan) {
+        this.turnRan = false;
+        res.round = ++this.round;
+      }
+    } else if (view.busy === true || (view.busy === undefined && !(now - (this.wroteAt ?? -Infinity) < 1500))) this.turnRan = true;
+    const wasHolding = this.turnHolding;
+    this.turnHolding = false;
+    if (turns && allIn && this.round > 0 && !res.hold && (view.quiet || wasHolding)) {
+      const behind = turns.some((t) => t === this.round - 1);
+      if (behind && this.turnHeld?.round !== this.round) this.turnHeld = { round: this.round, at: now };
+      if (behind && now - this.turnHeld.at < RAID.turnMs) {
+        res.hold = this.turnHolding = true;
+        res.wait = 'turn';
+      }
     }
     return res;
   }

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   bwWorldTable, bwPointers, bwWatchRanges, bwReadFrame, bwPlayer, bwDrawable, bwMapKey, bwZoneKeys, bwModelSheet,
   bwAvatarFrame, bwDirFrames, BwDisplayed, billboard, bwCamera, bwRestartDelay, bwInMenuScreen, BW_HEALTHY_MS, BW_FAM, BW_TILE,
+  bwMonIcon, BW_ICON_PALETTES,
 } from '../shared/worldbw.mjs';
 import { packState, unpackState, DIR, FAMILIES } from '../shared/world.mjs';
 import { DS_FAMILIES } from '../shared/worldds.mjs';
@@ -310,4 +311,54 @@ test('the field menu (X) keeps the partners drawn – a scene of the story does 
   assert.equal(bwInMenuScreen(tb, mem(0, 0x2800), gs), false, 'no event: not a menu (a reset, the title)');
   assert.equal(bwInMenuScreen(tb, mem(0x0224735c, 0x2800, 0x02300000), gs), false, 'another GameSystem (the game was reset)');
   assert.equal(bwInMenuScreen(t, mem(0x0224735c, 0x2800), gs), false, 'no battle flag known: never');
+});
+
+// ---- the follower: the party icons (a/0/0/7 – file 0 the palettes, 8 + 2 × species the pictures) --------------------
+/** An icon archive's files with one picture for `species`: pixels (x, y, colour index) in a 32 × 32 frame. */
+function iconFiles(species, pixels, { frame = 0 } = {}) {
+  const nclr = new Uint8Array(0x10 + 0x18 + 3 * 32);
+  nclr.set(u32le(0x4e434c52), 0); // RLCN
+  nclr[0x0c] = 0x10; // the palette data's section
+  // palette k: colour 1 = pure red (k 0), green (1), blue (2)
+  for (let k = 0; k < 3; k++) {
+    const c = [31, 31 << 5, 31 << 10][k];
+    nclr.set([c & 255, c >> 8], 0x10 + 0x18 + k * 32 + 2);
+  }
+  const g = new Uint8Array(0x10 + 0x20 + 1024);
+  g.set(u32le(0x4e434752), 0); // RGCN
+  g[0x0c] = 0x10;
+  for (const [x, y, ci] of pixels) {
+    const tile = frame * 16 + (y >> 3) * 4 + (x >> 3);
+    const at = 0x10 + 0x20 + tile * 32 + (y & 7) * 4 + ((x & 7) >> 1);
+    g[at] |= x & 1 ? ci << 4 : ci;
+  }
+  const files = [nclr];
+  files[8 + 2 * species] = g;
+  return files;
+}
+
+test('the follower: a party icon from the game’s own files – its palette from the table, both frames, the box it fills', () => {
+  assert.equal(BW_ICON_PALETTES.length, 650, 'species 0 … 649');
+  assert.match(BW_ICON_PALETTES, /^[012]+$/);
+  // Tepig (498): palette 0 – a red pixel at 10/12 and 20/25
+  const pal = Number(BW_ICON_PALETTES[498]);
+  const ic = bwMonIcon(iconFiles(498, [[10, 12, 1], [20, 25, 1]]), 498);
+  assert.ok(ic);
+  assert.deepEqual([ic.w, ic.h, ic.top, ic.bottom, ic.left, ic.right], [32, 32, 12, 25, 10, 20]);
+  const px = (f, x, y) => Array.from(ic.frames[f].slice((y * 32 + x) * 4, (y * 32 + x) * 4 + 4));
+  assert.deepEqual(px(0, 10, 12), [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]][pal]);
+  assert.deepEqual(px(0, 0, 0), [0, 0, 0, 0], 'colour 0 is see-through');
+  assert.deepEqual(px(1, 10, 12), [0, 0, 0, 0], 'the second frame is its own');
+  // the second frame
+  const ic2 = bwMonIcon(iconFiles(498, [[3, 4, 1]], { frame: 1 }), 498);
+  assert.deepEqual(Array.from(ic2.frames[1].slice((4 * 32 + 3) * 4, (4 * 32 + 3) * 4 + 4))[3], 255);
+  // nothing to draw, no such species, files that aren't the icons: null
+  assert.equal(bwMonIcon(iconFiles(498, []), 498), null);
+  assert.equal(bwMonIcon(iconFiles(498, [[1, 1, 1]]), 0), null);
+  assert.equal(bwMonIcon(iconFiles(498, [[1, 1, 1]]), 650), null);
+  assert.equal(bwMonIcon(iconFiles(498, [[1, 1, 1]]), 499), null, 'no picture for that one');
+  const bad = iconFiles(498, [[1, 1, 1]]);
+  bad[0] = bad[0].slice(0, 8);
+  assert.equal(bwMonIcon(bad, 498), null);
+  assert.equal(bwMonIcon([], 498), null);
 });

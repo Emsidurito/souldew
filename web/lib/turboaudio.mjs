@@ -506,6 +506,7 @@ export class TurboMixer {
       romLevel: +this.rv.t.toFixed(2),
       romAlign: this.al.last ? { d: this.al.last.d, score: +this.al.last.score.toFixed(3) } : null,
       sfx: this.sv.t > 0 || this.sfx.stats.onsets ? { level: +this.sv.t.toFixed(2), ...this.sfx.stats } : null,
+      se: this.synth?.seStats.started ? { ...this.synth.seStats, now: this.synth.ses.length } : null, // (the Gen 5 mod's sound effects)
     };
   }
 
@@ -560,6 +561,9 @@ export class TurboMixer {
       // (the pack of the song playing now, for a synth that wasn't told the song – one made after it changed: play it)
       if (m.key === this.key && !this.synth.has(m.key)) this.synth.song(m.key);
       this.retarget();
+    } else if (m.type === 'sdat-se') {
+      // a sound effect the game started or stopped (the Gen 5 mod: shared/music5.mjs) – heard with the synthesized song
+      this.synth?.se(m);
     } else if (m.type === 'rom-track') {
       if (this.rom.add(m)) {
         const w = this.romWant;
@@ -595,6 +599,7 @@ export class TurboMixer {
       this.carry = this.turbo && this.noStream && this.mode === 'music' ? this.playable() : null; // (music goes on, see fallback)
       this.key = null;
       this.synth?.song(null);
+      this.synth?.seCut?.(); // (the Gen 5 mod's sound effects: those of before the jump end too)
       this.rom.stop(); // (the page says the game's position again once it reads its music)
       this.romWant = null;
       this.romResync = 0;

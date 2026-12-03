@@ -222,11 +222,20 @@ function writes4(entry, read, state, v, idx, hp) {
 // member set to 0 never came out, one set to 30 % came out with 6/20.
 //
 // Quiet (single battles only – doubles, triples and rotation battles never read as waiting): the player's client's
-// main proc is the input handler and its sub proc the action or the move menu, server and client HP agree for every
-// Pokémon, the bar isn't moving.
+// main proc is the input handler and its sub proc the action or the move menu, server and client HP agree for the
+// player's Pokémon, the bar isn't moving.
+//
+// The client's copy of an opponent is never written while the player chooses (the Gen 5 mod, 3 Dec 2026): a changed
+// client HP there hangs the game the moment the player backs out of a menu (FIGHT → B, the bag, the party: the input
+// handler's sub proc 0x021B3941 never gets past its step 2 – reproduced in Hugh's battle, with no raid at all, and a
+// write of the client's HP back to what it was before backing out leaves no hang). So at the menu only the server's HP
+// (what the battle uses) and the bar (what the player sees) are written; the client's copy catches up by the same
+// difference once the player chose (sub proc 0x021B4429 / 0x021B44F9, or the turn runs) and before the turn shows a
+// hit (the client's HP moves seconds later) – `lag`. The turn's hit then comes off both alike. Measured frame by frame:
+// chosen at frame 12, the server's HP changed at 48, the client's at 270 (1×).
 
 const B2 = {
-  mainPtr: 0x021dd87c, pokeconPtr: 0x021dd880, procInput: 0x021b23b9, subMenus: [0x021b3629, 0x021b3c01],
+  mainPtr: 0x021dd87c, pokeconPtr: 0x021dd880, procInput: 0x021b23b9, subMenus: [0x021b3629, 0x021b3c01], chosen: [0x021b4429, 0x021b44f9],
   cMain: 0xc8, sMain: 0x1b0, client0: 0x10, party: 4, partySize: 0x1c, order: 0x84, orderSide: 0x30,
 };
 const GAUGE_TAG = [...'btlv_gauge.c\0'].map((c) => c.charCodeAt(0));
@@ -321,6 +330,8 @@ function view5(entry, read, state) {
     if (c.hp !== sv.hp) inSync = false;
     foes.push({ idx, hp: sv.hp, maxHp: sv.maxHp, level: c.level, pid: c.pid, shownHp: c.hp });
   }
+  // (an opponent's client copy may lag behind the server's – see the top: only the player's own must agree)
+  inSync = true;
   for (const x of mySlots) {
     const c = readBpp(read, x.cl);
     const sv = readBpp(read, x.sv);
@@ -340,13 +351,22 @@ function view5(entry, read, state) {
   const c0 = r32(read, main + B2.client0);
   const procs = heap5(c0) ? read(c0 + 0xd0, 12) : null;
   let quiet = !!procs && u32(procs, 0) === B2.procInput && B2.subMenus.includes(u32(procs, 8)) && inSync && rule === 0;
+  let hud;
   if (quiet && active.length === 1) {
+    // the bar stands still – at the server's HP (written) or the client's (the game's last hit)
     const f = foes[active[0]];
     const G = findGauge(read, state, 1, f.maxHp);
     const g = G && read(G, 0x2c);
-    if (!g || g[0x28] & 1 || u32(g, 0) !== f.shownHp) quiet = false;
+    if (!g || g[0x28] & 1 || (u32(g, 0) !== f.shownHp && u32(g, 0) !== f.hp)) quiet = false;
+    // (the bar at the client's HP while the server's differs: a catch-up the turn ran past – drawn again)
+    else hud = u32(g, 0) === f.hp;
   }
-  return { trainer: !wild, quiet, key, trainerId, foes: foes.map(({ pid, shownHp, ...f }) => f), active };
+  // busy: the battle runs a turn (the player's client isn't in its input handler – a look into the bag is)
+  const busy = !procs || u32(procs, 0) !== B2.procInput;
+  // the client copies' lag, as at the last quiet look (what `lag` makes up once the player chose)
+  if (quiet) state.lag = { key, at: foes.map((f) => ({ idx: f.idx, cl: f.shownHp, sv: f.hp })) };
+  const chosen = busy || B2.chosen.includes(u32(procs, 8));
+  return { trainer: !wild, quiet, busy, chosen, key, trainerId, foes: foes.map(({ pid, shownHp, ...f }) => f), active, ...(hud === false ? { hud } : {}) };
 }
 
 function writes5(entry, read, state, v, idx, hp) {
@@ -358,7 +378,10 @@ function writes5(entry, read, state, v, idx, hp) {
   const isOut = (v?.active || []).includes(idx);
   let n = Math.max(0, Math.min(c.maxHp, Math.round(hp)));
   if (isOut) n = Math.max(1, n);
-  const out = [{ addr: s.sv + 0x10, bytes: le(n, 2) }, { addr: s.cl + 0x10, bytes: le(n, 2) }];
+  // the server's copy only (the client's catches up once the player chose – lag5)
+  const out = [{ addr: s.sv + 0x10, bytes: le(n, 2) }];
+  const was = state.lag?.at?.find((x) => x.idx === idx);
+  if (was) was.sv = n;
   if (isOut) {
     const G = findGauge(read, state, 1, c.maxHp);
     const g = G && read(G, 0x2c);
@@ -368,7 +391,45 @@ function writes5(entry, read, state, v, idx, hp) {
   return out;
 }
 
+/**
+ * The client copies' catch-up once the player chose (view `chosen`): each opponent's client HP by what it lagged behind the
+ * server's at the last quiet look – only while the client still shows that HP (the turn's hit not played back yet;
+ * otherwise the next quiet look measures again). Once per turn.
+ */
+function lag5(entry, read, state, v) {
+  const L = state.lag;
+  if (!v?.chosen || !L || L.key !== v.key) return [];
+  state.lag = null;
+  const main = r32(read, B2.mainPtr);
+  if (!heap5(main)) return [];
+  const slots = sideMons(read, main + B2.cMain, main + B2.sMain, 1);
+  const out = [];
+  for (const x of L.at) {
+    const s = slots?.[x.idx];
+    const c = s && readBpp(read, s.cl);
+    if (!c || c.hp !== x.cl || x.cl === x.sv) continue;
+    out.push({ addr: s.cl + 0x10, bytes: le(Math.max(0, Math.min(c.maxHp, x.sv)), 2), was: le(c.hp, 2) });
+  }
+  return out;
+}
+
+/**
+ * After a catch-up went in (`done`: lag5's writes), the memory as it is now: the client back in its input handler, its
+ * action not chosen (the turn over between the look and the write – the command menu, its start, the bag): each copy
+ * that still holds what was written gets its old HP back. A client copy changed at the menu hangs the game once the
+ * player backs out of a menu; changed back before the player can, it doesn't. The lag is measured again at the menu.
+ */
+function lagUndo5(read, done) {
+  const main = r32(read, B2.mainPtr);
+  if (!heap5(main) || !done?.length) return [];
+  const c0 = r32(read, main + 0x10);
+  const procs = heap5(c0) ? read(c0 + 0xd0, 12) : null;
+  if (!procs || u32(procs, 0) !== B2.procInput || B2.chosen.includes(u32(procs, 8))) return [];
+  return done.filter((w) => w.was && sameBytes(read(w.addr, w.bytes.length), w.bytes)).map((w) => ({ addr: w.addr, bytes: w.was }));
+}
+const sameBytes = (a, b) => !!a && a.length === b.length && a.every((x, i) => x === b[i]);
+
 export const DS_DRIVERS = [
   { id: 'gen4', table: (entry) => G4[entry?.id] || null, view: (entry, read, state) => view4(entry, read, state), writes: (entry, read, state, T, v, idx, hp) => writes4(entry, read, state, v, idx, hp) },
-  { id: 'gen5', table: (entry) => (entry?.id === 'black2_us' ? B2 : null), view: (entry, read, state) => view5(entry, read, state), writes: (entry, read, state, T, v, idx, hp) => writes5(entry, read, state, v, idx, hp) },
+  { id: 'gen5', table: (entry) => (entry?.id === 'black2_us' ? B2 : null), view: (entry, read, state) => view5(entry, read, state), writes: (entry, read, state, T, v, idx, hp) => writes5(entry, read, state, v, idx, hp), lag: (entry, read, state, T, v) => lag5(entry, read, state, v), lagUndo: (entry, read, done) => lagUndo5(read, done) },
 ];

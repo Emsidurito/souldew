@@ -13,7 +13,7 @@ import { edgeArrow } from '/shared/together.mjs';
 import { measureTint, depthAt, parseDepth, depthMask, depthRects, depthPixel, dsFacedPartner, DS_SCREEN } from '/shared/worldds.mjs';
 import {
   bwWorldTable, bwPointers, bwWatchRanges, bwReadFrame, BwDisplayed as Displayed, billboard, project, bwPlayer, bwDrawable, bwMapKey,
-  bwAvatarSheets, bwAvatarFrame, bwDirFrames, bwZoneKeys, bwRestartDelay, bwInMenuScreen, BW_HEALTHY_MS, BW_TILE as DS_TILE,
+  bwAvatarSheets, bwAvatarFrame, bwDirFrames, bwZoneKeys, bwRestartDelay, bwInMenuScreen, bwMonIcon, BW_HEALTHY_MS, BW_TILE as DS_TILE,
 } from '/shared/worldbw.mjs';
 import { ART, HAND_ART, artSize } from '/lib/worldart.mjs';
 import { WORLD_CSS, drawBubble, createWorldUi } from '/lib/worldui.mjs';
@@ -30,8 +30,8 @@ const RETRO_A = 1 << 8; // libretro joypad bit of A (nativeplayer's input)
 const DEPTH_MARGIN = 1;
 const SPARKLE = ['..#..', '..#..', '##o##', '..#..', '..#..'];
 const none = (extra = {}) => ({ t: null, setConfig() {}, partner() {}, gone() {}, emote() {}, onWatched() {}, input() {}, debug: () => ({ supported: false, ...extra }), stop() {} });
-const dsFollowerFrame = () => 0; // (no followers here)
-const dsMonIcon = () => null;
+const dsFollowerFrame = () => 0; // (no overworld Pokémon of the game's own: the party icons follow – bwMonIcon)
+const dsMonIcon = (files, _pals, species) => bwMonIcon(files, species);
 const btxSheet = () => null;
 
 /**
@@ -115,7 +115,7 @@ function supervise(host, t, gfx) {
   const call = (name, ...a) => inner?.[name]?.(...a);
   return {
     t,
-    ownFollower: false,
+    ownFollower: true,
     setConfig(c) {
       cfg = { ...(cfg || {}), ...c };
       call('setConfig', c);
@@ -162,7 +162,17 @@ async function loadGraphics(rom, t) {
   const zones = narc(t.rom.zones)?.[0];
   const matrices = narc(t.rom.matrices);
   if (!sprites || !config || !zones || !matrices) return null;
-  return { avatars: bwAvatarSheets(sprites, config), followers: null, icons: null, zoneKeys: bwZoneKeys(zones, matrices) };
+  // the party icons: the Pokémon following you and your partners, and every catch popping up (playing together) – the
+  // archive's files copied (the ROM itself isn't kept)
+  // (an archive that can't be read: no followers – the partners are still drawn)
+  let icons = null;
+  try {
+    const iconFiles = narc(t.rom.icons)?.map((m) => m.slice()) || null;
+    icons = iconFiles && bwMonIcon(iconFiles, 1) ? { kind: 'icons', pals: null, files: iconFiles } : null;
+  } catch {
+    icons = null;
+  }
+  return { avatars: bwAvatarSheets(sprites, config), followers: icons, icons, zoneKeys: bwZoneKeys(zones, matrices) };
 }
 
 function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
@@ -284,7 +294,13 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
         s = b ? btxSheet(b) : null;
         if (s) s.kind = 'overworld';
       } else {
-        const ic = dsMonIcon(f.files, f.pals, lead.species);
+        // (an icon that can't be decoded: that Pokémon doesn't follow – everything else goes on)
+        let ic = null;
+        try {
+          ic = dsMonIcon(f.files, f.pals, lead.species);
+        } catch {
+          ic = null;
+        }
         if (ic) s = { kind: 'icon', w: 32, h: 32, frames: ic.frames.map((rgba) => ({ rgba, w: 32, h: 32 })), top: ic.top, bottom: ic.bottom, left: ic.left, right: ic.right };
       }
       folSheets.set(lead.species, s);
@@ -664,7 +680,7 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
       const fr = sp.f.frame & 1;
       img = canvasOf(sheet.frames[fr].rgba, 32, 32);
       flip = sp.f.flip;
-      drawnDebug[`f:${sp.slot}`] = { x: Math.round(bb.x), y: Math.round(bb.y), species: sp.lead?.species, frame: fr, w: [sp.at[0], sp.at[2]] };
+      drawnDebug[`f:${sp.slot}`] = { x: Math.round(bb.x), y: Math.round(bb.y), species: sp.lead?.species, frame: fr, w: [sp.at[0], sp.at[2]], ...(sp.lead?.shiny ? { shiny: true } : {}) };
     }
     // (scale 1 – the interiors and most of the outdoors near the player: whole pixels, crisp like the game's own)
     const k = bb.k;
@@ -816,8 +832,8 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
   raf = requestAnimationFrame(frame);
   return {
     t,
-    // (no followers in Black 2: the play view hides its switch)
-    ownFollower: false,
+    // (Black 2 walks no Pokémon of its own behind you: souldew's follower – the switch in the play view)
+    ownFollower: true,
     setConfig(c) {
       if (stopped) return;
       guard(() => {

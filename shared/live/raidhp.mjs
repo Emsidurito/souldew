@@ -386,4 +386,26 @@ export function raidWrites(entry, read, state, v, idx, hp) {
   return x.d.writes(entry, read, state, x.T, v, idx, hp);
 }
 
+/** Writes a driver wants once the player chose their action (the Gen 5 mod: Black 2's client copies catching up), or []. */
+export function raidLagWrites(entry, read, state, v) {
+  const x = driverOf(entry);
+  if (!x?.d.lag || !v) return [];
+  try {
+    return x.d.lag(entry, read, state, x.T, v);
+  } catch {
+    return [];
+  }
+}
+
+/** After lag writes went in (`done`): the ones to take back because the game is at its menu again – [] when none. */
+export function raidLagUndo(entry, read, done) {
+  const x = driverOf(entry);
+  if (!x?.d.lagUndo || !done?.length) return [];
+  try {
+    return x.d.lagUndo(entry, read, done);
+  } catch {
+    return [];
+  }
+}
+
 export const _internal = { GB_TABLES, le16, le32, bytesLE, hex };

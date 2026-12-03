@@ -14,6 +14,7 @@ import { applyCheat, cheatsFor, cheatBlock, cheatAllowed, bagLayoutKey, CHEATS, 
 import { CheatMenu, cheatConfirmText, cheatDoneText, cheatFailText } from './cheatmenu.mjs';
 import { DeathReveal, effectiveSpeed } from '../lib/reveal.mjs';
 import { MusicKeyTracker } from '/shared/live/location.mjs';
+import { gen5Sounds, gen5CommonSounds, SoundStarts } from '/shared/music5.mjs';
 import { probeGen67, runningVersion, locateCtrParty } from '/shared/live/gen67.mjs';
 import { PlayHome } from './playhome.mjs';
 import { PartyGrid } from './party.mjs';
@@ -1097,6 +1098,7 @@ export function GameSession({ session, mode }) {
         .then((h) => diag('session', { ...session, romSha1: h?.sha1 || null, romSize: h?.size ?? null }));
       let lastKey = null;
       let lastSpeed = 1;
+      const sounds5 = new SoundStarts(); // (the Gen 5 mod: Black 2's sound effects for the turbo music)
       songTimer = setInterval(() => {
         const e = emu();
         if (!e?.ready) return;
@@ -1112,6 +1114,9 @@ export function GameSession({ session, mode }) {
           diag('music', { type: 'key', key, song: info?.song ?? null, map: info?.map ?? null, expected: info?.expected ?? null, trusted: songs.trusted, battle: inBattle });
         }
         e.songKey(key);
+        // the sound effects the game started since the last look – synthesized over the song while fast-forwarding
+        const fx = sounds5.next(gen5Sounds(entry, e.read));
+        if (fx && sp > 1) e.soundEffects?.({ ...fx, common: gen5CommonSounds(entry) });
       }, 100); // a few bytes: read often, so the turbo music follows a new song within a moment
       // link battle wagers (web/lib/wagerpay.mjs): this player's own game of the run, alone – the money goes in there
       const ownRun = isRun && !!doc && !!manifest && target.runId === manifest.id && target.saveUrl === `/api/runs/${manifest.id}/save/${me}`;

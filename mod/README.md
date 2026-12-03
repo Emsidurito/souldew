@@ -18,19 +18,31 @@ En partida, el interruptor para veros es el mismo que en los demás juegos («Sh
 de la derecha): se activa y desactiva por run, cuando quieras.
 
 **Todos tenéis que usar el mod** para veros, y la **versión americana/europea en inglés de Pokémon Negro 2** (código
-`IREO`). Las raids, los intercambios, los combates, el «Jugar juntos» y todo lo demás son los de souldew, igual que en
-la app oficial.
+`IREO`). Los intercambios, los combates, el «Jugar juntos» y todo lo demás son los de souldew, igual que en la app
+oficial; las incursiones también, con el modo jefe del mod encima (más abajo).
 
 Qué se ve: tus compañeros andando, corriendo, en bici o surfeando por tu mapa, con su propio personaje (Nate o Rosa),
 su nombre encima, los emoticonos, el menú al acercarte y pulsar A, y piedra-papel-tijera. También con el menú X abierto; y
 mientras uno mira la mochila (o el equipo…), los demás le siguen viendo quieto en su sitio. En las ventanitas de las
 partidas de los demás también se ven los compañeros. Con «Audio en turbo: La música sigue», la música suena a su
-velocidad normal al acelerar. En el exterior os veis aunque
-estéis en zonas distintas (una ciudad y la ruta de al lado); en un edificio, solo dentro del mismo.
+velocidad normal al acelerar – y en turbo también suenan los sonidos del juego (menús, textos, golpes, experiencia…).
+En el exterior os veis aunque estéis en zonas distintas (una ciudad y la ruta de al lado); en un edificio, solo dentro
+del mismo.
+
+**El primer Pokémon del equipo os sigue** (el primero que puede combatir), a ti y a tus compañeros, una casilla por
+detrás. Se quita con «Show my Pokémon following me» (solo en tu pantalla: los demás lo siguen viendo).
+
+**Incursiones en modo jefe:** al empezar una incursión, la casilla «Boss mode» viene marcada si todos tenéis el mod y
+jugáis a Negro 2. El Pokémon del entrenador tiene una barra de PS por jugador (con tres, el triple), cada golpe de
+cualquiera baja la de todos, y los tres juegos esperan en el menú a que todos hayáis elegido: el rival os ataca a todos
+en el mismo turno. Es tan difícil como el combate normal, pero en equipo. Desmarcando la casilla, la incursión es la de
+souldew tal cual.
 
 Límites de esta versión:
 - Blanco 2 todavía no (nadie lo ha probado con el mod).
-- No hay Pokémon siguiéndoos.
+- El Pokémon que os sigue es su icono del equipo (Negro 2 no tiene Pokémon andando por el mapa). Los iconos de Negro 2
+  no cambian de color con los shiny: un shiny lleva un destello que brilla cada pocos segundos. Surfeando no se ve
+  (como en HGSS), y durante las escenas de la historia no se dibuja nada del mod.
 - En los puentes y caminos curvos de Negro 2 (donde el personaje no va por casillas), el compañero que esté ahí no se
   dibuja hasta que sale.
 - Un compañero detrás de un edificio o un árbol se ve por encima en vez de quedar tapado: el emulador de DS que souldew
@@ -41,6 +53,10 @@ Límites de esta versión:
 Comprobado en el juego: exteriores e interiores (la habitación del protagonista), escenas, menú X, guardar, velocidad
 rápida; compañeros en bici y surfeando dibujados. Sin probar aún montando uno mismo en bici o surfeando (la historia de
 Negro 2 no llega ahí al principio): el mod lo reconoce por los modelos del propio juego (232 bici, 233 surf).
+Versión 8, con tres jugadores: el Pokémon que os sigue (leído del equipo real; puertas, la escena de Bianca, menú X,
+interruptor, shiny, velocidad 4×), incursiones en modo jefe con tres y con dos (volver atrás en LUCHA antes de cada
+golpe, mirar la mochila, alguien que abandona a mitad, velocidad 4×) y la de souldew sin modo jefe, y los sonidos en
+turbo (combate, cargar un estado, cambiar de velocidad).
 
 **Volver a la app oficial:** instala souldew desde [su página](https://github.com/souldewapp/souldew/releases/latest).
 Una versión oficial siempre se instala encima del mod sin perder nada.
@@ -48,7 +64,10 @@ Una versión oficial siempre se instala encima del mod sin perder nada.
 ## Qué toca y qué no
 
 - Solo actúa en Negro 2. En cualquier otro juego, souldew funciona exactamente igual que el oficial.
-- Solo **lee** la memoria del juego para saber dónde estáis; nunca escribe en el juego ni en las partidas guardadas.
+- «Veros» y el Pokémon que os sigue solo **leen** la memoria del juego para saber dónde estáis; nunca escriben en el
+  juego ni en las partidas guardadas. Las incursiones escriben los PS del rival, como en la app oficial – con un arreglo
+  del mod: en Negro 2, cambiar la copia de los PS que usa la pantalla mientras eliges en el menú colgaba el juego al
+  volver atrás (LUCHA → B); el mod la cambia solo cuando ya has elegido, y la deshace si el turno acabó antes.
 - Si algo del mod falla, se apaga solo y el juego sigue como si no hubiera mod; a los pocos segundos vuelve a
   arrancar solo (3 veces por sesión como mucho: 3, 10 y 30 s después). Cada fallo queda apuntado en la app para
   arreglarlo (el almacenamiento local de souldew, clave `sl-mod-gen5-failures`).

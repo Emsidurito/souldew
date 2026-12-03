@@ -257,5 +257,5 @@ export function songPack(sdat, id, cache = new Map()) {
     out.wave = waveIndex.get(ck);
     return out.wave >= 0 ? out : null;
   }).filter(Boolean));
-  return { id, vol: info.vol, seq: seq.slice(), programs, waves };
+  return { id, vol: info.vol, player: info.player, seq: seq.slice(), programs, waves };
 }

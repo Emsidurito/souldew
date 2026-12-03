@@ -35,6 +35,8 @@ self.onmessage = async (e) => {
       self.postMessage({ type: 'pack', key: m.key, pack });
     }
   } catch (err) {
+    // (a sound effect that can't be read – the Gen 5 mod's 's' packs: that one stays out, the music goes on)
+    if (m.type === 'pack' && String(m.key).startsWith('s')) return self.postMessage({ type: 'pack', key: m.key, pack: null });
     self.postMessage({ type: 'none', why: String(err?.message || err) });
   }
 };

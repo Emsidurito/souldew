@@ -110,7 +110,7 @@ export function bwWorldTable(code) {
   return {
     gen: 5, id: g.id, family: BW_FAMILY, fam: BW_FAM, gameSystem: g.gameSystem, glb: g.glb, fieldMenu: g.fieldMenu, foot: BW_FOOT, toward: 8, followers: null, screen: DS_SCREEN,
     inBattle: null, // (addresses.json's battle flag, set by the overlay: bwInMenuScreen)
-    rom: { sprites: 'a/0/4/8', spriteConfig: 'a/0/4/7', zones: 'a/0/1/2', matrices: 'a/0/0/9' },
+    rom: { sprites: 'a/0/4/8', spriteConfig: 'a/0/4/7', zones: 'a/0/1/2', matrices: 'a/0/0/9', icons: 'a/0/0/7' },
   };
 }
 
@@ -426,4 +426,53 @@ export const BW_RESTARTS = [3000, 10000, 30000];
 export const BW_HEALTHY_MS = 60000;
 export function bwRestartDelay(failures) {
   return Number.isInteger(failures) && failures >= 1 && failures <= BW_RESTARTS.length ? BW_RESTARTS[failures - 1] : null;
+}
+
+// ---- the Pokémon following (the party icons, as souldew draws them in Platinum) ------------------------------------
+/**
+ * Each species' icon palette (0–2) for Black 2's icon archive (a/0/0/7: three palettes in its first file, then one
+ * 32 × 64 icon – two frames – per species, two files apart from the 8th). The game's own table wasn't found in its code,
+ * so each icon takes the palette closest to the species' colours in Black and White's own sprites (the sum of every
+ * pixel's distance to the nearest sprite colour, measured once for all 649: 26 of the first 30 as Platinum's table has
+ * them; where two palettes come close, either shows the Pokémon's colours).
+ */
+export const BW_ICON_PALETTES = '01110100221101210002100122022202221002100221210022221112121100022212111200111010000122102222222221220021112212211011200022212112211122101211120122000220011111000222211122221011210202102121121111002220220102110021012212012200002002002021222111102020222111101000220222222111111121000020011221111212212202200222000112211201201000212111100021000201001021201220212202222200010222000200202120111110000200222102221020111102221012002221121021110210022202110110222102011221221001102202222010202002101212111100021222222120122100000222211222211110221011112111110110101021001022020120202220220200001000200200212222211022221120000221211101211012022200221220202012';
+
+/** A Pokémon's party icon from Black 2's icon archive: { w, h, frames: [rgba, rgba], top, bottom, left, right } or null. */
+export function bwMonIcon(files, species) {
+  if (!files?.length || !(species > 0 && species < BW_ICON_PALETTES.length)) return null;
+  const nclr = files[0];
+  const g = files[8 + 2 * species];
+  if (!g || g.length < 0x30 || u32(g, 0) !== 0x4e434752 || !nclr || u32(nclr, 0) !== 0x4e434c52) return null; // RGCN, RLCN
+  const data = u16(g, 0x0c) + 0x20;
+  const pal = u16(nclr, 0x0c) + 0x18 + Number(BW_ICON_PALETTES[species]) * 32;
+  if (data + 1024 > g.length || pal + 32 > nclr.length) return null;
+  const lut = [];
+  for (let i = 0; i < 16; i++) {
+    const c = u16(nclr, pal + i * 2);
+    lut.push([((c & 31) * 255) / 31, (((c >> 5) & 31) * 255) / 31, (((c >> 10) & 31) * 255) / 31]);
+  }
+  const frames = [new Uint8ClampedArray(32 * 32 * 4), new Uint8ClampedArray(32 * 32 * 4)];
+  let top = 32;
+  let bottom = -1;
+  let left = 32;
+  let right = -1;
+  // 32 × 32 per frame in 8 × 8 tiles, row by row: 16 tiles a frame
+  for (let tile = 0; tile < 32; tile++) {
+    for (let py = 0; py < 8; py++) {
+      for (let px = 0; px < 8; px++) {
+        const byte = g[data + tile * 32 + py * 4 + (px >> 1)];
+        const ci = px & 1 ? byte >> 4 : byte & 15;
+        if (!ci) continue;
+        const x = (tile & 15 & 3) * 8 + px;
+        const y = ((tile & 15) >> 2) * 8 + py;
+        frames[tile >> 4].set([...lut[ci], 255], (y * 32 + x) * 4);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+    }
+  }
+  return bottom < 0 ? null : { w: 32, h: 32, frames, top, bottom, left, right };
 }

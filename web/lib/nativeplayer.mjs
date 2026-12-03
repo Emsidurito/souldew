@@ -307,6 +307,13 @@ const audio = { ctx: null, node: null, gain: null, key: null, events: [], subs: 
 function tellAudio(m) {
   audio.node?.port.postMessage(m);
 }
+/** The game jumped (a state loaded, a reset, another save): the mixer starts over – and is told the song again, as the
+ *  page reads it next (songKey says a key only when it changes; the mixer forgot it with the cut). */
+function cutAudio() {
+  tellAudio('clear');
+  tellAudio({ type: 'cut' });
+  audio.key = null;
+}
 const audioInit = () => [
   { type: 'mode', mode: st.turboAudio },
   { type: 'paused', paused: st.paused },
@@ -350,6 +357,7 @@ async function startAudio(rate) {
     startSdat();
     // (a new audio context – another sound rate – while the sound archive was read already: this mixer gets it too)
     if (sdat.ready) {
+      sdat.worker.postMessage({ type: 'reset' }); // (its samples: this mixer has none of them yet)
       tellAudio({ type: 'sdat-ready' });
       sdatSong(audio.key);
     }
@@ -849,8 +857,7 @@ window.__emu = {
   },
   restart: () => {
     if (LINK_SESSION) return Promise.resolve(false);
-    tellAudio('clear');
-    tellAudio({ type: 'cut' });
+    cutAudio();
     return cmd(CMD.RESET);
   },
   /** 1–4, or Infinity: as fast as this computer can. */
@@ -997,8 +1004,7 @@ window.__emu = {
   },
   loadState(u8) {
     if (st.ended || LINK_SESSION) return Promise.resolve(false);
-    tellAudio('clear');
-    tellAudio({ type: 'cut' });
+    cutAudio();
     // (the play view's bytes come from its own window: not an instanceof here – a view on them, not a copy)
     return ask(waiters.loaded, CMD.LOAD, ArrayBuffer.isView(u8) ? new Uint8Array(u8.buffer, u8.byteOffset, u8.byteLength) : new Uint8Array(u8), false);
   },
@@ -1028,8 +1034,7 @@ window.__emu = {
     const b = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength).slice();
     st.sram = b;
     st.bootSave = 'loaded';
-    tellAudio('clear');
-    tellAudio({ type: 'cut' });
+    cutAudio();
     cmd(CMD.SRAM, b);
   },
   setVolume(v) {
@@ -1048,6 +1053,31 @@ window.__emu = {
     audio.key = key;
     tellAudio({ type: 'song', key });
     sdatSong(key);
+  },
+  /**
+   * The sound effects the game started and stopped since the last call (the Gen 5 mod: shared/music5.mjs SoundStarts –
+   * { starts: [{ id, seq }], stops: [id] }): the turbo mixer synthesizes them over the song. Each sound's pack is asked
+   * of the worker once per mixer.
+   */
+  soundEffects(fx) {
+    if (!fx || !sdat.ready || !audio.node) return;
+    if (sdat.seFor !== audio.node) {
+      [sdat.seFor, sdat.seAsked] = [audio.node, new Set()];
+      // the everyday ones right away (menus, texts, hits, a faint, experience): their first time is on time too
+      for (const id of fx.common || []) {
+        sdat.seAsked.add(`s${id}`);
+        sdat.worker.postMessage({ type: 'pack', key: `s${id}`, id });
+      }
+    }
+    for (const s of fx.starts || []) {
+      const key = `s${s.seq}`;
+      if (!sdat.seAsked.has(key)) {
+        sdat.seAsked.add(key);
+        sdat.worker.postMessage({ type: 'pack', key, id: Number(s.seq) });
+      }
+      tellAudio({ type: 'sdat-se', id: s.id, key });
+    }
+    for (const id of fx.stops || []) tellAudio({ type: 'sdat-se', id, stop: true });
   },
   /** The mixer's last state changes (diagnostics). */
   /** Every mixer event from now on (the page keeps them for "Save diagnostics"); returns the unsubscribe. */

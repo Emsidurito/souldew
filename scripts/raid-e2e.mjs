@@ -7,10 +7,19 @@
 // page computes, the HP every game holds, the raid won in everybody's game, the result card and the log entry.
 // Screenshots, frames and a muted clip per player go to --out.
 //
-//   node scripts/raid-e2e.mjs --rom <game> --state <pre-battle.state> --walk red|frlg [--players 2|3] --data <dir> --out <dir> [--show]
+//   node scripts/raid-e2e.mjs --rom <game> --state <pre-battle.state> --walk red|frlg|b2 [--players 2|3] [--plain] --data <dir> --out <dir> [--show]
 //
 //   --walk red   Red/Blue: the state stands in Oak's lab with the starter – walking down starts the rival's battle
 //   --walk frlg  FireRed/LeafGreen: the state stands at the balls in Oak's lab – round the table to the door: the rival
+//   --walk b2    Black 2 (the fast player): the state is right after the starter, before Hugh's battle – through the
+//                texts (DOWN, DOWN, A: no nickname) into his battle
+//   --plain      the raid without boss mode (the Gen 5 mod's: HP × players, turns together – on by default when every
+//                player's souldew knows it)
+//   --quit <p>@<t> player p (0 = A) leaves the raid at turn t – the others go on and win it
+//   --bag <p>@<t>  player p looks into the bag and back at turn t before hitting – boss mode's round must not move
+//   --turbo <p>    player p's game runs at 4× from the battle's start
+//   --cancel       before every hit the player opens FIGHT and backs out (the menu the game once hung in)
+//   --ctl <port>   a look into the pages while it runs: GET http://127.0.0.1:<port>/eval?i=<page>&js=<expression>
 //   --skins <dir> the raid panel in colour themes as well (A's page, while fighting and at the end): the default, the
 //                 high-contrast theme and souldew+ skins (<dir>/<id>.css, set the way the app sets one) – light and dark
 //
@@ -165,6 +174,18 @@ async function main() {
       await ev(i, `(() => { const r = document.documentElement; document.getElementById('e2e-skin')?.remove(); delete r.dataset.skin; delete r.dataset.theme; return true; })()`);
     };
     const raid = (i, js) => ev(i, `(() => { const h = window.__slRaid; const cur = h?.current(); return JSON.stringify(${js}); })()`).then((s) => JSON.parse(s || 'null'));
+    // --ctl <port>: a look into the pages while it runs – GET /eval?i=<page>&js=<expression> (on this computer only)
+    if (opt('ctl')) {
+      const { createServer } = await import('node:http');
+      createServer(async (req, res) => {
+        const u = new URL(req.url, 'http://x');
+        try {
+          res.end(String(await ev(Number(u.searchParams.get('i') || 0), u.searchParams.get('js') || 'null')));
+        } catch (err) {
+          res.end('error: ' + String(err?.message || err));
+        }
+      }).listen(Number(opt('ctl')), '127.0.0.1');
+    }
     // the clip: every game's picture four times a second while the raid runs
     let recording = true;
     let frame = 0;
@@ -192,8 +213,10 @@ async function main() {
     await until('the board\'s Raid button', () => clickText(0, 'button', 'Raid'), 30000);
     await sleep(600);
     await shot('01-board-start', 0);
+    const bossBox = await ev(0, `(() => { const l = [...document.querySelectorAll('.raid-start label')].find((x) => /Boss mode/.test(x.textContent)); const c = l?.querySelector('input'); if (!c) return 'none'; if (${args.includes('--plain')} && c.checked) c.click(); return c.disabled ? 'disabled' : c.checked ? 'on' : 'off'; })()`);
+    log('boss mode', bossBox);
     await until('Start the raid', () => clickText(0, 'button', 'Start the raid'), 10000);
-    log('A asked', JSON.stringify(await raid(0, 'cur && { id: cur.id, players: cur.raid.players, phase: cur.st.phase }')));
+    log('A asked', JSON.stringify(await raid(0, 'cur && { id: cur.id, players: cur.raid.players, phase: cur.st.phase, scale: !!cur.raid.scale, turns: !!cur.raid.turns }')));
     await sleep(1500);
     for (let i = 1; i < n; i++) {
       await until(`page ${i} sees the invite`, async () => (await raid(i, 'cur && cur.st.players[h.me]')) === 'invited', 20000);
@@ -231,29 +254,50 @@ async function main() {
         await goFR(i, 10, 6, 'yx');
         await goFR(i, 7, 10, 'xy');
       }
+      let k = 0;
       await until(`page ${i} in the battle`, async () => {
         if (await inBattle(i)) return true;
+        // (every player starts on the same tile: an A facing a partner opens Shared World's menu, which pauses the game
+        // and takes the keyboard's keys – Escape closes it, as a player's B key would)
+        if (await ev(i, `(() => { const f = document.querySelector('.console-screen iframe')?.contentWindow; if (!f?.__world?.state?.()?.menu) return false; f.dispatchEvent(new f.KeyboardEvent('keydown', { key: 'Escape' })); if (f.__world.state().menu) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; })()`).catch(() => false)) {
+          log(`page ${i}: closed Shared World's menu`);
+          await sleep(400);
+          return false;
+        }
         if (walkKind === 'red') await hold(i, ['down'], 200);
-        await press(i, 'b', 200);
+        if (walkKind === 'b2') await press(i, ['down', 'down', 'a'][k++ % 3], 150);
+        else await press(i, 'b', 200);
         return false;
-      }, 90000);
+      }, 120000);
     }));
+    const at = (o) => (opt(o) ? opt(o).split('@').map(Number) : null);
+    const quitAt = at('quit');
+    const bagAt = at('bag');
+    if (opt('turbo') !== null) {
+      await emu(Number(opt('turbo')), 'e.setSpeed(4)');
+      log('turbo on page', opt('turbo'));
+    }
     log('everybody in the battle', JSON.stringify(await Promise.all(profiles.map((_, i) => inBattle(i)))));
     await all('04-battle');
 
     // ---- turns: the player whose turn it is hits once at their menu, then the next; texts go on with B ----
-    const status = (i) => raid(i, `cur && { phase: cur.st.phase, pools: cur.st.pool.pools, players: cur.st.players, mine: h.lastView && h.lastView.foes.map((f) => f.hp), quiet: h.lastView?.quiet, held: h.holding() }`);
+    const status = (i) => raid(i, `cur && { phase: cur.st.phase, pools: cur.st.pool.pools, full: cur.st.pool.full, players: cur.st.players, mine: h.lastView && h.lastView.foes.map((f) => f.hp), max: h.lastView && h.lastView.foes.map((f) => f.maxHp), quiet: h.lastView?.quiet, busy: h.lastView?.busy, held: h.holding(), wait: h.waiting?.() || null, round: h.players.get(cur.id)?.round ?? null, t: Object.fromEntries(Object.entries(cur.seats).map(([s, x]) => [s, x?.t ?? null])), out: cur.st.outWhy, paused: !!h.lastEmu?.paused?.(), writing: !!h.writing }`);
     let who = 0;
     let shots = 0;
+    const cancels = [];
     const turnsLog = [];
     for (let turn = 0; turn < 40; turn++) {
       const sts = await Promise.all(profiles.map((_, i) => status(i)));
       turnsLog.push(sts);
-      log('turn', turn, sts.map((s, i) => `${profiles[i].id}:${s?.phase} pool ${s?.pools?.join('/')} game ${s?.mine?.join('/')} ${s?.players?.[SLOTS[i]]}`).join(' | '));
+      log('turn', turn, sts.map((s, i) => `${profiles[i].id}:${s?.phase} pool ${s?.pools?.join('/')}${s?.full > 10000 ? `/${s.full}` : ''} game ${s?.mine?.join('/')}/${s?.max?.join('/')} ${s?.players?.[SLOTS[i]]}${s?.round ? ` r${s.round}` : ''}${s?.held ? ` held:${s.wait?.why || '?'}` : ''}${s?.out?.[SLOTS[i]] ? ` OUT:${s.out[SLOTS[i]]}` : ''}${s?.paused ? ' PAUSED' : ''}${s?.writing ? ' WRITING' : ''}${s?.quiet ? ' q' : ''}`).join(' | '));
       if (sts.every((s) => !s || s.phase === 'won' || s.phase === 'lost') && sts.every((s, i) => ['done', 'out'].includes(s?.players?.[SLOTS[i]]))) break;
       // the next player still in their battle
       for (let k = 0; k < n && ['done', 'out'].includes(sts[who]?.players?.[SLOTS[who]]); k++) who = (who + 1) % n;
       const i = who;
+      if (quitAt && quitAt[1] === turn) {
+        log('page', quitAt[0], 'leaves', await raid(quitAt[0], 'h.leave(cur.id)'));
+        await sleep(1500);
+      }
       const ready = await until(`page ${i} at its menu`, async () => {
         const s = await status(i);
         if (s?.quiet) return true;
@@ -265,6 +309,43 @@ async function main() {
       await sleep(900);
       if (shots < 6) await all(`10-turn${String(turn).padStart(2, '0')}`, true), shots++;
       if (turn === 2 && SKINS.length) await skinShots(0, 'fight');
+      if (bagAt && bagAt[0] === i && bagAt[1] <= turn && !bagAt.done) {
+        // into the bag (B2: the touch screen's lower left – the D-pad's left from FIGHT) and back
+        const before = (await status(i))?.round;
+        // (the first D-pad press may only show the cursor: until the bag is open – not quiet, not busy)
+        let inBag = null;
+        for (let k = 0; k < 3 && !(inBag && !inBag.quiet && !inBag.busy); k++) {
+          if (k) await press(i, 'b', 900);
+          await press(i, 'left', 500);
+          await press(i, 'a', 1800);
+          inBag = await status(i);
+        }
+        await shot('15-bag', i);
+        await press(i, 'b', 1500);
+        await press(i, 'b', 900);
+        await until(`page ${i} back at its menu`, async () => (await status(i))?.quiet, 15000).catch(() => null);
+        const after = await status(i);
+        log('bag', i, 'round', before, '→ in the bag', JSON.stringify({ quiet: inBag?.quiet, busy: inBag?.busy, round: inBag?.round }), '→ back', after?.round, after?.round === before ? 'OK (same round)' : 'MOVED');
+        bagAt.done = true;
+        bagAt.moved = after?.round !== before || !inBag || inBag.quiet || inBag.busy;
+        await press(i, 'up', 400);
+      }
+      if (args.includes('--cancel')) {
+        // into FIGHT and back out before the hit – the game hung there once the raid had written its client HP
+        // (Black 2: the client's sub proc – 0x021B3C01 the move list, 0x021B3629 the command menu; the raid counts both
+        // as "at the menu". The first press after the menu opens may only show the cursor: until the move list is open)
+        const sub = () => emu(i, '(() => { const r32 = (a) => { const b = e.read(a, 4); return b ? (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) >>> 0 : 0; }; const c0 = r32(r32(0x021dd87c) + 0x10); return r32(c0 + 0xd8); })()');
+        let inMoves = false;
+        for (let k = 0; k < 3 && !inMoves; k++) {
+          await press(i, 'a', 1200);
+          inMoves = walkKind !== 'b2' || (await sub()) === 0x021b3c01;
+        }
+        await press(i, 'b', 900);
+        const back = await until(`page ${i} back from FIGHT`, async () => (await status(i))?.quiet && (walkKind !== 'b2' || (await sub()) === 0x021b3629), 15000).then(() => true, () => false);
+        cancels.push({ page: i, turn, inMoves, back });
+        log('cancel', i, 'turn', turn, inMoves ? 'in the move list' : 'MOVE LIST NOT OPEN', back ? '→ back at the menu' : '→ HUNG');
+        if (!back) await shot('16-hung', i);
+      }
       await press(i, 'a', 700);
       await press(i, 'a', 400);
       // the move runs; everybody else's texts go on
@@ -294,7 +375,8 @@ async function main() {
       log('clip', profiles[i].id, r.status === 0 ? 'ok' : String(r.stderr));
     }
     writeFileSync(join(out, 'result.json'), JSON.stringify({ runId, players: n, results, feeds: feeds.map((f) => JSON.parse(f)), turns: turnsLog }, null, 1));
-    const ok = results.every((r) => r?.phase === 'won') && feeds.every((f) => JSON.parse(f).length === 1);
+    if (args.includes('--cancel')) log('cancels', cancels.length, 'hung', cancels.filter((c) => !c.back).length, 'move list not open', cancels.filter((c) => !c.inMoves).length);
+    const ok = results.every((r) => r?.phase === 'won') && feeds.every((f) => JSON.parse(f).length === 1) && !(bagAt && (!bagAt.done || bagAt.moved)) && cancels.every((c) => c.back) && (!args.includes('--cancel') || cancels.length > 0);
     log(ok ? 'RAID WON in every game' : 'NOT OK');
     finish(ok ? 0 : 1);
   } catch (e) {

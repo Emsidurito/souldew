@@ -30,6 +30,8 @@
 //                                             from Oldale: the arrow on B's picture; screenshots of the new UI in classic
 //                                             and four skins (--skins <design/plus/themes>))
 //                              [--lead <n>]  (--plus: the lead every page shows when live tracking can't read the team)
+//                              [--follow5]   (the Gen 5 mod, Black 2: the followers from live tracking – spread out, a
+//                                             shiny, the switch, the X menu, out through a door at 4× and back in)
 //                              [--behind --walk up,left,…] (the DS: B walks those steps, A's picture and the map's
 //                                             depth cut after each)
 //                              [--tgds]      (the DS: playing together's ⚔, catch, tombstone, "come here" and the A menu
@@ -231,6 +233,144 @@ async function clip({ world, log, sleep, out, wins, gameRect, ds, hold }) {
  * World off and on again; then A saves in the game (X › Save) with the partners on screen – the run's save must change.
  * Writes soak.json; exits 1 when a check fails.
  */
+/**
+ * --follow5 (the Gen 5 mod's followers, Black 2): every player's save stands in the same spot with a Pokémon in the team
+ * (no --lead: the leads come from live tracking). The players spread out – everyone's Pokémon one tile behind them on
+ * every picture; a shiny lead sparkles for everybody; "Show my Pokémon following me" off hides only your own, on your
+ * picture; a field menu (X) keeps them drawn; A walks out through the door – the follower comes along, the partners
+ * inside lose A and A's Pokémon – walks at 4× outside, and back in. No overlay may fail on the way. Writes follow5.json.
+ */
+async function follow5({ world, hold, ev, emu, log, sleep, until, out, profiles, slots, shot }) {
+  const res = { steps: [], ok: true };
+  const note = (name, ok, data = {}) => {
+    res.steps.push({ name, ok: !!ok, ...data });
+    if (!ok) res.ok = false;
+    log('follow5', ok ? 'OK  ' : 'FAIL', name, JSON.stringify(data));
+  };
+  const n = profiles.length;
+  const behind = (f, p) => !!f && !!p && Math.abs(f.w[0] - p.x) + Math.abs(f.w[1] - p.y) === 16;
+  const walk = async (i, d, k = 1) => {
+    for (let j = 0; j < k; j++) {
+      await hold(i, [d], 200);
+      await sleep(550);
+    }
+    await sleep(900);
+  };
+  const all = () => Promise.all(profiles.map((_, i) => world(i)));
+  // everybody's Pokémon behind them on page i's picture (the partners standing where this page draws them)
+  const everyoneFollowed = (st, i, who = slots) => who.every((sl) => {
+    const p = sl === slots[i] ? st.local : st.partners?.[sl]?.s;
+    return behind(st.followers?.[sl], p);
+  });
+  // 1. the leads: live tracking reads every team; the partners get them over the link
+  const leads = await until('leads from live tracking', async () => {
+    const st = await all();
+    return st.every((s, i) => s?.lead?.species > 0 && slots.every((sl) => sl === slots[i] || s.partners?.[sl]?.lead?.species > 0)) && st;
+  }, 150000).catch(() => null);
+  note('leads read from every game, known to the partners', leads, { leads: leads?.map((s) => s.lead) });
+  if (!leads) return res;
+  const lead = leads.map((s) => s.lead);
+  // 2. spread out (all start on one tile): B two left, C two up and one left, A one up
+  await walk(1, 'left', 2);
+  if (n > 2) {
+    await walk(2, 'up', 2);
+    await walk(2, 'left', 1);
+  }
+  await walk(0, 'up', 1);
+  await sleep(1500);
+  let st = await all();
+  for (const [i] of profiles.entries()) {
+    note(`page ${i}: every Pokémon one tile behind its player`, everyoneFollowed(st[i], i), { me: st[i].local, followers: st[i].followers, partners: Object.fromEntries(Object.entries(st[i].partners || {}).map(([k, v]) => [k, v.s && { x: v.s.x, y: v.s.y, map: v.s.map }])) });
+    await shot('f5-1-spread', i, true);
+  }
+  // 3. a shiny lead (B's): sparkles on every picture; then B's real lead again
+  await ev(1, `(window.__slWorld.update({ lead: ${JSON.stringify({ ...lead[1], shiny: true })} }), true)`);
+  const shiny = await until('B shiny everywhere', async () => {
+    const s = await all();
+    return s.every((x) => x?.followers?.[slots[1]]?.shiny) && s;
+  }, 20000).catch(() => null);
+  note('a shiny lead sparkles on every picture', shiny, { seen: (shiny || (await all())).map((x) => x?.followers?.[slots[1]] || null) });
+  for (let k = 0; k < 4; k++) {
+    await shot(`f5-2-shiny-${k}`, 0, true);
+    await sleep(600);
+  }
+  await ev(1, `(window.__slWorld.update({ lead: ${JSON.stringify(lead[1])} }), true)`);
+  const plain = await until('B plain again', async () => (await all()).every((x) => x?.followers?.[slots[1]] && !x.followers[slots[1]].shiny), 20000).catch(() => false);
+  note('back to the plain lead everywhere', plain);
+  // 4. "Show my Pokémon following me" off on A: A's own gone from A's picture – the partners still see it
+  await ev(0, '(window.__slWorld.update({ follow: false }), true)');
+  await sleep(1500);
+  st = await all();
+  note('follow off: not on my picture, still on the partners\'', !st[0].followers?.[slots[0]] && st.slice(1).every((x) => x.followers?.[slots[0]]), { mine: st[0].followers?.[slots[0]] || null, theirs: st.slice(1).map((x) => x.followers?.[slots[0]] || null) });
+  await ev(0, '(window.__slWorld.update({ follow: true }), true)');
+  await sleep(1500);
+  st = await all();
+  note('follow on again: back behind me', behind(st[0].followers?.[slots[0]], st[0].local), { f: st[0].followers?.[slots[0]] || null, me: st[0].local });
+  // 5. a field menu (X) open on B: B's picture keeps everyone's Pokémon, A still sees B's
+  await hold(1, ['x'], 150);
+  await sleep(1800);
+  st = await all();
+  note('X menu open: B still draws them all, A still sees B\'s', st[1].drawable && slots.every((sl) => st[1].followers?.[sl]) && st[0].followers?.[slots[1]], { bDrawn: Object.keys(st[1].followers || {}), aSeesB: st[0].followers?.[slots[1]] || null });
+  await shot('f5-3-xmenu', 1, true);
+  await hold(1, ['b'], 150);
+  await sleep(1800);
+  // 6. A out through the door (down until the map changes), one step on: the follower came along; inside, A is gone
+  // (the save's spot: Aspertia's Pokémon Center, the exit mat two tiles left of A and down)
+  const inside = st[0].local.map;
+  await walk(0, 'left', 2);
+  for (let k = 0; k < 6 && (await world(0))?.local?.map === inside; k++) await walk(0, 'down', 1);
+  note('A walked out of the door', (await world(0))?.local?.map !== inside, { at: (await world(0))?.local });
+  const door = (await world(0))?.local; // (where the door put A: the mat in front of it)
+  // a scene of the story may start right outside (Black 2 after Hugh's battle: Bianca comes over) – nothing is drawn
+  // while one runs (bwDrawable); through its texts with B until A walks again
+  await shot('f5-4a-scene', 0, true);
+  let scene = false;
+  for (let k = 0; k < 160; k++) {
+    const s = await world(0);
+    if (s?.local && s.local.map !== inside && s.drawable && !s.field?.task) break;
+    scene = true;
+    await hold(0, ['b'], 120);
+    await sleep(450);
+  }
+  st = await all();
+  note('outside: free to walk again (a scene of the story, if any, over)', st[0].drawable && !st[0].field?.task, { scene, field: st[0].field, me: st[0].local });
+  await walk(0, 'left', 1);
+  await sleep(1200);
+  st = await all();
+  note('outside: A\'s Pokémon came along', st[0].local.map !== inside && behind(st[0].followers?.[slots[0]], st[0].local), { me: st[0].local, f: st[0].followers?.[slots[0]] || null });
+  note('inside: the partners no longer draw A or A\'s Pokémon', st.slice(1).every((x) => !x.followers?.[slots[0]] && !x.drawn?.[slots[0]]), { theirs: st.slice(1).map((x) => ({ f: x.followers?.[slots[0]] || null, a: x.drawn?.[slots[0]] || null })) });
+  await shot('f5-4-outside', 0, true);
+  // 7. 4× outside: the follower keeps up – right, back through the Pokémon's own tile and along the square (after
+  // Bianca's scene people stand left of A and below)
+  await emu(0, 'e.setSpeed(4)');
+  await walk(0, 'right', 3);
+  await sleep(800);
+  st = await all();
+  note('at 4×: still one tile behind', behind(st[0].followers?.[slots[0]], st[0].local) && st[0].local.x !== door?.x, { me: st[0].local, f: st[0].followers?.[slots[0]] || null });
+  await shot('f5-5-turbo', 0, true);
+  await emu(0, 'e.setSpeed(1)');
+  // 8. back in (to the door's column, then up): the partners see A and A's Pokémon again
+  for (let k = 0; k < 12; k++) {
+    const me = (await world(0))?.local;
+    if (!me || me.map === inside || !door) break;
+    if (me.x !== door.x) await walk(0, me.x < door.x ? 'right' : 'left', 1);
+    else await walk(0, 'up', 1);
+  }
+  await until('A back inside, drawable', async () => {
+    const s = await world(0);
+    return s?.local?.map === inside && s.drawable;
+  }, 30000).catch(() => null);
+  await walk(0, 'up', 1);
+  await sleep(2500);
+  st = await all();
+  note('back inside: everyone sees everyone\'s Pokémon again', st.every((x, i) => x.local.map === inside && everyoneFollowed(x, i)), { per: st.map((x) => ({ me: x.local, f: x.followers })) });
+  for (const [i] of profiles.entries()) await shot('f5-6-back', i, true);
+  // 9. nothing failed on the way
+  note('no overlay failed', st.every((x) => !x.failed && !x.mod?.failures && !x.mod?.gaveUp), { mod: st.map((x) => x.mod), failed: st.map((x) => x.failed) });
+  writeFileSync(join(out, 'follow5.json'), JSON.stringify(res, null, 1));
+  return res;
+}
+
 async function soak({ world, hold, ev, emu, log, sleep, out, profiles, savePath, shot, seconds }) {
   const rnd = (n) => Math.floor(Math.random() * n);
   const DIRS = ['up', 'down', 'left', 'right'];
@@ -1487,6 +1627,11 @@ async function main() {
       writeFileSync(join(out, 'menus.json'), JSON.stringify(res, null, 1));
       log('menus', JSON.stringify(res));
       finish(ok ? 0 : 1);
+      return;
+    }
+    if (args.includes('--follow5')) {
+      const r = await follow5({ world, hold, ev, emu, log, sleep, until, out, profiles, slots: SLOTS, shot });
+      finish(r.ok ? 0 : 1);
       return;
     }
     if (opt('soak')) {
