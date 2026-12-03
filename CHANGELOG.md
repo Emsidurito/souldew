@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- **Light Platinum: the right level caps again.** Since 3.0.2 its first gym showed a level cap of 64 – souldew took
+  the hack's post-game league for its badges. Now the caps follow the hack's own gym leaders (22 for the first gym up to
+  64 for the eighth) and end with the champion the badges lead to (77), not the post-game one.
 - **Boundless Black 2 is recognised – live tracking prepared, not yet checked with the real game.** The hack gave
   itself a game code of its own, so souldew took it for an unknown game and read nothing. Now the library knows it as
   Boundless Black 2 (built on Black 2), and live tracking reads it like Black 2 with the hack's own Pokémon – all
