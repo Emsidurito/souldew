@@ -123,9 +123,12 @@ jobs:
           # (once more when it fails: one of souldew's tests – the keychain at server start – now and then waits out its
           # time on a busy Windows runner; a real failure fails twice, and nothing is published)
           npm test || { echo "::warning::souldew's tests failed once – running them again"; npm test; }
+          # (en.json as the mod has it – with the mod's own texts – must be what the extractor writes: compared with the
+          # file before it ran, not with souldew's, which hasn't the mod's texts)
+          cp web/i18n/en.json "$WORK/en.before.json"
           node scripts/extract-i18n.mjs | tee "$WORK/i18n.txt"
           if grep -E ': [1-9][0-9]* missing|, [1-9][0-9]* stale' "$WORK/i18n.txt"; then exit 1; fi
-          git diff --exit-code -- web/i18n/en.json
+          git diff --no-index --exit-code -- "$WORK/en.before.json" web/i18n/en.json
       - name: The app – the mod's files, version, update feed
         run: |
           if [ "$MODE" = handoff ]; then
