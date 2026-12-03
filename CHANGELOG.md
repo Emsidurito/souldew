@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- **Sun/Moon and Ultra Sun/Ultra Moon: the battle helper follows your switches (#90).** In these games souldew only
+  guessed who was out from HP changes, so a Pokémon sent in without taking a hit was missed and the helper showed the
+  wrong one. Now souldew also reads the battle's own order of your Pokémon, which puts the one out first. Because we
+  couldn't check it in these games ourselves yet, souldew only trusts it once it has seen the order change in a battle,
+  and it goes back to guessing if the order ever contradicts what happens. Until then, tapping the right Pokémon in the
+  helper still fixes it. (X/Y and Omega Ruby/Alpha Sapphire have followed switches since 3.0.2.)
 - **Changing an encounter by hand no longer throws live tracking off (#91).** When you deleted a Pokémon live
   tracking had filed and entered it again under another route, it came back to the old route by itself on the next
   read and the new entry stayed “in your Box”; entering another Pokémon over a tracked one made souldew put the old

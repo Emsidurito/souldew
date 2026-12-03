@@ -168,8 +168,11 @@ test('addresses: the four 3DS entries, found by title ID or game code, every upd
   assert.deepEqual(regions.map((r) => [r.name, r.len]), [['party', PARTY_LEAD + PARTY_BYTES], ['party', PARTY_LEAD + PARTY_BYTES], ['badges', 1], ['badges', 1], ['battle', 580 * 24], ['battle', 580 * 24], ['zone', 2]]); // (Gen 6: both copies of the battlers, #90)
   assert.ok(regions.every((r) => r.len <= 32 * 1024), 'each region is one RPC request');
   assert.ok(regions.length <= 16, 'the 3DS host watches at most 16 regions');
-  // Gen 7: one battle base and the two flags
-  assert.deepEqual(regionsFor(ctr[2]).filter((r) => r.name.startsWith('battle')).map((r) => r.len), [816 * 24, 1, 1]);
+  // Gen 7: one battle base, the two flags and the battle's party table (#90)
+  for (const g of [ctr[2], ctr[3]]) {
+    assert.deepEqual(regionsFor(g).filter((r) => r.name.startsWith('battle')).map((r) => r.len), [816 * 24, 1, 1, 24]);
+    assert.ok(regionsFor(g).length <= 16, 'the 3DS host watches at most 16 regions');
+  }
 });
 
 /** A memory reader over { address: bytes }. */
@@ -451,6 +454,65 @@ test('who is out where the battle doesn\'t say (Gen 7, a Gen 6 double battle): t
   const s2 = {};
   assert.deepEqual(readGen67Battle(xy, two(35), Y_PARTY, s2).active, { index: 0, hp: 19, maxHp: 19, guess: true });
   assert.equal(readGen67Battle(xy, two(34), Y_PARTY, s2).active.index, 1);
+});
+
+// Gen 7 (#90): the battle's party table (Sun/Moon, Ultra Sun/Ultra Moon: 0x30000484) – six pointers to the player's
+// battlers, block start - 8, in the battle's order: the one out first. Trusted once it reorders within a battle.
+test('who is out (Gen 7, #90): the battle\'s party table, once it is seen to reorder – strict, and dropped when it contradicts', () => {
+  const usum = addresses.games.find((g) => g.id === 'usum');
+  const sm = addresses.games.find((g) => g.id === 'sm');
+  assert.equal(usum.battle.partyTable, '0x30000484');
+  assert.equal(sm.battle.partyTable, '0x30000484');
+  const party = [{ species: 722, level: 12, maxHp: 37 }, { species: 734, level: 10, maxHp: 30 }, { species: 731, level: 9, maxHp: 28 }];
+  const ptr = (block) => 0x30002770 + block * 816 - 8;
+  const mem = ({ hps = [37, 30, 28], order = [0, 1, 2], foe = 10, raw = null } = {}) => {
+    const b = new Uint8Array(816 * 24);
+    party.forEach((p, i) => battleBlock(b, i * 816, { species: p.species, maxHp: p.maxHp, hp: hps[i], level: p.level, slot: i }));
+    battleBlock(b, 816 * 12, { species: 19, maxHp: 20, hp: 20, level: foe, slot: 12 });
+    const t = new Uint8Array(24);
+    (raw || order.map(ptr)).forEach((v, i) => w32(t, i * 4, v));
+    return memory({ 0x30002770: b, 0x30000484: t, 0x33fc1f65: Uint8Array.of(1), 0x33fc1f44: Uint8Array.of(0) });
+  };
+  // the region is read with the battle
+  assert.ok(regionsFor(usum).some((r) => r.addr === 0x30000484 && r.len === 24));
+  const state = {};
+  // the start: not trusted yet – the guess (the lead) as before
+  assert.deepEqual(readGen67Battle(usum, mem(), party, state).active, { index: 0, hp: 37, maxHp: 37, guess: true });
+  // the third is sent in, no hit yet: the table puts it first – trusted from now on, no guess
+  assert.deepEqual(readGen67Battle(usum, mem({ order: [2, 1, 0] }), party, state).active, { index: 2, hp: 28, maxHp: 28 });
+  // back to the first (the switch the HP guess never saw)
+  assert.deepEqual(readGen67Battle(usum, mem({ order: [0, 1, 2] }), party, state).active, { index: 0, hp: 37, maxHp: 37 });
+  // the next battle: trusted from its start – a lead that isn't the first of the party
+  assert.deepEqual(readGen67Battle(usum, mem({ order: [1, 0, 2], foe: 11 }), party, state).active, { index: 1, hp: 30, maxHp: 30 });
+  // out and down: the next one is still to be chosen – the guess (the first standing)
+  assert.equal(readGen67Battle(usum, mem({ order: [1, 0, 2], hps: [37, 0, 28], foe: 11 }), party, state).active.guess, true);
+  // anything that isn't the player's blocks, each once, all of them: not used (the guess)
+  for (const raw of [[ptr(0), ptr(0), ptr(2)], [ptr(0), ptr(1)], [ptr(0) + 4, ptr(1), ptr(2)], [ptr(12), ptr(1), ptr(2)], [0, ptr(1), ptr(2), ptr(0)], [0x08000000, ptr(1), ptr(2)]]) {
+    assert.equal(readGen67Battle(usum, mem({ raw, hps: [37, 30, 20], foe: 12 }), party, { g67TableOk: true }).active.guess, true, raw.map((v) => v.toString(16)).join());
+  }
+  // a battler the table can't have out (third or later) takes a hit: the table is wrong for this game – dropped
+  const s2 = { g67TableOk: true };
+  assert.equal(readGen67Battle(usum, mem({ order: [0, 1, 2], foe: 13 }), party, s2).active.index, 0);
+  assert.equal(readGen67Battle(usum, mem({ order: [0, 1, 2], hps: [37, 30, 20], foe: 13 }), party, s2).active.guess, true);
+  assert.equal(s2.g67TableBad, true);
+  assert.equal(readGen67Battle(usum, mem({ order: [1, 0, 2], hps: [37, 30, 20], foe: 14 }), party, s2).active.guess, true, 'not used again');
+  // a game whose table never reorders: the guess, as before (a whole battle with one Pokémon out)
+  const s3 = {};
+  assert.equal(readGen67Battle(usum, mem({ foe: 15 }), party, s3).active.guess, true);
+  assert.equal(readGen67Battle(usum, mem({ hps: [30, 30, 28], foe: 15 }), party, s3).active.guess, true);
+  assert.equal(s3.g67TableOk, undefined);
+  // Sun/Moon: the same
+  const smem = (order) => {
+    const b = new Uint8Array(816 * 24);
+    party.forEach((p, i) => battleBlock(b, i * 816, { species: p.species, maxHp: p.maxHp, hp: p.maxHp, level: p.level, slot: i }));
+    battleBlock(b, 816 * 12, { species: 19, maxHp: 20, hp: 20, level: 3, slot: 12 });
+    const t = new Uint8Array(24);
+    order.forEach((v, i) => w32(t, i * 4, ptr(v)));
+    return memory({ 0x30002770: b, 0x30000484: t, 0x341c8ccd: Uint8Array.of(1), 0x341c8cac: Uint8Array.of(0) });
+  };
+  const s4 = {};
+  readGen67Battle(sm, smem([0, 1, 2]), party, s4);
+  assert.deepEqual(readGen67Battle(sm, smem([1, 0, 2]), party, s4).active, { index: 1, hp: 30, maxHp: 30 });
 });
 
 test('the place sign (Gen 7): the zone in the player\'s position, both game pairs', () => {
