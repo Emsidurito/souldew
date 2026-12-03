@@ -667,6 +667,7 @@ const switchLabels = (n) => ({
   failKillsPair: n > 2 ? msg('rules.failGroup', 'A missed encounter costs the whole group') : msg('rules.fail', 'A missed encounter costs the whole pair'),
   shinyClause: msg('rules.shiny', 'Shiny clause: shinies may always be caught and stay unlinked'),
   levelCaps: msg('rules.caps', 'Check level caps'),
+  hardCap: msg('rules.hardCap', 'Hard cap: no EXP at the cap'),
   autoAssign: msg('rules.autoAssign', 'Enter new catches automatically'),
   autoDeath: n > 2 ? msg('rules.autoDeathGroup', 'A linked Pokémon that faints (live) kills its whole group automatically')
     : msg('rules.autoDeath', 'A linked Pokémon that faints (live) kills the pair automatically'),

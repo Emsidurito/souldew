@@ -11,6 +11,10 @@ export const DEFAULT_RULES = {
   gifts: 'area', // 'area' (a gift is that area's encounter) | 'free' | 'banned' – older docs say giftsCount: true/false
   giftsCount: true,
   levelCaps: true,
+  // the hard level cap (3.0.3, shared/live/hardcap.mjs): with level caps on, a Pokémon at the cap gains no more EXP and
+  // a Rare Candy does nothing – the game itself holds it (the fast player's GBA games, docs/DEVELOPMENT.md › "Hard level
+  // cap"). Off unless the host switches it on; runs from before it have none.
+  hardCap: false,
   failKillsPair: true,
   autoAssign: true,
   autoDeath: true,
@@ -90,6 +94,9 @@ export function cheatSetOf(groups) {
   return g.length === CHEAT_GROUPS.length ? 'all' : g.join(',');
 }
 
+/** Is the hard level cap on in these rules? Only together with the level caps it holds to. */
+export const hardCapOn = (rules) => !!rules?.levelCaps && rules.hardCap === true;
+
 /** What a new run starts with where it differs from DEFAULT_RULES (which older runs fall back to). */
 export const NEW_RUN_RULES = { startAtBalls: true, cheatSet: 'all' };
 
@@ -121,7 +128,7 @@ export const NUZLOCKE_RULES = { ...CLASSIC, autoAssign: true, sounds: true };
 // turn on deaths, encounters, caps or a run that fails).
 export const TOGETHER_RULE_KEYS = ['linkTrades', 'linkBattles', 'linkWagers', 'linkWagerCap', 'raids', 'itemGifts', 'cheats', 'cheatSet', 'typeHelp', 'clock'];
 export const TOGETHER_FIXED = {
-  typeClause: 'off', dupes: 'off', missedDupes: false, shinyClause: false, gifts: 'free', giftsCount: false, levelCaps: false,
+  typeClause: 'off', dupes: 'off', missedDupes: false, shinyClause: false, gifts: 'free', giftsCount: false, levelCaps: false, hardCap: false,
   failKillsPair: false, autoAssign: false, autoDeath: false, lives: 0, livesPool: 'shared', startAtBalls: false,
   // a link battle or a raid is just for fun: nothing that goes down there "dies" – nothing ever does in this mode
   linkBattleDeaths: false, raidDeaths: false,

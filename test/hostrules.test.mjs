@@ -42,7 +42,7 @@ const build = (o = {}) => buildRun({ romId: ROM, randomize: false, config: {}, p
 
 /** The host's own rules – every rule off its default. */
 const MINE = {
-  typeClause: 'party', dupes: 'both', missedDupes: true, failKillsPair: false, shinyClause: false, gifts: 'free', levelCaps: false,
+  typeClause: 'party', dupes: 'both', missedDupes: true, failKillsPair: false, shinyClause: false, gifts: 'free', levelCaps: false, hardCap: false,
   cheats: true, cheatSet: 'balls,money', lives: 3, livesPool: 'player', typeHelp: false, autoAssign: false, autoDeath: false, startAtBalls: false,
   linkTrades: 'off', linkBattles: 'on', linkBattleDeaths: true, linkWagers: 'off', linkWagerCap: 5000, itemGifts: 'off', raids: 'off', raidDeaths: false,
   saveImports: true, clock: 1440 + 120,

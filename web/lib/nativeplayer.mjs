@@ -17,6 +17,8 @@ const q = new URLSearchParams(location.search);
 const SYSTEM = q.get('system') || 'nds';
 // the game clock (shared/clock.mjs): minutes on top of the computer's time – the host's core keeps the game's clock there
 const CLOCK = Number(q.get('clock')) || 0;
+// the run's hard level cap (shared/live/hardcap.mjs): the game starts with EXP held until the play view sends the cap
+const HARD_CAP = q.get('hardcap') === '1';
 // A link session (trades and battles, docs/MULTIPLAYER.md): this page shows the local seat of the link host. No save
 // states, cheats or fast-forward there – every console of the session must stay the same on every player's computer.
 // The host's buttons for the partners and its hashes go to the play view (web/lib/linksession.mjs sends them on).
@@ -27,6 +29,8 @@ const CLOCK = Number(q.get('clock')) || 0;
 // its own process: the session's id stays, the stream goes on, and leaving needs no state to travel (/api/native/unlink).
 // ?link=1&session=<id>: a session the play view opened for a game that wasn't running here (it starts from the save).
 let LINK_SESSION = q.get('link') === '1' ? q.get('session') : null;
+// &linkcap=<level>: the hard level cap this seat is held at in that session (the link host holds it – shown, not sent)
+const LINK_CAP = LINK_SESSION && /^\d{1,3}$/.test(q.get('linkcap') || '') && +q.get('linkcap') >= 1 && +q.get('linkcap') <= 100 ? +q.get('linkcap') : null;
 // (retrohost's messages – the link host speaks the same ones plus its own, shared/link.mjs)
 const MSG = { VIDEO: 2, AUDIO: 3, STATE: 5, LOG: 6, EVENT: 7, RAM: 8, SRAM: 9, MEM: LINK_MSG.MEM, LINPUT: LINK_MSG.LINPUT, SEATSRAM: LINK_MSG.SEATSRAM, SEATSTATE: LINK_MSG.SEATSTATE, WATCHED: 16, DEPTH: 17 };
 const CMD = { INPUT: 1, SPEED: 2, SAVE: 3, LOAD: 4, QUIT: 6, RESET: 7, WRITE: 9, FLUSH: 10, SRAM: 11, RESYNC: 12, STEP: 13, WATCH: 14, DEPTH: 15, SEATSTATE: LINK_CMD.SEATSTATE, READ: LINK_CMD.READ };
@@ -58,6 +62,7 @@ const st = {
   info: null, turboAudio: 'music', switches: [], whole: q.get('px') === 'whole',
   model: q.get('model') || null, // a Game Boy game's console ('dmg' | 'cgb'): its save states only load into that model
   engine: false, // the souldew engine plays (its loaded event says so): link sessions switch in its own process
+  levelCap: LINK_CAP, levelCapWhy: null, capEpoch: 0, capSettled: -1, // the hard level cap (hardCapStarted)
 };
 const waiters = { state: [], loaded: [], stepped: [], seatState: [], seatSram: [] };
 // a link session's READs (any seat's bytes – the link battle's result, shared/linkbattle.mjs) and FLUSH's every-seat saves
@@ -797,6 +802,62 @@ async function snapshot({ maxW = 192, type = 'image/jpeg', quality = 0.5 } = {})
   return new Promise((res) => c.toBlob(res, type, quality));
 }
 const speedValue = () => (st.speed === Infinity ? 1000 : st.speed);
+
+// ---- the hard level cap (shared/live/hardcap.mjs, server/lib/native.mjs levelCap) -------------------------------------
+// st.levelCap: the cap the game holds now (1 while the play view hasn't sent one: nobody gains EXP), null: the game's own
+// checks; st.levelCapWhy: why this game can't hold one ('system', 'engine', 'souldewEngine', 'link', 'browser' …).
+//
+// st.capEpoch counts the moments the game's memory jumps (a start, a state loaded, a reset): what the play view read
+// before one (the badges) says nothing about the game after it. Each jump holds the game at HARDCAP_FREEZE first; once
+// the RAM mirror is the core's again (fresh) the epoch is settled (st.capSettled) and the play view's next read counts.
+function capJump() {
+  const e = ++st.capEpoch;
+  st.capSettled = -1;
+  const settle = async (tries) => {
+    if (st.capEpoch !== e || st.ended) return;
+    if (!st.ramReady) return void (tries > 0 && setTimeout(() => settle(tries - 1), 250));
+    const ok = await fresh();
+    if (st.capEpoch !== e) return;
+    if (ok) st.capSettled = e;
+    else if (tries > 0) setTimeout(() => settle(tries - 1), 250);
+  };
+  settle(240);
+}
+function hardCapStarted(hc) {
+  if (!hc) return;
+  st.levelCap = hc.ok ? hc.cap ?? null : null;
+  st.levelCapWhy = hc.ok ? null : hc.why || 'engine';
+  if (st.levelCap != null) capJump();
+}
+let capQueue = Promise.resolve(); // (one change at a time, in order: a freeze can never be overtaken by an older cap)
+/**
+ * Hold the game at `cap` (1–100) or let it be (null). `epoch`: the capEpoch the play view's badges are from – a cap
+ * asked for an epoch that is over (a state loaded since) isn't sent. A game that held nothing so far (the rule just
+ * switched on) is held at HARDCAP_FREEZE (1) first, until its RAM is read again (capJump) – then the cap follows.
+ */
+function setLevelCap(cap, epoch) {
+  const run = async () => {
+    if (LINK_SESSION) return { ok: false, why: 'link' };
+    if (!st.id || st.ended) return { ok: false, why: 'stopped' };
+    if (epoch !== undefined && cap !== null && cap > 1 && epoch !== st.capEpoch) return { ok: false, why: 'stale' };
+    // (any cap – HARDCAP_FREEZE included, what the play view asks for first – arms a game that held nothing: without the
+    // jump its epoch would never settle and it would stay frozen)
+    const arm = cap !== null && st.levelCap == null;
+    const send = arm ? 1 : cap;
+    const res = await fetch('/api/native/levelcap', { method: 'POST', headers: { 'content-type': 'application/json', 'x-soullink': '1' }, body: JSON.stringify({ id: st.id, cap: send }) }).catch(() => null);
+    const j = await res?.json().catch(() => null);
+    if (!res?.ok || !j) return { ok: false, why: 'stopped' };
+    if (j.ok) {
+      st.levelCap = send;
+      st.levelCapWhy = null;
+      if (arm) capJump();
+    } else st.levelCapWhy = j.why || 'engine';
+    return arm && j.ok ? { ok: true, cap: 1, armed: true } : j;
+  };
+  const p = capQueue.then(run, run);
+  capQueue = p.catch(() => {});
+  return p;
+}
 const blankSave = (b) => !b || !b.length || b.every((x) => x === 0xff) || b.every((x) => x === 0);
 
 window.__emu = {
@@ -829,11 +890,20 @@ window.__emu = {
     if (st.paused) this.resume();
     else this.pause();
   },
-  restart: () => {
-    if (LINK_SESSION) return Promise.resolve(false);
+  restart: async () => {
+    if (LINK_SESSION) return false;
+    // (the hard level cap: the battery save may be from before a badge the running game had – held until read again)
+    const held = st.levelCap != null;
+    if (held) {
+      st.capEpoch++;
+      st.capSettled = -1;
+      if (!(await setLevelCap(1)).ok) return false;
+    }
     tellAudio('clear');
     tellAudio({ type: 'cut' });
-    return cmd(CMD.RESET);
+    const r = cmd(CMD.RESET);
+    if (held) capJump();
+    return r;
   },
   /** 1–4, or Infinity: as fast as this computer can. */
   setSpeed(ratio) {
@@ -871,7 +941,8 @@ window.__emu = {
     tellAudio({ type: 'paused', paused: true });
     const state = await ask(waiters.state, CMD.SAVE, undefined, null, (b) => (b && b.length ? b.slice() : null));
     if (!state) this.linkSnapshotCancel();
-    return state ? { state, frame: st.hostFrame, model: st.model } : null;
+    // (cap / capWhy: the hard level cap the game holds now – the link host holds the seat at it too)
+    return state ? { state, frame: st.hostFrame, model: st.model, cap: st.levelCap ?? null, capWhy: st.levelCapWhy ?? null } : null;
   },
   /** The link didn't start after all: the game goes on (from the snapshot, if its host is gone meanwhile). */
   async linkSnapshotCancel(state = null) {
@@ -884,8 +955,10 @@ window.__emu = {
     return true;
   },
   /** The link session `id` (its host already runs, started from this game's snapshot): this page shows it from now on. */
-  attachLink(id) {
+  attachLink(id, levelCap = null) {
     if (!id) return false;
+    st.levelCap = levelCap; // (the link host holds this seat at it from its first frame – nothing to send while linked)
+    st.levelCapWhy = null;
     const inPlace = id === st.id; // (the engine: its game was linked in its own process – the stream goes on)
     LINK_SESSION = id;
     st.id = id;
@@ -973,16 +1046,35 @@ window.__emu = {
     // (out of step: exactly the save from before the link – none if there was none; never the session's last one)
     return startSolo({ state, save: from ? save : save?.length ? save : st.sram });
   },
+  /**
+   * The hard level cap: `cap` (1–100) – no EXP and no Rare Candy at or above it, in the game's own checks – or null (the
+   * game as it is). → { ok, cap } or { ok: false, why }.
+   */
+  setLevelCap,
+  /** { cap, why }: the cap the game holds now (null: none) and why it can't hold one (null: it can). */
+  // (a link session: 'linked' – held by the link host at the cap of the session's start, it can't change until it ends;
+  // 'link' – not held there)
+  levelCap: () => ({ cap: st.levelCap ?? null, why: LINK_SESSION ? (st.levelCap != null ? 'linked' : 'link') : st.levelCapWhy ?? null, epoch: st.capEpoch, settled: st.capSettled === st.capEpoch }),
   getState() {
     if (st.ended || LINK_SESSION) return Promise.resolve(null);
     return ask(waiters.state, CMD.SAVE, undefined, null, (b) => (b && b.length ? b : null));
   },
-  loadState(u8) {
-    if (st.ended || LINK_SESSION) return Promise.resolve(false);
+  async loadState(u8) {
+    if (st.ended || LINK_SESSION) return false;
+    // (the hard level cap: the state may be from before a badge – EXP is held until the play view has read its cap)
+    const held = st.levelCap != null;
+    if (held) {
+      st.capEpoch++; // (whatever the play view reads from here on may still be the old game's – until capJump settles)
+      st.capSettled = -1;
+      const f = await setLevelCap(1);
+      if (!f.ok) return false; // (EXP can't be held for the state: not loaded – never a moment above the cap)
+    }
     tellAudio('clear');
     tellAudio({ type: 'cut' });
     // (the play view's bytes come from its own window: not an instanceof here – a view on them, not a copy)
-    return ask(waiters.loaded, CMD.LOAD, ArrayBuffer.isView(u8) ? new Uint8Array(u8.buffer, u8.byteOffset, u8.byteLength) : new Uint8Array(u8), false);
+    const ok = await ask(waiters.loaded, CMD.LOAD, ArrayBuffer.isView(u8) ? new Uint8Array(u8.buffer, u8.byteOffset, u8.byteLength) : new Uint8Array(u8), false);
+    if (held) capJump();
+    return ok;
   },
   async screenshot() {
     const b = await snapshot({ maxW: 4096, type: 'image/png' });
@@ -1187,7 +1279,7 @@ async function startSolo({ state, save }) {
   st.switching = true;
   const res = await fetch('/api/native/start', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-soullink': '1' },
-    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save?.length ? b64(save) : null, saveUrl: q.get('save'), state: b64(state), model: st.model, clock: CLOCK }),
+    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save?.length ? b64(save) : null, saveUrl: q.get('save'), state: b64(state), model: st.model, clock: CLOCK, levelCap: HARD_CAP || st.levelCap != null }),
   }).catch(() => null);
   const j = await res?.json().catch(() => ({}));
   if (!res?.ok) {
@@ -1198,6 +1290,7 @@ async function startSolo({ state, save }) {
   }
   LINK_SESSION = null;
   const inPlace = j.id === st.id; // (the engine went on alone in its own process: the stream goes on)
+  hardCapStarted(j.hardcap);
   st.id = j.id;
   st.core = j.core;
   st.model = j.model || st.model;
@@ -1232,10 +1325,11 @@ async function start() {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-soullink': '1' },
     // (saveUrl: where the server keeps a last battery save that comes after this page has gone – never when the save on
     // disk couldn't be read: the game started without it, and its save must not replace the real one)
-    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save.bytes ? b64(save.bytes) : null, saveUrl: save.state === 'failed' ? null : q.get('save'), clock: CLOCK }),
+    body: JSON.stringify({ rom: q.get('rom'), key: q.get('key'), system: SYSTEM, save: save.bytes ? b64(save.bytes) : null, saveUrl: save.state === 'failed' ? null : q.get('save'), clock: CLOCK, levelCap: HARD_CAP }),
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) return fail(serverErrorText(j, res.status));
+  hardCapStarted(j.hardcap);
   st.id = j.id;
   st.core = j.core;
   st.model = j.model || null;

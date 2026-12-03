@@ -23,6 +23,10 @@ const areaOptions = () => [['area', t('nzr.optArea', 'Count as the area')], ['fr
 const missedDupesLabel = () => t('rules.missedDupes', 'Fled or knocked-out encounters count as dupes');
 const missedDupesHint = () => t('rules.missedDupesHint', 'Like a catch, once it’s known which Pokémon it was – souldew notes it when it sees the battle.');
 
+// the hard level cap (shared/rules.mjs hardCap) – one text for the SoulLink rules and the solo ones
+const hardCapLabel = () => t('rules.hardCap', 'Hard cap: no EXP at the cap');
+const hardCapHint = () => t('rules.hardCapHint', 'A Pokémon at the cap gains no EXP and Rare Candies do nothing until the next badge. Ruby, Sapphire and Emerald (English) in the fast player – randomized too, not ROM hacks.');
+
 /**
  * Every rule once: `check` = on/off, `choice` = one of `options`. `section` groups them on the board; `honour`
  * marks rules the app can't see (it only reminds you); `when`: shown only while it applies (the other rules).
@@ -45,6 +49,7 @@ const ruleDefs = () => [
   { key: 'cheats', kind: 'check', section: 'clauses', label: t('nzr.cheatsAll', 'Allow cheats'), hint: t('nz.cheatsHintAll', 'From the play screen’s cheats menu: items into your bag (Rare Candies, Max Repels, Poké Balls, healing items) and money. Pick which ones below. Every use is written to the log.') },
   { key: 'levelCaps', kind: 'choice', section: 'hardcore', label: t('nzr.caps', 'Level caps'), hint: t('nz.capsHint', 'The next boss’s ace level. Strict: going over is a rule break, not a hint.'),
     options: [[false, t('rules.off', 'Off')], ['warn', t('nzr.capsWarn', 'Warn')], ['strict', t('nzr.capsStrict', 'Strict')]] },
+  { key: 'hardCap', kind: 'check', section: 'hardcore', when: (v) => !!v.levelCaps, label: hardCapLabel(), hint: hardCapHint() },
   { key: 'noBattleItems', kind: 'check', section: 'hardcore', honour: true, label: t('nzr.noItems', 'No items in battle'), hint: t('nz.noItemsHint', 'Poké Balls and held items are fine.') },
   { key: 'setMode', kind: 'check', section: 'hardcore', honour: true, label: t('nzr.setMode', '“Set” battle style'), hint: t('nz.setModeHint', 'Battle style “Set” in the game options: no free switch after a knockout.') },
 ];
@@ -322,6 +327,7 @@ export function SoulLinkRules({ value: r, onChange, players: n = 2, variant = 'b
       variant === 'wizard' ? (n > 2 ? t('rules.failHintGroup', 'Fled or knocked out: the others’ Pokémon from that area may not be used either.') : t('rules.failHint', 'Fled or knocked out: your partner’s Pokémon from that area may not be used either.')) : null),
     check('shinyClause', t('rules.shiny', 'Shiny clause: shinies may always be caught and stay unlinked')),
     check('levelCaps', t('rules.caps', 'Check level caps'), variant === 'wizard' ? t('rules.capsHint', 'Warns when a Pokémon is above the next boss’s ace level.') : null),
+    r.levelCaps && html`<div class="rule-sub">${check('hardCap', hardCapLabel(), hardCapHint())}</div>`,
     html`<div class="stack-s"><${RuleCheck} checked=${r.cheats} onChange=${(v) => set(cheatsSwitch(r, v))} disabled=${disabled} label=${t('rules.cheatsAll', 'Allow cheats')} hint=${n > 2
       ? t('rules.cheatsHintGroupAll', 'From the play screen’s cheats menu: items into the bag and money – pick which ones. Every use shows up in the log for all of you.')
       : t('rules.cheatsHintAll', 'From the play screen’s cheats menu: items into the bag and money – pick which ones. Every use shows up in the log for both of you.')} />
@@ -441,7 +447,7 @@ export function RulesSummary({ rules: r, players: n = 2 }) {
     [n > 2 ? t('rules.sumFailGroup', 'Missed encounter costs the group') : t('rules.sumFail', 'Missed encounter costs the pair'), on(r.failKillsPair)],
     [t('nzr.shiny', 'Shiny clause'), on(r.shinyClause)],
     [t('nzr.gifts', 'Gifts & eggs'), pick(giftOptions(), r.gifts === 'free' ? 'free' : 'area')],
-    [t('nzr.caps', 'Level caps'), on(r.levelCaps)],
+    [t('nzr.caps', 'Level caps'), r.levelCaps && r.hardCap === true ? t('rules.sumHardCap', 'On · hard cap') : on(r.levelCaps)],
     [t('rules.sumCheatsAll', 'Cheats'), !r.cheats ? t('rules.off', 'Off') : r.cheatSet === 'all' ? t('rules.sumAllowed', 'Allowed')
       : cheatGroups(r).map(cheatGroupLabel).join(', ')],
     [t('rules.sumSaveImports', 'Importing a save file'), r.saveImports ? t('rules.sumAllowed', 'Allowed') : t('rules.off', 'Off')],

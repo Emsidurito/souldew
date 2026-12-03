@@ -24,6 +24,8 @@ import { RunStrip, LinkedPairs, GroupTrack, BattlePanel, RulesDrawer, useBattleP
 import { LocationSign, readHere, nextHere, areaOfHere, musicInfo, loadRomLocations, romSpeciesNow, romDataReady, romWramNow, romMaps3Now, romOwnNow, romDataNow, resetRomData } from './location.mjs';
 import { FeatureCheck, romFeatures } from '/shared/live/features.mjs';
 import { gymCapsFamily, trialsPassed } from '/shared/routes.mjs';
+import { hardCapOn } from '/shared/rules.mjs';
+import { hardCapWant, hardCapRomWhy } from '/shared/live/hardcap.mjs';
 import { shiftEntry } from '/shared/live/romwram.mjs';
 import { TeamGuard } from '/shared/live/teamguard.mjs';
 import { RulesTab } from './board.mjs';
@@ -353,6 +355,7 @@ export function GameSession({ session, mode }) {
   // list again on every reading doesn't render anew
   const [cheatGame, setCheatGame] = useState('');
   const liveRef = useRef({ entry: null, state: null }); // the live reader's game entry and state – the cheats find the bag with them
+  const capRead = useRef(null); // the hard level cap: the last read's badges and caps, with the moment of the game it was made in
   const [layout, setLayoutState] = useState(() => ls.get('sl-ds-layout', 'tb')); // tb | lr
   // 3DS screens (shared/ctrlayout.mjs): the player page arranges them, switchable while playing
   const [layout3ds, setLayout3dsState] = useState(() => (CTR_LAYOUTS.includes(ls.get('sl-3ds-layout', 'tb')) ? ls.get('sl-3ds-layout', 'tb') : 'tb'));
@@ -487,6 +490,9 @@ export function GameSession({ session, mode }) {
   ballsRef.current = { waiting: target.kind === 'run' && !!doc && !!manifest && !!me && beforeBalls(doc, manifest, me), seen: ballsSeen };
   const emu = () => frame.current?.contentWindow?.__emu;
   const isRun = target.kind === 'run';
+  // (the hard level cap at the start – the player page boots held then; switched on later, the play view holds it itself.
+  // A run whose doc isn't here yet boots held too: the play view lets go as soon as it sees the rule is off)
+  const [hardRef0] = useState(() => isRun && (!doc || !manifest || (!isTogether(manifest) && !doc.get('run:status', null) && hardCapOn(getRules(doc, manifest)) && !hardCapRomWhy(manifest))));
   const solo = isRun && runMode(manifest) === 'nuzlocke';
   // Where you are and whom you fight, for the stream overlays (shared/overlay.mjs "where:<slot>"): written only
   // when the place or the battle changes, never per frame – the partners get it with the next sync like the rest.
@@ -1325,6 +1331,10 @@ export function GameSession({ session, mode }) {
               // the battle goes along: a Pokémon that falls in it gets the opponent as its cause of death; the level caps
               // read from the game go along once its data is known (web/lib/run.mjs files them for the run)
               const romCaps = romDataReady() ? (own?.caps ? { caps: own.caps.caps, leaders: own.caps.leaders, final: own.caps.final } : null) : undefined;
+              // the hard level cap: what this read saw, for the moment of the game it was made in (a read from before a
+              // state was loaded says nothing about the game after it – web/lib/nativeplayer.mjs capJump)
+              const capE = entry.gen === 3 && e.levelCap ? e.levelCap() : null;
+              if (capE?.settled && romCaps !== undefined) capRead.current = { epoch: capE.epoch, badges: res.badges, romCaps, entry: entry.id };
               // (a game still in a link room after its session ended – it says so itself: nothing of it is the run's)
               const g0 = isRun && !target.link ? gameOfEntry(ent) : null;
               const linkedGame = !!g0 && gameLinked(g0, e.read, { inBattle: !!seen });
@@ -1652,11 +1662,14 @@ export function GameSession({ session, mode }) {
     if (layout === 'lr') q.set('layout', 'left');
     if (wholePixels) q.set('px', 'whole');
     if (startClock) q.set('clock', String(startClock)); // (the game clock: minutes on top of the computer's time)
+    // (the hard level cap: the game starts held – before its first frame, a state too – until its cap is read)
+    if (target.system === 'gba' && hardRef0) q.set('hardcap', '1');
     // (a link session's page also gets the game itself: once the session is over it goes on alone from there)
     if (target.link) {
       q.set('link', '1');
       q.set('session', target.link.id);
       if (target.link.model) q.set('model', target.link.model);
+      if (target.link.levelCap) q.set('linkcap', String(target.link.levelCap)); // (the hard level cap the session holds this seat at)
     }
     return `/playernative.html?${q}`;
   });
@@ -2077,6 +2090,47 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
       ? { kind: 'cap', section: 'place', title: t('attn.capOver', 'Over the level cap: Lv {lv} > {cap}', { lv: capNow.top, cap: capNow.cap }), text: t('attn.capOverText', 'Box or swap before the next boss.') }
       : { kind: 'cap', section: 'place', title: t('attn.capAt', 'Level cap reached: Lv {cap}', { cap: capNow.cap }), text: capNow.boss?.name ? t('attn.capNext', 'Next: {boss}', { boss: capNow.boss.name }) : '' });
   }, [capKey]);
+  // The hard level cap (shared/live/hardcap.mjs): the game holds EXP at the run's cap – the fast player's GBA games. The
+  // cap follows the badges read from the game; while they aren't read for this moment of it (just started, a state
+  // loaded) it holds everyone at HARDCAP_FREEZE. What it holds goes into the doc (`hardcap:<slot>`) for the team cards.
+  const hardOn = isRun && !!doc && !!manifest && !isTogether(manifest) && !doc.get('run:status', null) && hardCapOn(getRules(doc, manifest));
+  const hardRef = useRef(hardOn);
+  hardRef.current = hardOn;
+  const hardRom = useRef(null); // (a ROM hack or a ROM souldew doesn't know: never held – shared/live/hardcap.mjs)
+  hardRom.current = hardOn ? hardCapRomWhy(manifest) : null;
+  useEffect(() => {
+    if (phase !== 'running' || !isRun || !doc) return;
+    let busy = false;
+    const sync = async () => {
+      const e = emu();
+      if (busy || !e?.ready) return;
+      const on = hardRef.current;
+      const held = e.levelCap ? e.levelCap() : null;
+      if (!on && (!held || held.cap === null)) return void report(null);
+      // (a player page without the cap: the browser player – EmulatorJS – or the 3DS player)
+      const rom = hardRom.current;
+      const want = !held && on ? { cap: undefined, why: rom || (target.system === 'gba' ? 'browser' : 'system') } : hardCapWant({ on, held, read: capRead.current, rom });
+      if (want.cap !== undefined && held && want.cap !== held.cap) {
+        busy = true;
+        try {
+          const r = await e.setLevelCap(want.cap, held.epoch);
+          if (r && !r.ok && r.why !== 'stale' && r.why !== 'stopped') diag('hardcap', { want: want.cap, why: r.why });
+        } finally {
+          busy = false;
+        }
+      }
+      const now = e.levelCap ? e.levelCap() : null;
+      report(on ? { cap: now?.cap ?? null, why: want.why || null } : null);
+    };
+    const report = (v) => {
+      const k = `hardcap:${me}`;
+      const old = doc.get(k, null);
+      if (JSON.stringify(old) !== JSON.stringify(v) && !(v === null && old === null)) doc.set(k, v);
+    };
+    sync();
+    const id = setInterval(sync, 400);
+    return () => clearInterval(id);
+  }, [phase, isRun, doc, me]);
   // a battle starts while the dock is folded: its helper is one click away
   const battleKey = battle?.enemy ? `${battle.kind}:${battle.enemy.species}:${battle.enemy.level}` : null;
   const battleSeen = useRef(null);

@@ -4,6 +4,16 @@
 
 ## Unreleased
 
+- **New host rule: a hard level cap that really holds.** With the level caps on, the host can now also switch on
+  “Hard cap: no EXP at the cap” in the run assistant (off by default). A Pokémon at the cap then gains no EXP at all –
+  no “gained EXP” message, no level-up, no new move, no evolution, not even for a moment – and Rare Candies have no
+  effect, until the next badge raises the cap. EXP Share and Lucky Egg stop at the cap too, and a Pokémon that is
+  already above the cap stays where it is. souldew does this inside the game itself, so it holds frame by frame. For
+  now it works in the English Ruby, Sapphire and Emerald in the fast player (randomized runs too, also while linked for
+  trades and battles) – the versions where it has been tested against every way to gain a level. In other games and
+  versions, ROM hacks, the browser player or external emulators the run strip says that the hard cap isn't held there
+  and why. Team cards show a calm “At cap – EXP held”. (The Day Care is not covered: a Pokémon left there can still
+  grow past the cap – the level-cap warning still sees it.)
 - **Joining a partner's new attempt no longer leaves souldew stuck (#69).** When you pressed “Join” while your game
   was open, souldew closed the game and started it again right away – then “Your game is still running” and the old
   “Run failed” notice piled up on top of each other, the new run never opened, and nothing seemed to react. Now the

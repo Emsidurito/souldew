@@ -20,6 +20,7 @@
 #include <mgba-util/audio-buffer.h>
 #include <mgba-util/vfs.h>
 
+#include <ctype.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,6 +131,35 @@ static void set_clock(struct mCore *c, int64_t rtc_ms) {
   }
 }
 
+/**
+ * The hard level cap's bytes (link_seat_config.patch: "ADDR:HEX[,ADDR:HEX…]") into the seat's copy of the cartridge ROM
+ * – rawWrite8 copies a mapped ROM before its first change (mGBA's copy-on-write). → false on a malformed list (the seat
+ * isn't formed: peers that wrote it would run another game than one that didn't).
+ */
+static bool apply_patch(struct mCore *core, const char *list, int s) {
+  int n = 0;
+  for (const char *p = list; p && *p;) {
+    char *end = NULL;
+    const unsigned long addr = strtoul(p, &end, 16);
+    if (!end || *end != ':' || addr < 0x08000000 || addr >= 0x0a000000) return false;
+    p = end + 1;
+    int len = 0;
+    uint8_t b[8];
+    while (isxdigit((unsigned char)p[0]) && isxdigit((unsigned char)p[1])) {
+      if (len == (int)sizeof b) return false;
+      const char h[3] = {p[0], p[1], 0};
+      b[len++] = (uint8_t)strtoul(h, NULL, 16);
+      p += 2;
+    }
+    if (!len || (*p && *p != ',')) return false;
+    for (int i = 0; i < len; i++) core->rawWrite8(core, (uint32_t)addr + (uint32_t)i, -1, b[i]);
+    n++;
+    if (*p == ',') p++;
+  }
+  host_log("seat %d: hard level cap – %d patch%s", s, n, n == 1 ? "" : "es");
+  return true;
+}
+
 static bool m_open(const struct link_open *o) {
   mLogSetDefaultLogger(&logger);
   nseats = o->n;
@@ -154,6 +184,7 @@ static bool m_open(const struct link_open *o) {
     st->video = calloc((size_t)st->w * st->h, sizeof *st->video);
     st->core->setVideoBuffer(st->core, (void *)st->video, st->w);
     if (!mCoreLoadFile(st->core, cfg->rom)) { host_log("seat %d: the game didn't load", s); return false; }
+    if (cfg->patch && (platform != mPLATFORM_GBA || !apply_patch(st->core, cfg->patch, s))) { host_log("seat %d: the hard level cap's bytes can't be written", s); return false; }
     st->core->setAudioBufferSize(st->core, 4096);
     // the battery save in memory only – souldew gets it back through SRAM / SEATSRAM, nothing is written here
     st->core->loadSave(st->core, VFileMemChunk(cfg->save, cfg->save_len));

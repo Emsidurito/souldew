@@ -51,6 +51,7 @@ import { LinkResult } from './linkresult.mjs';
 import { WAGER_CAP, wagerRules, agreedWager, resultEntry } from './wager.mjs';
 import { diag } from './diag.mjs';
 import { linkRtc } from '/shared/clock.mjs';
+import { HARDCAP_FREEZE } from '/shared/live/hardcap.mjs';
 
 // Seamless (docs/MULTIPLAYER.md › "Seamless"): a player whose game runs here in the fast player doesn't restart it for
 // the link. Once every seat's game is found, that game stops for a moment ("Linking…"), its save state goes to every
@@ -82,6 +83,11 @@ export const DS_CLOCK_CAP = 'dsclock1';
 // … and from 3.0.1: two running games with one wireless address – every fast player's before 3.0.2 – the link host
 // starts the second from its battery save (ticket #76); a 3.0.1 computer would go on from both states: other consoles.
 export const DS_MAC_CAP = 'dsmac1';
+// … and from 3.0.3: each seat's hard level cap (shared/live/hardcap.mjs) – every peer's link host holds that seat's game
+// at it. A seat with a cap only links when every seat says it has this (an older host would let that game level past it:
+// other consoles, and EXP the rule doesn't allow).
+export const HARDCAP_CAP = 'hardcap1';
+const hasHardCap = (caps) => Array.isArray(caps) && caps.includes(HARDCAP_CAP);
 const hasDsClock = (caps) => Array.isArray(caps) && caps.includes(DS_CLOCK_CAP) && caps.includes(DS_MAC_CAP);
 const DIAG_EVERY_MS = 10 * 1000; // a running session's state into the diagnostics (Help › "Save diagnostics")
 // A session the others are told about ('linked'): from the moment every seat said yes until it ends. While only invited,
@@ -89,6 +95,8 @@ const DIAG_EVERY_MS = 10 * 1000; // a running session's state into the diagnosti
 const LINKED_PHASES = ['preparing', 'need', 'running', 'rejoining'];
 const LINKED_TTL_MS = 10 * 1000; // a seat that went quiet (crash, closed page) is no longer shown as linked
 const SLOT_RE = /^p[1-4]$/;
+/** A seat's hard level cap as told by its page (shared/live/hardcap.mjs): a level 1 … 100, else none. */
+const capOf = (c) => (Number.isInteger(c) && c >= 1 && c <= 100 ? c : null);
 const newSid = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 const store = {
@@ -126,14 +134,15 @@ function collect(box, m) {
  */
 export class LinkSessions {
   constructor({ sync, runId, me, onChange = () => {}, openSession = () => {}, closeSession = () => {}, emu = () => null, ownGame = () => false, fetchImpl = null,
-    rules = () => ({}), onResult = () => {}, block = () => null, beforeRestore = async () => {} }) {
+    rules = () => ({}), onResult = () => {}, block = () => null, beforeRestore = async () => {}, hardCap = () => false }) {
     // beforeRestore(state): a desync is about to put the run's save back – the play view stops writing the session's
     // saves and waits for the ones already on their way (a write landing after the restore would undo it)
     // ownGame(): this player's game of this run runs in the fast player right now (a link starts from it, no restart)
     // rules(): the run's rules (the wager rule); onResult(entry): what this computer read of a session's battles – into
     // the run (web/lib/wager.mjs); block(seats, kind): why these players' games can't link – a refusal code (Play
     // together, where every player has a game of their own: shared/playtogether.mjs inviteBlock) – or null
-    Object.assign(this, { sync, runId, me, onChange, openSession, closeSession, emu, ownGame, rules, onResult, block, beforeRestore });
+    // hardCap(): the run's hard level cap rule is on for this player (shared/rules.mjs hardCapOn) – our seat is held
+    Object.assign(this, { sync, runId, me, onChange, openSession, closeSession, emu, ownGame, rules, onResult, block, beforeRestore, hardCap });
     this.fetch = fetchImpl || ((...a) => fetch(...a)); // (tests give each player's page its own server)
     this.state = { phase: 'idle' };
     this.elsewhere = {}; // slot → { seats, kind, at }: players of the run linked with others right now (their 'linked')
@@ -304,12 +313,12 @@ export class LinkSessions {
     this._new({
       phase: 'inviting', sid: newSid(), kind, seats, host: this.me, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, base: { [this.me]: seatBase(own.base) },
       accepted: {}, ready: {}, saves: {}, snaps: {}, missing: null, error: null, system: c.system, ended: null, route: {}, waiting: null, seamless: false,
-      wager: { offer: bet, accepts: {}, caps: { [this.me]: true } }, format: fmt, outcome: null,
+      wager: { offer: bet, accepts: {}, caps: { [this.me]: true } }, format: fmt, outcome: null, hardCapOk: { [this.me]: true },
     });
     const sid = this.state.sid;
     this.inviteTimer = setTimeout(() => this.state.sid === sid && this.state.phase === 'inviting' && this._fail('linkNoAnswer'), INVITE_TIMEOUT_MS);
     this.inviteTimer?.unref?.();
-    this._send({ t: 'invite', kind, seats, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, base: { [this.me]: seatBase(own.base) }, system: c.system, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP], wager: bet, format: fmt }, { relayToo: true, always: true });
+    this._send({ t: 'invite', kind, seats, sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, base: { [this.me]: seatBase(own.base) }, system: c.system, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP, HARDCAP_CAP], wager: bet, format: fmt }, { relayToo: true, always: true });
   }
 
   /** Answer an invite – `wager`: the most this player puts in (less than offered: the wager is lowered for everybody). */
@@ -335,8 +344,9 @@ export class LinkSessions {
       st.wager.caps[this.me] = true;
       st.wager.accepts[this.me] = stake;
     }
+    (st.hardCapOk ||= {})[this.me] = true;
     this._set({ phase: 'preparing' });
-    this._send({ t: 'accept', sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, base: { [this.me]: seatBase(own.base) }, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP], wager: stake }, { relayToo: true, always: true });
+    this._send({ t: 'accept', sha1: { [this.me]: own.sha1 }, crc: { [this.me]: own.crc || null }, base: { [this.me]: seatBase(own.base) }, caps: [WAGER_CAP, DS_CLOCK_CAP, DS_MAC_CAP, HARDCAP_CAP], wager: stake }, { relayToo: true, always: true });
     this._resolve();
   }
 
@@ -476,8 +486,13 @@ export class LinkSessions {
     // our seat's console: the running game's (its state only loads into that model), else this computer's setting
     const model = snap?.model || this.ownModel || null;
     if (this.own) this.own.save = bytes.length ? bytes : null;
-    st.saves[this.me] = { sha1: hash, b64: bytes.length ? b64(bytes) : '', state, model };
-    for (let i = 0; i < n; i++) this._send({ t: 'save', slot: this.me, sha1: hash, i, n, data: data.slice(i * PART, (i + 1) * PART), state, model }, { relayToo: true });
+    // the hard level cap our game holds right now (web/lib/nativeplayer.mjs levelCap): every peer's host holds our seat's
+    // game at it too – a seamless session is walked in, and EXP gained there must stop where it stops here
+    // (the rule on but our game not running here: it boots from its save – held at HARDCAP_FREEZE, nobody in it gains EXP
+    // while linked, since its badges aren't read; a game that can't hold a cap at all gets none from the server)
+    const cap = !this.hardCap() ? null : snap ? (snap.capWhy ? null : capOf(snap.cap) ?? HARDCAP_FREEZE) : HARDCAP_FREEZE;
+    st.saves[this.me] = { sha1: hash, b64: bytes.length ? b64(bytes) : '', state, model, cap };
+    for (let i = 0; i < n; i++) this._send({ t: 'save', slot: this.me, sha1: hash, i, n, data: data.slice(i * PART, (i + 1) * PART), state, model, cap }, { relayToo: true });
     this._maybeGo();
   }
 
@@ -510,7 +525,7 @@ export class LinkSessions {
   _fail(code, extra = null) {
     // "needs to update": the partner it names is on an older souldew, which doesn't know that reason – it gets one it
     // knows ("update souldew on both computers"); this version reads the real one (why) and who it is about
-    const bye = code === 'linkUpdatePair' ? { reason: 'linkMissing', why: code, who: extra?.who || null } : { reason: code };
+    const bye = code === 'linkUpdatePair' || code === 'linkHardCapOlder' ? { reason: 'linkMissing', why: code, who: extra?.who || null } : { reason: code };
     this._send({ t: 'bye', ...bye }, { relayToo: true, always: true });
     this._end(code, true, extra);
   }
@@ -570,13 +585,14 @@ export class LinkSessions {
           caps: { [m.from]: Array.isArray(m.caps) && m.caps.includes(WAGER_CAP) } },
         format: m.kind === 'battle' && ['single', 'double', 'multi'].includes(m.format) ? m.format : null,
         dsClock: hasDsClock(m.caps), // (the inviter's build links DS consoles the way this one does)
+        hardCapOk: { [m.from]: hasHardCap(m.caps) },
       });
     }
     if (m.sid !== st.sid) return;
     if (!(st.seats || []).includes(m.from)) return;
     if (m.t === 'refuse') return this._end(m.reason || 'declined');
     if (m.t === 'bye') {
-      if (m.why === 'linkUpdatePair') return this._end('linkUpdatePair', false, typeof m.who === 'string' && /^p[1-4]$/.test(m.who) ? { who: m.who } : null);
+      if (m.why === 'linkUpdatePair' || m.why === 'linkHardCapOlder') return this._end(m.why, false, typeof m.who === 'string' && /^p[1-4]$/.test(m.who) ? { who: m.who } : null);
       return this._end(m.reason || 'left');
     }
     if (m.t === 'accept') {
@@ -586,6 +602,7 @@ export class LinkSessions {
       st.crc[m.from] = m.crc?.[m.from] || null;
       (st.base ||= {})[m.from] = seatBase(m.base?.[m.from]);
       st.accepted[m.from] = true;
+      (st.hardCapOk ||= {})[m.from] = hasHardCap(m.caps);
       if (st.wager) {
         st.wager.caps[m.from] = Array.isArray(m.caps) && m.caps.includes(WAGER_CAP);
         st.wager.accepts[m.from] = Math.max(0, Math.floor(Number(m.wager) || 0));
@@ -621,6 +638,7 @@ export class LinkSessions {
       if (bytes.length > MAX_SAVE_BYTES || (bytes.length && (await sha1(bytes)) !== m.sha1)) return this._fail('linkSaveDiffers');
       box.state = typeof m.state === 'string' && /^[0-9a-f]{40}$/.test(m.state) ? m.state : null;
       box.model = m.model === 'dmg' || m.model === 'cgb' ? m.model : null;
+      box.cap = capOf(m.cap);
       box.b64 = bytes.length ? b64(bytes) : '';
       return this._maybeGo();
     }
@@ -721,6 +739,9 @@ export class LinkSessions {
     for (let i = 0; !state && i < 1200 && !st.seats.every(here); i++) await new Promise((r) => setTimeout(r, 50));
     // (a seat whose running game didn't arrive here would boot from its save here and from its state elsewhere)
     if (!state && !st.seats.every(here)) return this._fail(st.seats.some((s) => s !== this.me && st.saves[s]?.state) ? 'linkStateDiffers' : 'linkStart');
+    // (a seat held at a level cap and a computer whose link host can't hold it: that game would level up there only)
+    const older = st.seats.find((s) => s !== this.me && !st.hardCapOk?.[s]);
+    if (!state && older && st.seats.some((s) => capOf(st.saves[s]?.cap) !== null)) return this._fail('linkHardCapOlder', { who: older });
     try {
       // (a seat whose game was running starts from its state: the save's 'state' names it, the snap carries it)
       const snapOf = (slot) => (!state && st.saves[slot]?.state && st.snaps[slot]?.sha1 === st.saves[slot].state ? st.snaps[slot] : null);
@@ -729,17 +750,20 @@ export class LinkSessions {
         save: slot === this.me || state ? null : st.saves[slot]?.b64 || null, saveSha1: state ? null : st.saves[slot]?.sha1 || null,
         state: snapOf(slot)?.z || null, stateSha1: snapOf(slot)?.sha1 || null,
         model: state ? st.models?.[slot] || null : st.saves[slot]?.model || null,
+        cap: state ? capOf(st.levelCaps?.[slot]) : capOf(st.saves[slot]?.cap),
       }));
       this._step('start');
       const r = await this._api('/api/link/start', { runId: this.runId, local: this.me, seats, delay, rtc, ...(state ? { state } : {}) });
       this._step('started');
       this.hashes = {};
       // our game was running here: the player's picture switches to the link session – no new player, no restart
-      const seamless = !!snapOf(this.me) && !!this.emu()?.attachLink?.(r.id);
+      const levelCap = capOf(r.levelCap); // (the hard level cap our seat is held at in the session – its page shows it)
+      const seamless = !!snapOf(this.me) && !!this.emu()?.attachLink?.(r.id, levelCap);
       const models = Object.fromEntries(seats.map((x) => [x.slot, x.model]));
+      const levelCaps = Object.fromEntries(seats.map((x) => [x.slot, x.cap]));
       // the wager every seat agreed to (each peer works it out from the same invite and accepts)
       const stake = st.wager ? agreedWager({ offer: st.wager.offer, seats: st.seats, host: st.host, accepts: st.wager.accepts, caps: st.wager.caps, cap: wagerRules(this.rules()).cap }) : 0;
-      this._set({ phase: 'running', id: r.id, delay, rtc, local: r.local, waiting: null, startedAt: Date.now(), seamless, models, stake, rejoined: !!state });
+      this._set({ phase: 'running', id: r.id, delay, rtc, local: r.local, waiting: null, startedAt: Date.now(), seamless, models, levelCap, stake, rejoined: !!state });
       diag('link', { type: 'start', kind: st.kind, system: st.system, seats: st.seats, me: this.me, local: r.local, delay, seamless, rejoined: !!state,
         fromState: st.seats.filter((s) => !!snapOf(s)), route: st.route || null });
       // the battles: read from every seat's console from now on (a rejoin can't know what happened while it was away)
@@ -750,7 +774,7 @@ export class LinkSessions {
       }
       // what a reload / crash needs to come back into this session (docs/MULTIPLAYER.md › "Rejoin")
       // (models: a rejoining host must run every Game Boy seat on the console the others run it on)
-      store.set(REJOIN_KEY(this.runId), { sid: st.sid, kind: st.kind, seats: st.seats, host: st.host, sha1: st.sha1, crc: st.crc, delay, rtc, system: st.system, models, at: Date.now() });
+      store.set(REJOIN_KEY(this.runId), { sid: st.sid, kind: st.kind, seats: st.seats, host: st.host, sha1: st.sha1, crc: st.crc, delay, rtc, system: st.system, models, levelCaps, at: Date.now() });
       this.openSession(this.state);
       for (const m of this.early.splice(0)) this._toHost(m);
     } catch (e) {

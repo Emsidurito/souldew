@@ -419,6 +419,8 @@ button.hack-card:hover { background: var(--shell-4); }
 .cheat-set label.check { padding: 3px 0; font-size: 13.5px; }
 .cheat-set label.check input { margin-top: 2px; width: 14px; height: 14px; }
 .cheat-set .cheat-set-note { grid-column: 1 / -1; padding-top: 2px; }
+/* a rule that belongs to the one above it (the hard cap under "Check level caps") */
+.rule-sub { margin: -2px 0 2px 26px; }
 .feed-item.rule .k { background: var(--crs); }
 .feed-item time { color: var(--ink-3); font-size: 12px; white-space: nowrap; }
 .who-p1 { color: var(--p1); font-weight: 500; }
