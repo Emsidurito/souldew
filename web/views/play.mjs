@@ -47,6 +47,7 @@ import { linkAllowed, linkedText, reasonText as linkReason, linkUnavailable, Lin
 import { claimPad } from '../lib/padnav.mjs';
 import { dockSide, dockHeight, pictureFor, rightDockWidth, BAR_H, DOCK_W } from '../lib/playlayout.mjs';
 import { Dock, LiveStatus, SlowChip, FfScaleChip, AttentionCard, useAttention, useDockFold, useSize, revealIn } from './playdock.mjs';
+import { useOverviewWindow, useOverviewFold, useOverviewSync } from '../lib/overview.mjs';
 import { TURBO_AUDIO, TURBO_AUDIO_EVENT, readTurboAudio, writeTurboAudio } from './settings/play.mjs';
 import { settingsLink } from '../lib/settingsindex.mjs';
 import { shinyThreshold } from '/shared/shiny.mjs';
@@ -403,7 +404,9 @@ export function GameSession({ session, mode }) {
   const barRef = useRef(null);
   const barSize = useSize(barRef);
   const dockRef = useRef(null);
-  const [folded, setFolded] = useDockFold();
+  // the run overview in a window of its own (lib/overview.mjs, the dock's "Open in a window"): the dock folds away while it is open
+  const overview = useOverviewWindow();
+  const [folded, setFolded] = useOverviewFold(useDockFold(), overview.open);
   const attn = useAttention();
   const pl = usePartnerLayout();
   const [statesVer, setStatesVer] = useState(0); // bumped after every save → the open panel reads the list again
@@ -2137,16 +2140,21 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
   useEffect(() => {
     const prev = battleSeen.current;
     battleSeen.current = battleKey;
-    if (!battleKey || prev || !folded || mode !== 'full') return;
+    if (!battleKey || prev || !folded || overview.open || mode !== 'full') return; // (the overview window shows it already)
     const f = battle.enemy;
     attnShow({ kind: 'battle', section: 'battle', title: battle.kind === 'trainer' ? t('attn.trainer', 'Trainer battle: {mon} Lv {lv}', { mon: speciesName(f.species), lv: f.level })
       : t('attn.wild', 'Wild {mon} Lv {lv}', { mon: speciesName(f.species), lv: f.level }), text: t('attn.battleHelp', 'The battle helper is ready in the panel.') });
   }, [battleKey]);
+  // the overview window mirrors the dock (lib/overview.mjs): what it shows goes there while it is open
+  useOverviewSync(overview.open, { doc, manifest, runData, me, live: { label: target.label, isRun, here, liveOn: liveState.status === 'live', status: liveState.status,
+    game: liveRef.current?.entry || null, gen: gameGen, battle: battle?.enemy ? battle : null, mine: myParty, liveGame, noMoves: features?.moves === 'no', noItems: features?.items === 'no' } });
 
   // ---- the dock's parts ------------------------------------------------------------------------------------------------
   const head = html`<div class="dock-title"><b class="ellipsis" title=${target.label}>${target.label}</b>
       ${phase === 'running' && html`<${SaveAge} savedAt=${guard.savedAt} hasSave=${guard.hasSave} dirty=${guard.dirty} />`}</div>
     ${isRun && html`<button class="btn small ghost" onClick=${() => navigate('soullink', { run: target.runId })}><${Icon} name="link" size=${14} />${t('play.board', 'Board')}</button>`}
+    ${overview.available && html`<button class="btn icon ghost" title=${t('overview.openHint', 'Open this panel in a window of its own – drag it to another screen')} aria-label=${t('overview.open', 'Open in a window')}
+      onClick=${() => { overview.openWindow(); focusGame(); }}><${Icon} name="popout" size=${14} /></button>`}
     <button class="btn icon ghost" title=${t('play.close', 'Close game')} aria-label=${t('play.close', 'Close game')} onClick=${actions.close}><${Icon} name="close" size=${14} /></button>`;
   const placeEl = html`
     ${slow && html`<${SlowChip} slow=${slow} isDs=${isDs} native=${nativeOn} onClose=${() => { setSlow(null); focusGame(); }} />`}

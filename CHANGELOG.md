@@ -14,6 +14,13 @@
   versions, ROM hacks, the browser player or external emulators the run strip says that the hard cap isn't held there
   and why. Team cards show a calm “At cap – EXP held”. (The Day Care is not covered: a Pokémon left there can still
   grow past the cap – the level-cap warning still sees it.)
+- **The game panel in a window of its own.** In the desktop app a new button at the top of the panel next to the game
+  (“Open in a window”) opens the run overview in its own window: where you are and the level cap, the battle helper,
+  your team or linked groups, the graveyard and the rules. Drag it to a second screen – souldew remembers where you put
+  it and how big it was (unless that screen isn't connected any more). It updates live as you play: catches, deaths,
+  battles, the level cap. While it's open the panel next to the game folds away so the game gets the room; close the
+  window and the panel comes back as it was. The window closes by itself when you close the game, and it only shows
+  the run – it never changes anything.
 - **Joining a partner's new attempt no longer leaves souldew stuck (#69).** When you pressed “Join” while your game
   was open, souldew closed the game and started it again right away – then “Your game is still running” and the old
   “Run failed” notice piled up on top of each other, the new run never opened, and nothing seemed to react. Now the

@@ -57,7 +57,7 @@ export function blockedTypes(doc, rd, me, manifest) {
 
 /** Level cap + "type taken" chips – the rules you need while playing. */
 export function RunStrip({ mine, onRules }) {
-  const { doc, manifest, me, runData } = useApp();
+  const { doc, manifest, me, runData, readOnly } = useApp(); // (readOnly: the overview window's mirror – web/overview.mjs)
   const [restart, setRestart] = useState(false);
   if (!doc || !manifest || isTogether(manifest)) return null; // (Play together: no cap, no rules to watch)
   const st = doc.get('run:status', null);
@@ -67,7 +67,7 @@ export function RunStrip({ mine, onRules }) {
     return html`<section class=${`run-strip ended ${st.state}`}>
       <div class="rs-row"><${Icon} name=${st.state === 'won' ? 'heart' : 'grave'} size=${18} /><b class="grow">${label}</b></div>
       <p class="tiny muted rs-ended">${t('over.stoppedShort', 'Tracking is stopped.')}</p>
-      ${st.state !== 'won' && html`<button class="btn small primary" onClick=${() => setRestart(true)}><${Icon} name="reset" size=${14} />${t('over.again', 'New attempt …')}</button>`}
+      ${st.state !== 'won' && !readOnly && html`<button class="btn small primary" onClick=${() => setRestart(true)}><${Icon} name="reset" size=${14} />${t('over.again', 'New attempt …')}</button>`}
       ${restart && html`<${RestartModal} r=${manifest} rules=${doc.get('rules')} onClose=${() => setRestart(false)} />`}
     </section>`;
   }
@@ -94,7 +94,7 @@ export function RunStrip({ mine, onRules }) {
         ${top > 0 && html`<span class="cap-top">${t('cap.yourTop', 'yours: Lv {lv}', { lv: top })}</span>`}
       </div>` : !r.levelCaps ? html`<div class="cap"><span class="cap-k">${t('cap.off', 'No level caps')}</span></div>`
         : html`<span class="grow"></span>`}
-      <button class="btn small ghost rs-rules" onClick=${onRules} title=${t('session.rulesHint', 'Change the run rules without leaving the game')}><${Icon} name="scroll" size=${14} />${t('session.rules', 'Rules')}</button>
+      ${onRules && html`<button class="btn small ghost rs-rules" onClick=${onRules} title=${t('session.rulesHint', 'Change the run rules without leaving the game')}><${Icon} name="scroll" size=${14} />${t('session.rules', 'Rules')}</button>`}
     </div>
     ${hardOff && html`<p class="tiny muted rs-hard">${hardOff}</p>`}
     ${state === 'near' && top === cap && heldCap(doc, me) === cap ? html`<p class="rs-warn held">${t('cap.atHeld', 'At the cap – EXP is held until {boss}.', { boss: boss?.name || t('cap.nextBoss', 'the next boss') })}</p>`
@@ -135,15 +135,15 @@ export function hardCapWhy(why) {
  * Full Restore). Doc key `center:<slot>` = { [badge count]: visits } – a new badge starts a fresh count.
  */
 function CenterCounter({ limit }) {
-  const { doc, me } = useApp();
+  const { doc, me, readOnly } = useApp();
   const badges = live(doc, me)?.badges ?? 0;
   const all = doc.get(`center:${me}`, null) || {};
   const used = all[badges] || 0;
   const bump = (d) => doc.set(`center:${me}`, { ...all, [badges]: Math.max(0, used + d) });
   return html`<span class=${`rs-chip honour center ${used >= limit ? 'full' : ''}`} title=${t('session.centerHint', 'Pokémon Center visits since the last badge – count them yourself.')}>
     ${t('session.center', 'Center')} <b class="num">${used}/${limit}</b>
-    <button class="rs-step" onClick=${() => bump(-1)} disabled=${used === 0} aria-label=${t('session.centerLess', 'One visit less')}>−</button>
-    <button class="rs-step" onClick=${() => bump(1)} aria-label=${t('session.centerMore', 'Count a visit')}>+</button>
+    ${!readOnly && html`<button class="rs-step" onClick=${() => bump(-1)} disabled=${used === 0} aria-label=${t('session.centerLess', 'One visit less')}>−</button>
+    <button class="rs-step" onClick=${() => bump(1)} aria-label=${t('session.centerMore', 'Count a visit')}>+</button>`}
   </span>`;
 }
 

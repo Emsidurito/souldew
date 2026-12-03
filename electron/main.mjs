@@ -13,7 +13,7 @@ import { RENDERER_COOKIE } from '../server/lib/guard.mjs';
 import { randomBytes } from 'node:crypto';
 import { grantPicked } from '../server/lib/grants.mjs';
 import { chromiumSwitches, startDecision, crashDecision, gpuInfoSummary, safeGraphicsRequested, withoutSafeGraphics } from '../shared/gpu.mjs';
-import { sameOrigin, safeExternalUrl, subframeNavigationAllowed, permissionAllowed, isTrustedIpcSender, titleBarColors, initialWindowSize, signInUrl } from './guards.mjs';
+import { sameOrigin, safeExternalUrl, subframeNavigationAllowed, permissionAllowed, isTrustedIpcSender, titleBarColors, initialWindowSize, signInUrl, overviewNavigationAllowed, overviewPlacement, OVERVIEW_PATH, OVERVIEW_SIZE } from './guards.mjs';
 import { appLang, textsFor } from './texts.mjs';
 import { validUiScale, fitUiScale, windowChromeAt } from '../shared/uiscale.mjs';
 import { startMode, readPointer, writePointer, targetFor, planCopy, freeSpace, oldCopyInfo, removeOldCopy, forgetMovedAway, moveEntry, onFatDrive, largestFile, FAT_MAX, HEADROOM } from '../server/lib/datamove.mjs';
@@ -174,7 +174,10 @@ async function boot() {
   const rendererSecret = randomBytes(32).toString('base64url');
   // deferAccount: the saved sign-in (and with it the keychain) only once the window is open – never on the way to it
   const accountHelpers = { secureStore, openExternal: openSignIn, focus: focusWindow, packaged: app.isPackaged, rendererSecret, deferAccount: true };
-  const started = await startServer({ port: 47390, ...accountHelpers }).catch((e) => {
+  // (development only: SOULDEW_PORT runs a second copy beside the installed app without taking its port – and with it
+  // the origin its page storage belongs to)
+  const port = (!app.isPackaged && Number(process.env.SOULDEW_PORT)) || 47390;
+  const started = await startServer({ port, ...accountHelpers }).catch((e) => {
     if (e.code !== 'EADDRINUSE') throw e;
     return startServer({ port: 0, ...accountHelpers });
   });
@@ -354,6 +357,7 @@ function createWindow() {
   // in-game save asks first. The page reports that state with its texts in the UI language.
   win.webContents.on('did-navigate', () => {
     unsaved = null; // a reloaded page reports again once its game runs
+    overview?.close(); // (the page that fed it is gone)
   });
   win.on('close', (e) => {
     if (closeOk || !unsaved) return lastMomentFirst(e);
@@ -376,7 +380,95 @@ function createWindow() {
   });
   win.on('closed', () => {
     win = null;
+    overview?.close(); // (it lives only beside the app window – and the app quits once both are gone)
   });
+}
+
+// ---- the run overview in a window of its own (web/overview.html, web/lib/overview.mjs) -------------------------------
+// The dock's "Open in a window": team, place, battle helper, graveyard and rules in a window that can go to another
+// screen. Created here, on the app window's (trusted) request – the pages themselves still never open windows. It gets
+// its own preload with no IPC at all (electron/overview-preload.cjs) and stays on its one page; its live data comes
+// from the app window over a BroadcastChannel (same origin, same session), read-only. Its place and size are kept in
+// config.json (overviewBounds) and only used again while they are still on a connected screen.
+let overview = null;
+let overviewSave = null;
+function overviewBoundsNow() {
+  if (!overview || overview.isDestroyed()) return;
+  const b = overview.getNormalBounds(); // (not the maximized / fullscreen size)
+  patchConfig({ overviewBounds: { x: b.x, y: b.y, width: b.width, height: b.height } });
+}
+function openOverview() {
+  if (!win || !serverUrl) return false;
+  if (overview) {
+    if (overview.isMinimized()) overview.restore();
+    overview.showInactive(); // (to the front – the game keeps the keyboard)
+    overview.moveTop();
+    return true;
+  }
+  let displays = [];
+  try {
+    displays = screen.getAllDisplays().map((d) => d.workArea);
+  } catch {
+    // no display information – the system places it
+  }
+  const place = overviewPlacement(readConfig().overviewBounds, displays, win.getBounds());
+  overview = new BrowserWindow({
+    ...place,
+    minWidth: OVERVIEW_SIZE.minWidth,
+    minHeight: OVERVIEW_SIZE.minHeight,
+    title: 'souldew',
+    backgroundColor: '#1b1a1f',
+    // the system's own frame and title bar on every platform (Linux: the desktop's decorations), no menu bar
+    ...(MAC ? {} : { autoHideMenuBar: true }),
+    ...((!app.isPackaged && !MAC) || LINUX ? { icon: join(here, '..', 'build', 'icon.png') } : {}),
+    show: false,
+    webPreferences: {
+      preload: join(here, 'overview-preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      spellcheck: false,
+      navigateOnDragDrop: false,
+      backgroundThrottling: false, // (it follows the game while the app window has the focus)
+      zoomFactor: ui.applied, // the interface size (Chromium keeps the zoom per origin – it follows the app window's)
+    },
+  });
+  if (!MAC) overview.setMenu(null); // (Windows / Linux: the app menu's shortcuts belong to the app window)
+  const own = overview;
+  // it never opens anything – no windows, no other page, no other origin (subframes included)
+  own.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  own.webContents.on('will-navigate', (e) => {
+    if (!overviewNavigationAllowed(e.url, serverUrl)) e.preventDefault();
+  });
+  own.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame ? !overviewNavigationAllowed(e.url, serverUrl) : e.url !== 'about:blank') e.preventDefault();
+  });
+  own.webContents.on('will-redirect', (e) => {
+    if (!overviewNavigationAllowed(e.url, serverUrl)) e.preventDefault();
+  });
+  own.webContents.on('will-attach-webview', (e) => e.preventDefault());
+  own.once('ready-to-show', () => {
+    if (own.isDestroyed()) return;
+    own.showInactive(); // next to the game without taking the keyboard from it
+    send('overview', true);
+  });
+  const later = () => {
+    clearTimeout(overviewSave);
+    overviewSave = setTimeout(overviewBoundsNow, 800);
+  };
+  own.on('move', later);
+  own.on('resize', later);
+  own.on('close', () => {
+    clearTimeout(overviewSave);
+    overviewBoundsNow();
+  });
+  own.on('closed', () => {
+    if (overview === own) overview = null;
+    send('overview', false);
+  });
+  own.loadURL(new URL(OVERVIEW_PATH, serverUrl).href);
+  return true;
 }
 
 let unsaved = null; // { title, text, keep, quit } while the running game has unsaved in-game progress
@@ -582,6 +674,12 @@ handle('reveal', (e, path) => {
 });
 handle('open-external', (e, url) => openExternalSafe(url));
 handle('app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged, dataDir: app.getPath('userData'), platform: process.platform }));
+// the run overview window (openOverview above): open it / bring it forward, close it, is it open?
+handle('overview-open', () => openOverview());
+handle('overview-close', () => {
+  overview?.close();
+});
+handle('overview-state', () => !!overview);
 
 // ---- Settings › Games › Data folder (server/lib/datamove.mjs) ------------------------------------------------------------
 // The page asks what the folder is, picks a new place (the native dialog – the page never hands in a path), and confirms

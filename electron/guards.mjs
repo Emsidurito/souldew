@@ -109,3 +109,59 @@ export function initialWindowSize(workArea) {
   const height = Math.min(size.height, Math.floor(h));
   return { width, height, minWidth: Math.min(size.minWidth, width), minHeight: Math.min(size.minHeight, height) };
 }
+
+// ---- the run overview in a window of its own (electron/main.mjs openOverview, web/overview.html) ----------------------
+
+/** The one page the run overview window shows. */
+export const OVERVIEW_PATH = '/overview.html';
+
+/** Where the overview window may navigate (main frame, redirects): its own page on the app origin – nothing else. */
+export function overviewNavigationAllowed(url, appUrl) {
+  if (!sameOrigin(url, appUrl)) return false;
+  try {
+    return new URL(url).pathname === OVERVIEW_PATH;
+  } catch {
+    return false;
+  }
+}
+
+/** The overview window's usual size and the smallest it can be made. */
+export const OVERVIEW_SIZE = { width: 400, height: 760, minWidth: 320, minHeight: 360 };
+
+const int = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+function rectOf(r) {
+  const x = int(r?.x);
+  const y = int(r?.y);
+  const width = int(r?.width);
+  const height = int(r?.height);
+  return x !== null && y !== null && width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+const overlap = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
+
+/**
+ * Where the overview window opens. `saved`: its bounds from last time (config.json overviewBounds); `displays`: the
+ * work areas of the connected screens ([{ x, y, width, height }], screen.getAllDisplays()); `main`: the app window's
+ * bounds. The saved place while the window's title strip is still on one of the screens (enough of it to grab and drag
+ * it) – smaller if that screen is smaller now. Otherwise (first time, a screen unplugged since, nonsense in the config):
+ * right next to the app window on its screen when there is room, else at that screen's right edge, over the app window.
+ * Without any display information only the size ({ width, height }: the system places it).
+ */
+export function overviewPlacement(saved, displays, main) {
+  const areas = (Array.isArray(displays) ? displays : []).map(rectOf).filter(Boolean);
+  const { width: W, height: H, minWidth, minHeight } = OVERVIEW_SIZE;
+  const s = rectOf(saved);
+  if (s && s.width >= minWidth && s.height >= minHeight && s.width <= 16384 && s.height <= 16384) {
+    const on = areas.find((a) => overlap(s.x, s.x + s.width, a.x, a.x + a.width) >= 80 && overlap(s.y, s.y + 32, a.y, a.y + a.height) >= 24);
+    if (on) return { x: s.x, y: s.y, width: Math.min(s.width, on.width), height: Math.min(s.height, on.height) };
+  }
+  const m = rectOf(main);
+  const centre = m ? { x: m.x + m.width / 2, y: m.y + m.height / 2 } : null;
+  const a = (centre && areas.find((d) => centre.x >= d.x && centre.x < d.x + d.width && centre.y >= d.y && centre.y < d.y + d.height)) || areas[0];
+  if (!a) return { width: W, height: H };
+  const width = Math.min(W, a.width);
+  const height = Math.min(Math.max(m ? m.height : H, 480), H, a.height);
+  const gap = 8;
+  const x = m && m.x + m.width + gap + width <= a.x + a.width ? m.x + m.width + gap : a.x + a.width - width;
+  const y = m ? Math.min(Math.max(m.y, a.y), a.y + a.height - height) : a.y + Math.round((a.height - height) / 2);
+  return { x, y, width, height };
+}

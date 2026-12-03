@@ -4758,5 +4758,10 @@
   "ctr.failedSoftwareHint": "Vulkan no funciona con esta tarjeta gráfica o su controlador, y sin la tarjeta gráfica el juego se detuvo. Azahar, la app gratuita de emulación de 3DS, ejecuta los mismos juegos – con seguimiento en directo – y puede usar la tarjeta gráfica con OpenGL (en sus ajustes de gráficos). Puedes volver cuando quieras en Ajustes › Juegos.",
   "ctr.rendererSoftwareAzahar": "Vulkan no funciona con esta tarjeta gráfica o su controlador, así que el juego funciona ahora sin la tarjeta gráfica – muy lento en la mayoría de ordenadores, y puede detenerse. Para jugar bien, usa la app de Azahar para los juegos de 3DS (Ajustes › Juegos): ejecuta los mismos juegos con seguimiento en directo y puede usar la tarjeta gráfica con OpenGL.",
   "play.slowAzahar": "Juega a los juegos de 3DS con la app de Azahar (Ajustes › Juegos): ejecuta los mismos juegos con seguimiento en directo. Si Vulkan tampoco funciona allí, elige OpenGL en los ajustes de gráficos de Azahar.",
-  "play.slowWhySoftware": "Vulkan no funciona con esta tarjeta gráfica o su controlador, así que el reproductor 3DS de souldew dibuja el juego sin ella, solo con el procesador – eso es demasiado lento en la mayoría de ordenadores."
+  "play.slowWhySoftware": "Vulkan no funciona con esta tarjeta gráfica o su controlador, así que el reproductor 3DS de souldew dibuja el juego sin ella, solo con el procesador – eso es demasiado lento en la mayoría de ordenadores.",
+  "overview.ended": "El juego se ha cerrado.",
+  "overview.open": "Abrir en una ventana",
+  "overview.openHint": "Abrir este panel en su propia ventana – arrástrala a otra pantalla",
+  "overview.title": "Resumen de la partida",
+  "overview.waiting": "Esperando al juego …"
 }
