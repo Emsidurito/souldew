@@ -52,7 +52,7 @@
 //
 // Never commit ROMs, saves or the screenshots.
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, copyFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, copyFileSync, linkSync } from 'node:fs';
 import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -368,6 +368,86 @@ async function follow5({ world, hold, ev, emu, log, sleep, until, out, profiles,
   // 9. nothing failed on the way
   note('no overlay failed', st.every((x) => !x.failed && !x.mod?.failures && !x.mod?.gaveUp), { mod: st.map((x) => x.mod), failed: st.map((x) => x.failed) });
   writeFileSync(join(out, 'follow5.json'), JSON.stringify(res, null, 1));
+  return res;
+}
+
+/**
+ * --hgss5 (with --hgss <HeartGold/SoulSilver rom>, three players, the follow5 saves): A's and B's libraries have the
+ * game, C's hasn't. A's lead is made Pikachu, B's a shiny Charizard, C keeps its Tepig (#498: not in HGSS). On A's and
+ * B's pictures Pikachu and Charizard walk as HGSS's own sprites (B's in its shiny colours), facing where they walk;
+ * Tepig is an icon everywhere; on C's picture everything is an icon. A clip of A's picture: out/hgss-A.mp4.
+ */
+async function hgss5({ world, hold, ev, log, sleep, until, out, profiles, slots, shot, wins, gameRect }) {
+  const res = { steps: [], ok: true };
+  const note = (name, ok, data = {}) => {
+    res.steps.push({ name, ok: !!ok, ...data });
+    if (!ok) res.ok = false;
+    log('hgss5', ok ? 'OK  ' : 'FAIL', name, JSON.stringify(data));
+  };
+  const walk = async (i, d, k = 1) => {
+    for (let j = 0; j < k; j++) {
+      await hold(i, [d], 200);
+      await sleep(550);
+    }
+    await sleep(900);
+  };
+  const all = () => Promise.all(profiles.map((_, i) => world(i)));
+  const states = await until('the HGSS sprites looked for on every page', async () => {
+    const st = await all();
+    return st.every((s) => s?.hgss && !['waiting', 'loading'].includes(s.hgss.state)) && st;
+  }, 90000).catch(() => null);
+  note('HGSS found where the library has it (A, B), not where it hasn\'t (C)', states && states[0].hgss.state === 'ready' && states[1].hgss.state === 'ready' && states[2].hgss.state === 'none', { hgss: (states || []).map((s) => s?.hgss) });
+  await until('leads', async () => (await all()).every((s) => s?.lead), 120000).catch(() => null);
+  await ev(0, '(window.__slWorld.update({ lead: { species: 25, shiny: false, form: 0 } }), true)');
+  await ev(1, '(window.__slWorld.update({ lead: { species: 6, shiny: true, form: 0 } }), true)');
+  // spread out as in follow5: B two left, C two up and one left, A one up
+  await walk(1, 'left', 2);
+  await walk(2, 'up', 2);
+  await walk(2, 'left', 1);
+  await walk(0, 'up', 1);
+  await sleep(2500);
+  const kinds = (s) => Object.fromEntries(Object.entries(s?.followers || {}).map(([k, v]) => [k, `${v.kind}:${v.species}${v.shiny ? '*' : ''}`]));
+  let st = await all();
+  const want = { [slots[0]]: 'hgss:25', [slots[1]]: 'hgss:6*', [slots[2]]: 'icon:498' };
+  for (const i of [0, 1]) note(`page ${i}: Pikachu and Charizard as HGSS's sprites (Charizard shiny), Tepig an icon`, Object.keys(want).every((k) => kinds(st[i])[k] === want[k]) && Object.keys(kinds(st[i])).length === 3, { got: kinds(st[i]) });
+  note('page 2 (no HGSS): every follower an icon', Object.values(st[2]?.followers || {}).length === 3 && Object.values(st[2].followers).every((v) => v.kind === 'icon'), { got: kinds(st[2]) });
+  for (const [i] of profiles.entries()) await shot('h5-1-spread', i, true);
+  // A walks: its Pikachu faces the way it walks (left: west, up: north) – and B's Charizard on A's picture
+  const DIRN = { 1: 'S', 2: 'N', 3: 'W', 4: 'E' };
+  await walk(0, 'left', 2);
+  await sleep(600);
+  st = await all();
+  note('A walked left: Pikachu faces west', DIRN[st[0].followers?.[slots[0]]?.facing] === 'W', { f: st[0].followers?.[slots[0]] });
+  await walk(0, 'down', 1);
+  await sleep(600);
+  st = await all();
+  note('A walked down: Pikachu faces south', DIRN[st[0].followers?.[slots[0]]?.facing] === 'S', { f: st[0].followers?.[slots[0]] });
+  await shot('h5-2-walked', 0, true);
+  await shot('h5-2-walked', 1, true);
+  // a clip of A's picture while A walks a square
+  const dir = join(out, 'hgss-frames');
+  mkdirSync(dir, { recursive: true });
+  let rec = true;
+  let n = 0;
+  const r = await gameRect(0);
+  const top = { ...r, height: Math.round(r.height / 2) };
+  const t0 = Date.now();
+  const recording = (async () => {
+    while (rec) {
+      writeFileSync(join(dir, `f${String(n++).padStart(4, '0')}.png`), (await wins[0].webContents.capturePage(top)).toPNG());
+      await sleep(25);
+    }
+  })();
+  for (const d of ['right', 'right', 'up', 'up', 'left', 'left', 'down', 'down']) await walk(0, d, 1);
+  await sleep(800);
+  rec = false;
+  await recording;
+  const secs = (Date.now() - t0) / 1000;
+  await new Promise((done) => spawn('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(Math.max(1, Math.round(n / secs))), '-i', join(dir, 'f%04d.png'), '-vf', 'scale=iw*2:ih*2:flags=neighbor', '-pix_fmt', 'yuv420p', '-an', join(out, 'hgss-A.mp4')]).on('exit', done).on('error', done));
+  log('hgss5 clip', n, 'frames in', secs.toFixed(1), 's');
+  st = await all();
+  note('no overlay failed', st.every((x) => !x.failed && !x.mod?.failures && !x.mod?.gaveUp), { mod: st.map((x) => x.mod) });
+  writeFileSync(join(out, 'hgss5.json'), JSON.stringify(res, null, 1));
   return res;
 }
 
@@ -1314,6 +1394,15 @@ async function main() {
     mkdirSync(lib, { recursive: true });
     const romFile = opt(`rom${i + 1}`) || opt('rom');
     copyFileSync(romFile, join(lib, basename(romFile)));
+    // (--hgss <rom>: HeartGold/SoulSilver in A's and B's libraries – their followers walk like HGSS's; C has none)
+    if (opt('hgss') && i < 2) {
+      const dest = join(lib, basename(opt('hgss')));
+      try {
+        linkSync(resolve(opt('hgss')), dest);
+      } catch {
+        copyFileSync(opt('hgss'), dest);
+      }
+    }
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ onboarded: true, lang: opt('lang', 'en'), playerName: name, libraryFolders: [lib], bootAnimation: false, sounds: false, nativeCore: !(id === 'A' && args.includes('--browser')), nativeEngine: args.includes('--engine'), ...(opt('look') ? { gbLook: opt('look') } : {}) }));
     const p = spawn(process.execPath, [join(root, 'server', 'index.mjs')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', SLS_DATA_DIR: dir, PORT: String(port), NO_OPEN: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     p.stderr.on('data', (d) => process.stderr.write(`[${id}] ${d}`));
@@ -1565,7 +1654,7 @@ async function main() {
       return;
     }
     if (args.includes('--clip')) {
-      await clip({ world, shot, log, sleep, out, wins, gameRect, ds: isDs ? ds : null, hold });
+      await clip({ world, shot, log, sleep, out, wins, gameRect, ds: isDs && st[0]?.gen !== 5 ? ds : null, hold });
       finish(0);
       return;
     }
@@ -1627,6 +1716,11 @@ async function main() {
       writeFileSync(join(out, 'menus.json'), JSON.stringify(res, null, 1));
       log('menus', JSON.stringify(res));
       finish(ok ? 0 : 1);
+      return;
+    }
+    if (args.includes('--hgss5')) {
+      const r = await hgss5({ world, hold, ev, log, sleep, until, out, profiles, slots: SLOTS, shot, wins, gameRect });
+      finish(r.ok ? 0 : 1);
       return;
     }
     if (args.includes('--follow5')) {

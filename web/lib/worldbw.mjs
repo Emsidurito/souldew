@@ -2,7 +2,8 @@
 // overlay (Platinum, HeartGold) with Black 2's reads (shared/worldbw.mjs) – the partners in the 3D field with their own
 // overworld sprites from this computer's ROM, stood on the field with the game's own camera, scaled with the distance
 // like the game's billboards, with their names, the emotes, the A menu and rock-paper-scissors (web/lib/worldui.mjs).
-// Nothing is written into the game. No followers (Black 2 has no overworld Pokémon of its own to draw them with).
+// Nothing is written into the game. The Pokémon following the players: HeartGold/SoulSilver's own walking ones when
+// this computer's souldew library has either game (loadHgssFollowers), else Black 2's party icons.
 //
 // Started by web/lib/worldds.mjs startDs for a Gen 5 game. Anything going wrong here – at the start or with any picture
 // – turns the overlay off (`fail`): the game runs on as without it, and `supervise` starts it again a few seconds later
@@ -10,7 +11,7 @@
 // and debug().mod) for a bug report.
 import { Track, unpackState, Follower, followerHidden, DIR, chainReaders, rangeReader, APress, PictureClock, pixelSnapper, StepGate } from '/shared/world.mjs';
 import { edgeArrow } from '/shared/together.mjs';
-import { measureTint, depthAt, parseDepth, depthMask, depthRects, depthPixel, dsFacedPartner, DS_SCREEN } from '/shared/worldds.mjs';
+import { measureTint, depthAt, parseDepth, depthMask, depthRects, depthPixel, dsFacedPartner, DS_SCREEN, dsFollowerFrame, dsWorldTable, findFollowerTable, parseBtx, btxTexture } from '/shared/worldds.mjs';
 import {
   bwWorldTable, bwPointers, bwWatchRanges, bwReadFrame, BwDisplayed as Displayed, billboard, project, bwPlayer, bwDrawable, bwMapKey,
   bwAvatarSheets, bwAvatarFrame, bwDirFrames, bwZoneKeys, bwRestartDelay, bwInMenuScreen, bwMonIcon, BW_HEALTHY_MS, BW_TILE as DS_TILE,
@@ -30,9 +31,7 @@ const RETRO_A = 1 << 8; // libretro joypad bit of A (nativeplayer's input)
 const DEPTH_MARGIN = 1;
 const SPARKLE = ['..#..', '..#..', '##o##', '..#..', '..#..'];
 const none = (extra = {}) => ({ t: null, setConfig() {}, partner() {}, gone() {}, emote() {}, onWatched() {}, input() {}, debug: () => ({ supported: false, ...extra }), stop() {} });
-const dsFollowerFrame = () => 0; // (no overworld Pokémon of the game's own: the party icons follow – bwMonIcon)
 const dsMonIcon = (files, _pals, species) => bwMonIcon(files, species);
-const btxSheet = () => null;
 
 /**
  * The Black 2 overlay, or a stand-in that does nothing: `entry` the game's addresses.json entry, `rom` the ROM startDs
@@ -50,7 +49,80 @@ export async function startBw(host, cfg, { entry, rom, code }) {
   const ib = entry.inBattle;
   const hexN = (v) => (typeof v === 'string' ? parseInt(v, 16) : Number(v));
   if (ib?.addr && Array.isArray(ib.inBattleValues)) t.inBattle = { addr: hexN(ib.addr), values: ib.inBattleValues.map(hexN) };
+  // HeartGold/SoulSilver's walking Pokémon (#1–493), when this computer's library has either game – a moment after the
+  // start (Black 2's own ROM was just read); until then, and for every other Pokémon, the party icons
+  gfx.hgss = { state: 'waiting' };
+  setTimeout(() => {
+    gfx.hgss = { state: 'loading' };
+    loadHgssFollowers()
+      .then((ow) => {
+        gfx.overworld = ow;
+        gfx.hgss = ow ? { state: 'ready', code: ow.code } : { state: 'none' };
+      })
+      .catch((e) => {
+        console.warn('shared world (Gen 5): HeartGold/SoulSilver followers', e);
+        gfx.hgss = { state: 'failed', error: String(e?.message || e).slice(0, 200) };
+      });
+  }, 3000);
   return supervise(host, t, gfx);
+}
+
+/**
+ * HeartGold/SoulSilver's own walking Pokémon from a copy of either game in this computer's souldew library (any
+ * language: the table is found by its shape – shared/worldds.mjs findFollowerTable): { kind: 'overworld', code, lut,
+ * files } – the follower archive's members (about 3 MB; the ROM itself isn't kept), null without such a game.
+ */
+async function loadHgssFollowers() {
+  const lib = await fetch('/api/library').then((r) => (r.ok ? r.json() : null));
+  const game = (lib?.roms || []).find((r) => r?.system === 'nds' && /^IP[KG][A-Z]$/.test(r.code || '') && !r.hackId);
+  if (!game) return null;
+  const buf = await fetch(`/api/library/rom?id=${encodeURIComponent(game.id)}`).then((r) => (r.ok ? r.arrayBuffer() : null));
+  if (!buf) return null;
+  const rom = new Uint8Array(buf);
+  const code = String.fromCharCode(...rom.subarray(0x0c, 0x10));
+  const [{ findEntry }, addresses, { listNdsFiles, parseNarc, ndsArm9 }] = await Promise.all([
+    import('/shared/live/parse.mjs'),
+    fetch('/shared/data/addresses.json').then((r) => r.json()),
+    import('/shared/nds.mjs'),
+  ]);
+  const entry = findEntry(addresses, { platform: 'nds', code });
+  const ht = entry && !entry.scanOnly ? dsWorldTable(entry) : null;
+  if (ht?.followers !== 'overworld') return null;
+  const f = listNdsFiles(rom).find((x) => x.path === ht.mmodel);
+  if (!f) return null;
+  const mm = parseNarc(rom.subarray(f.start, f.end));
+  const arm9 = ndsArm9(rom).bytes;
+  const at = findFollowerTable(arm9);
+  if (at < 0) return null;
+  const lut = new Uint16Array(494);
+  for (let i = 0; i < 494; i++) lut[i] = arm9[at + i * 2] | (arm9[at + i * 2 + 1] << 8);
+  const base = mm.length - (lut[493] + 18);
+  if (base < 0) return null;
+  return { kind: 'overworld', code, lut, files: mm.slice(base).map((m) => m.slice()) };
+}
+
+/**
+ * One of HeartGold/SoulSilver's walking Pokémon as a sheet (eight frames: two per direction, north, south, west, east –
+ * dsFollowerFrame), in its normal colours or – the texture's second palette – its shiny ones.
+ */
+function hgssSheet(b, shiny) {
+  const btx = parseBtx(b);
+  if (!btx?.textures.length) return null;
+  const pal = (shiny && btx.palettes[1]) || btx.palettes[0];
+  const order = [...btx.textures].sort((p, q) => (Number(p.name.split('.').pop()) || 0) - (Number(q.name.split('.').pop()) || 0));
+  const frames = order.map((tex) => ({ rgba: btxTexture(btx, tex, pal), w: tex.w, h: tex.h }));
+  if (frames.length < 8 || frames.some((f) => !f.rgba)) return null;
+  const { w, h } = frames[0];
+  let top = h;
+  for (const f of frames) {
+    for (let i = 3; i < f.rgba.length; i += 4) {
+      if (f.rgba[i]) {
+        top = Math.min(top, Math.floor((i >> 2) / f.w));
+        break;
+      }
+    }
+  }
+  return { kind: 'overworld', w, h, frames, top, shiny: !!shiny };
 }
 
 const FAIL_KEY = 'sl-mod-gen5-failures';
@@ -283,18 +355,27 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
     const k = gfx.avatars[kind]?.[gender ? 1 : 0] ? kind : 'walk';
     return gfx.avatars[k]?.[gender ? 1 : 0] || gfx.avatars.walk[0];
   };
-  /** The follower's picture for a lead { species, shiny, form }: HGSS's own overworld Pokémon, else the party icon. */
+  /**
+   * The follower's picture for a lead { species, shiny, form }: HeartGold/SoulSilver's walking Pokémon (#1–493, shiny in
+   * its shiny colours) once loadHgssFollowers found the game in the library, else Black 2's party icon.
+   */
   const followerFor = (lead) => {
-    const f = gfx.followers;
-    if (!lead || !f) return null;
-    if (!folSheets.has(lead.species)) {
+    if (!lead || !(lead.species > 0)) return null;
+    const ow = gfx.overworld;
+    const key = `${ow ? 'o' : 'i'}:${lead.species}:${lead.shiny ? 1 : 0}`;
+    if (!folSheets.has(key)) {
       let s = null;
-      if (f.kind === 'overworld') {
-        const b = lead.species > 0 && lead.species <= 493 ? f.files[f.lut[lead.species]] : null;
-        s = b ? btxSheet(b) : null;
-        if (s) s.kind = 'overworld';
-      } else {
-        // (an icon that can't be decoded: that Pokémon doesn't follow – everything else goes on)
+      // (a sprite that can't be decoded: that Pokémon gets its icon, or doesn't follow – everything else goes on)
+      if (ow && lead.species <= 493) {
+        try {
+          const b = ow.files[ow.lut[lead.species]];
+          s = b ? hgssSheet(b, !!lead.shiny) : null;
+        } catch {
+          s = null;
+        }
+      }
+      const f = gfx.followers;
+      if (!s && f) {
         let ic = null;
         try {
           ic = dsMonIcon(f.files, f.pals, lead.species);
@@ -303,9 +384,9 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
         }
         if (ic) s = { kind: 'icon', w: 32, h: 32, frames: ic.frames.map((rgba) => ({ rgba, w: 32, h: 32 })), top: ic.top, bottom: ic.bottom, left: ic.left, right: ic.right };
       }
-      folSheets.set(lead.species, s);
+      folSheets.set(key, s);
     }
-    return folSheets.get(lead.species);
+    return folSheets.get(key);
   };
 
   // ---- reading the game -------------------------------------------------------------------------------------------
@@ -423,7 +504,7 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
       followTrail(slot, s0, !!s0 && !s0.hidden && s0.fam === t.fam && s0.map === key);
     }
     const ownOn = cfg.follow && cfg.lead && t.followers !== 'overworld' && me && !followerHidden(me) && bwDrawable(shown);
-    const own = ownOn ? ownFollower.update(`L${key}`, me.x, me.y, me.facing) : null;
+    const own = ownOn ? faced(ownFollower, ownFollower.update(`L${key}`, me.x, me.y, me.facing), me.facing) : null;
     if (!own) ownFollower.trail = [];
     shownAt.clear();
     drawnDebug = {};
@@ -674,13 +755,13 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
     } else if (sheet.kind === 'overworld') {
       const i = dsFollowerFrame(sheet, sp.f.facing ?? DIR.S, sp.f.moving, sp.f.dist ?? 0);
       img = canvasOf(sheet.frames[i].rgba, sheet.w, sheet.h);
-      drawnDebug[`f:${sp.slot}`] = { x: Math.round(bb.x), y: Math.round(bb.y), species: sp.lead?.species, frame: i, w: [sp.at[0], sp.at[2]] };
+      drawnDebug[`f:${sp.slot}`] = { x: Math.round(bb.x), y: Math.round(bb.y), species: sp.lead?.species, frame: i, w: [sp.at[0], sp.at[2]], kind: 'hgss', facing: sp.f.facing ?? null, ...(sheet.shiny ? { shiny: true } : {}) };
     } else {
       // a party icon: two frames, it looks left – mirrored walking right; stands on the tile like a sprite
       const fr = sp.f.frame & 1;
       img = canvasOf(sheet.frames[fr].rgba, 32, 32);
       flip = sp.f.flip;
-      drawnDebug[`f:${sp.slot}`] = { x: Math.round(bb.x), y: Math.round(bb.y), species: sp.lead?.species, frame: fr, w: [sp.at[0], sp.at[2]], ...(sp.lead?.shiny ? { shiny: true } : {}) };
+      drawnDebug[`f:${sp.slot}`] = { x: Math.round(bb.x), y: Math.round(bb.y), species: sp.lead?.species, frame: fr, w: [sp.at[0], sp.at[2]], kind: 'icon', ...(sp.lead?.shiny ? { shiny: true } : {}) };
     }
     // (scale 1 – the interiors and most of the outdoors near the player: whole pixels, crisp like the game's own)
     const k = bb.k;
@@ -734,14 +815,17 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
       return;
     }
     if (!f) followers.set(slot, (f = new Follower()));
-    const r = f.update(s.map, s.x, s.y, s.facing);
-    // (the overworld Pokémon face where they walk: from the trail's last stretch, else their player's way)
+    f.last = faced(f, f.update(s.map, s.x, s.y, s.facing), s.facing);
+  }
+
+  /** A follower's step with the way it faces (HeartGold/SoulSilver's Pokémon look where they walk: the trail's last
+   *  stretch, else their player's way) and how far it walked (their step frames). */
+  function faced(f, r, facing) {
     const tr = f.trail;
     const a = tr[tr.length - 2];
     const b = tr[tr.length - 1];
-    let facing = s.facing;
     if (a && b && (a.x !== b.x || a.y !== b.y)) facing = Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? (b.x > a.x ? DIR.E : DIR.W) : b.y > a.y ? DIR.S : DIR.N;
-    f.last = { ...r, facing, dist: f.dist };
+    return { ...r, facing, dist: f.dist };
   }
 
   // ---- the local player for the partners ------------------------------------------------------------------------------
@@ -917,7 +1001,7 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
         supported: true, game: t.id, gen: 5, enabled: cfg.enabled, follow: cfg.follow, lead: cfg.lead, drawable: bwDrawable(shown), perFrame: !!watched?.bytes,
         local: me, ownFollower: latest?.follow?.active ? { tx: latest.follow.x >> 4, ty: latest.follow.z >> 4 } : null, shownLocal: bwPlayer(t, shown), map: latest ? bwMapKey(latest) : null, field: latest ? { field: latest.field, task: latest.task, running: latest.running, status: latest.status, rail: latest.rail, fc: latest.fc } : null, failed,
         awayLog, lastA, aPress: { held: aPress.held, at: aPress.at, direct: aPress.direct }, ptr, watching: watched ? { ranges: watched.ranges.length, total: watched.total, bytes: !!watched.bytes } : null,
-        followerKind: gfx.followers?.kind || null, drawn: drawnDebug, tint, tintErr, ...ui.debug(),
+        followerKind: gfx.followers?.kind || null, hgss: gfx.hgss || null, drawn: drawnDebug, tint, tintErr, ...ui.debug(),
         depth: depthNow ? { wbuffer: depthNow.wbuffer, rects: depthNow.rects.map((r) => [r.x, r.y, r.w, r.h]), hidden: depthCost.hidden, msPerPicture: depthCost.n ? Math.round((depthCost.ms / depthCost.n) * 1000) / 1000 : null } : null,
         together: tgDrawn,
         followers: Object.fromEntries(Object.entries(drawnDebug).filter(([k]) => k.startsWith('f:')).map(([k, v]) => [k.slice(2), v])),

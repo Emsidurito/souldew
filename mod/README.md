@@ -32,6 +32,12 @@ del mismo.
 **El primer Pokémon del equipo os sigue** (el primero que puede combatir), a ti y a tus compañeros, una casilla por
 detrás. Se quita con «Show my Pokémon following me» (solo en tu pantalla: los demás lo siguen viendo).
 
+**Opcional – que anden como en HeartGold/SoulSilver:** añade tu ROM de **HeartGold o SoulSilver** a la biblioteca de
+souldew (como cualquier juego; no hace falta jugarlo). Entonces los Pokémon que ya existían en HGSS (nº 1–493) os
+siguen con sus propios sprites de HGSS: andando en las cuatro direcciones y, si son shiny, con sus colores shiny. Los
+de Teselia (494–649) siguen con su icono del equipo. Cada uno ve lo que tiene en su biblioteca: quien no la añada ve
+iconos.
+
 **Incursiones en modo jefe:** al empezar una incursión, la casilla «Boss mode» viene marcada si todos tenéis el mod y
 jugáis a Negro 2. El Pokémon del entrenador tiene una barra de PS por jugador (con tres, el triple), cada golpe de
 cualquiera baja la de todos, y los tres juegos esperan en el menú a que todos hayáis elegido: el rival os ataca a todos
@@ -40,9 +46,10 @@ souldew tal cual.
 
 Límites de esta versión:
 - Blanco 2 todavía no (nadie lo ha probado con el mod).
-- El Pokémon que os sigue es su icono del equipo (Negro 2 no tiene Pokémon andando por el mapa). Los iconos de Negro 2
-  no cambian de color con los shiny: un shiny lleva un destello que brilla cada pocos segundos. Surfeando no se ve
-  (como en HGSS), y durante las escenas de la historia no se dibuja nada del mod.
+- El Pokémon que os sigue es su icono del equipo (Negro 2 no tiene Pokémon andando por el mapa), salvo con HGSS en la
+  biblioteca (arriba). Los iconos de Negro 2 no cambian de color con los shiny: un shiny lleva un destello que brilla
+  cada pocos segundos. Las formas alternativas (Deerling en verano, Shellos del este…) salen con su forma normal.
+  Surfeando no se ve (como en HGSS), y durante las escenas de la historia no se dibuja nada del mod.
 - En los puentes y caminos curvos de Negro 2 (donde el personaje no va por casillas), el compañero que esté ahí no se
   dibuja hasta que sale.
 - Un compañero detrás de un edificio o un árbol se ve por encima en vez de quedar tapado: el emulador de DS que souldew
