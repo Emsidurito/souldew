@@ -14,6 +14,8 @@ import { detectLayout, resolveHotkeys, accelerator } from './lib/controls.mjs';
 import { applySnapshot, applyTogether, isTogether, runSection, runStateId, togetherGames, announceGame, snapshotFromSave, players as getPlayers, areaName, feedText, othersOf, slotsOf, runMode, checks, loadLocationTables, genOfRun, wipedSlot, failRun, logLinkTrade, logLinkBattle, rules as getRules, lives as getLives, livesFor, settleLives, revealHeld, startRules, HELD_PREFIX } from './lib/run.mjs';
 import { attachRps } from './lib/worldrps.mjs';
 import { inviteBlock, BLOCK_CODE } from '/shared/playtogether.mjs';
+import { hardCapOn } from '/shared/rules.mjs';
+import { hardCapRomWhy } from '/shared/live/hardcap.mjs';
 import { RpsCards } from './views/rps.mjs';
 import { attachRaid, detachRaid, raidFor, raidRules } from './lib/raid.mjs';
 import { RaidCards } from './views/raid.mjs';
@@ -21,7 +23,7 @@ import { attachTogether } from './lib/together.mjs';
 import { TogetherCards } from './views/together.mjs';
 import { sessionsIn, outcomeOf, recordResult } from './lib/wager.mjs';
 import { play } from './lib/sound.mjs';
-import { Ctx, Toasts, Led, Modal } from './lib/ui.mjs';
+import { Ctx, Toasts, Led, Modal, DialogBoundary } from './lib/ui.mjs';
 import { groupArrowKeys } from './lib/a11y.mjs';
 import { startPadNav } from './lib/padnav.mjs';
 import { leaveHeld } from './lib/leaveguard.mjs';
@@ -472,6 +474,9 @@ function App() {
   const startSession = useCallback((target) => setSession({ target, at: Date.now() }), []);
   const endSession = useCallback(() => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    // (right away, not at the next render: whatever runs right after a close – a run switch – must not find the game
+    // still running and ask "Your game is still running" about the game that was just closed – #69)
+    sessionRef.current = null;
     setSession(null);
   }, []);
   // Closing from the UI: asks first when there is progress since the last in-game save.
@@ -731,6 +736,21 @@ function App() {
     return runDoc.subscribe((keys) => keys.includes('run:restart') && check());
   }, [runDoc, me, status?.runs?.length]);
 
+  // The offer closed (joined, "Later", ×): it isn't offered again in this session – and the "run is over" notice it
+  // stood in for stays closed too: the offer already said what's next, a second dialog right after would only be in the
+  // way (#69). "New attempt …" on the board brings the offer back.
+  const closeRestartOffer = useCallback(() => {
+    setRestartOffer((o) => {
+      try {
+        if (o?.id) sessionStorage.setItem(`sl-restart-seen-${o.id}`, '1');
+      } catch {
+        // storage blocked
+      }
+      return null;
+    });
+    setRunOver(null);
+  }, []);
+
   // "New attempt" pressed in a run another player already started over (views/restart.mjs): their offer, even when
   // it was put off with "Later" before. offer.slot: our slot in that old run (it may not be the open one).
   const offerRestart = useCallback((offer) => {
@@ -929,6 +949,7 @@ function App() {
     const lp = new LinkSessions({
       sync: link, runId: manifest.id, me, emu: nativeEmu, ownGame,
       rules: () => getRules(doc, manifest),
+      hardCap: () => !isTogether(manifest) && hardCapOn(getRules(doc, manifest)) && !hardCapRomWhy(manifest), // (the hard level cap: our seat is held)
       // Play together: every player has a game of their own – which of them can link (shared/playtogether.mjs)
       block: (slots, kind) => {
         if (!isTogether(manifest)) return null;
@@ -950,7 +971,7 @@ function App() {
         lp.partyFirst = lp.partyLast = null; // the teams the link session shows first and last (the trade's log entry)
         const out = manifest.outputs?.[me];
         if (!out) return;
-        const link = { id: st.id, seats: st.seats, kind: st.kind, delay: st.delay, model: st.models?.[me] || null };
+        const link = { id: st.id, seats: st.seats, kind: st.kind, delay: st.delay, model: st.models?.[me] || null, levelCap: st.levelCap || null };
         const cur = sessionRef.current;
         if (st.seamless && cur?.target?.runId === manifest.id) { // the running game went into the session: same player, same picture
           cur.target.link = link; // (the play view's save writer reads target.link as it goes)
@@ -1261,9 +1282,12 @@ function App() {
     ${manifest && linkPlay && !playFold && html`<${LinkBar} />`}
     <${Toasts} toasts=${toasts} dismiss=${(id) => setToasts((ts) => ts.filter((x) => x.id !== id))} />
     <${TrophyToasts} items=${trophyToasts} navigate=${navigate} dismiss=${(key) => setTrophyToasts((ts) => ts.filter((x) => x.key !== key))} />
-    <${DeathAlert} alert=${runOver ? null : deathAlert} onClose=${() => setDeathAlert(null)} />
-    <${RunOverNotice} status=${restartOffer ? null : runOver} onClose=${() => setRunOver(null)} />
-    <${RestartOffer} offer=${restartOffer} onClose=${() => { try { sessionStorage.setItem(`sl-restart-seen-${restartOffer?.id}`, '1'); } catch {} setRestartOffer(null); }} />
+    <${DialogBoundary} id=${deathAlert ? `${deathAlert.area}:${deathAlert.by}` : ''} onError=${() => setDeathAlert(null)} toast=${toast}>
+      <${DeathAlert} alert=${runOver ? null : deathAlert} onClose=${() => setDeathAlert(null)} /><//>
+    <${DialogBoundary} id=${runOver?.at || ''} onError=${() => setRunOver(null)} toast=${toast}>
+      <${RunOverNotice} status=${restartOffer ? null : runOver} onClose=${() => setRunOver(null)} /><//>
+    <${DialogBoundary} id=${restartOffer?.id || ''} onError=${closeRestartOffer} toast=${toast}>
+      <${RestartOffer} offer=${restartOffer} onClose=${closeRestartOffer} /><//>
   <//>`;
 }
 

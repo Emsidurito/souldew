@@ -611,6 +611,7 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
   const [patchId, setPatchId] = useState(() => (from ? (from.patch ? (patchesFor(rom).find((p) => p.sha1 && p.sha1 === from.patch.sha1) || preferredPatch(rom))?.id || null : null)
     : (picked && patchesFor(rom).some((p) => p.id === picked.id) ? picked.id : preferredPatch(rom)?.id || null)));
   const [inspect, setInspect] = useState(null);
+  const [recheck, setRecheck] = useState(0); // "Check again" (a check that ran out of time or memory – #78)
   const [randomize, setRandomize] = useState(from ? from.randomizer?.enabled !== false : true);
   const oldValues = from?.randomizer?.values && Object.keys(from.randomizer.values).length ? from.randomizer.values : null;
   // (the old run's generation: options of other generations – Gen 7's totems – don't decide which preset it was)
@@ -660,14 +661,25 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
     setInspect(null);
     setError(null); // an error of the previous pick (e.g. a patch that didn't fit) doesn't apply to this one
     api.post('/api/rom/inspect', { romId: rom.id, patchId }).then((r) => {
-      // diagnostics: the game the randomizer's trial run stopped on, and where (a report then names the data it choked on)
-      // – the patch by what it is (its hack, its checksum), never by its id: a library id is the file's absolute path
-      if (r?.reason === 'randoCrash') diag('rando', { game: rom.gameId || null, code: rom.code || null, hack: rom.hackId || null, patch: patchDiag(patchesFor(rom).find((p) => p.id === patchId)), what: r.what || null, trace: r.trace || null });
+      // diagnostics: why this game can't be randomized (#78 – one message stood for several causes): the check ran out of
+      // time or memory, the randomizer couldn't read the game, or its trial run stopped (on what, and where – a report
+      // then names the data it choked on); and when the shiny check wasn't found. The patch by what it is (its hack, its
+      // checksum), never by its id: a library id is the file's absolute path
+      const i = r?.info;
+      const shinyOff = r?.shiny?.ok === false && ['code', 'hack'].includes(r.shiny.reason);
+      if (i?.unsupported || shinyOff) {
+        diag('rando', { type: 'inspect', game: rom.gameId || null, code: rom.code || null, romCode: i?.romCode || null, hack: rom.hackId || null,
+          patch: patchDiag(patchesFor(rom).find((p) => p.id === patchId)), reason: i?.unsupported ? i.reason || null : null, missingTool: i?.missingTool || null,
+          what: i?.what || null, trace: i?.trace || null, shiny: shinyOff ? r.shiny.reason : null });
+      }
       if (!off) setInspect(r);
     })
-      .catch((e) => { if (!off) { setInspect({ failed: true, info: { unsupported: true } }); setError(e.message); } });
+      .catch((e) => {
+        diag('rando', { type: 'inspect', game: rom.gameId || null, code: rom.code || null, patch: patchDiag(patchesFor(rom).find((p) => p.id === patchId)), failed: String(e.code || e.message || e).slice(0, 200) });
+        if (!off) { setInspect({ failed: true, info: { unsupported: true } }); setError(e.message); }
+      });
     return () => { off = true; };
-  }, [rom?.id, patchId]);
+  }, [rom?.id, patchId, recheck]);
 
   useEffect(() => {
     let off = false;
@@ -831,6 +843,9 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
         : inspect.failed ? t('new.checkFailed', 'This combination of game and ROM hack doesn’t work – see the message above.')
         // (a hack with a randomizer of its own – Pokémon Quetzal: its new-game options)
         : hackNoUpr && hack?.ownRandomizer ? t('new.ownRandomizer', 'souldew can’t randomize {hack} – but the hack has a randomizer of its own: switch it on in the game’s options when you start a new game.', { hack: hack.name })
+        // (a hack the randomizer doesn't know – Boundless Black 2, Unbound …: said by its name, before anything about Java)
+        : hackNoUpr ? (solo ? t('new.hackNoRandoSolo', '{hack} can’t be randomized – souldew’s randomizer only knows the original games’ data. You can still play the Nuzlocke without it.', { hack: hack.name })
+          : t('new.hackNoRando', '{hack} can’t be randomized – souldew’s randomizer only knows the original games’ data. You can still play a regular SoulLink.', { hack: hack.name }))
         : inspect.info?.missingTool === 'javaCrash' ? javaCrashText(solo ? t('new.javaCrashSolo', 'You can still play the Nuzlocke without the randomizer.') : t('new.javaCrashLink', 'You can still play a regular SoulLink.'))
         : inspect.info?.missingTool === 'java' ? (solo ? t('new.noJavaSolo', 'Java wasn’t found, so the randomizer can’t run. Install Java (e.g. Temurin 21 from adoptium.net) and restart the app – or play the Nuzlocke without the randomizer.')
           : t('new.noJava', 'Java wasn’t found, so the randomizer can’t run. Install Java (e.g. Temurin 21 from adoptium.net) and restart the app – or play a regular SoulLink.'))
@@ -840,9 +855,16 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
         : inspect.info?.reason === 'compressed' ? t('new.ctrCompressed', 'Compressed 3DS files (.zcci, .zcxi) can’t be randomized – add the uncompressed game file (.3ds, .cci or .cxi).')
         : inspect.info?.reason === 'randoCrash' ? (solo ? t('new.randoCrashSolo', 'The randomizer can’t build this game – its data isn’t where the randomizer expects it, as in some ROM hacks and releases. You can still play the Nuzlocke without the randomizer.')
           : t('new.randoCrash', 'The randomizer can’t build this game – its data isn’t where the randomizer expects it, as in some ROM hacks and releases. You can still play a regular SoulLink.'))
+        // (the check itself didn't finish: it may work the next time – "Check again" right under it)
+        : inspect.info?.reason === 'timeout' && !hackNoUpr ? t('new.checkTimeout', 'Checking the game for the randomizer took too long – this computer may just have been busy. Check again; closing other programs helps.')
+        : inspect.info?.reason === 'memory' && !hackNoUpr ? t('new.checkMemory', 'The randomizer ran out of memory while checking the game. Close other programs and check again.')
+        : inspect.info?.reason === 'unreadable' && !hackNoUpr ? (solo ? t('new.unreadableSolo', 'The randomizer can’t read this copy of the game – a release or language it doesn’t know, or a changed or damaged file. You can still play the Nuzlocke without the randomizer.')
+          : t('new.unreadable', 'The randomizer can’t read this copy of the game – a release or language it doesn’t know, or a changed or damaged file. You can still play a regular SoulLink.'))
         : inspect.info?.unsupported || hackNoUpr ? (solo ? t('new.noRandomizerSolo', 'This game can’t be randomized – you can still play the Nuzlocke without the randomizer.')
           : t('new.noRandomizer', 'This game can’t be randomized – you can still play a regular SoulLink.'))
         : t('new.ok', '{n} Pokémon · randomizer supported', { n: inspect.info.pokemonCount })}${inspect && inspect.info && inspect.info.staticsSupported === false ? ` · ${t('new.noStatics', 'gifts & legendaries stay as in the hack')}` : ''}${inspect?.info?.startersSupported === false ? ` · ${t('new.noStarters', 'starters stay as in the hack')}` : ''}</p>
+      ${(inspect?.info?.reason === 'timeout' || inspect?.info?.reason === 'memory') && !hackNoUpr && html`<div class="row"><button class="btn small" onClick=${() => setRecheck((n) => n + 1)}>
+        <${Icon} name="reset" size=${14} />${t('new.checkAgain', 'Check again')}</button></div>`}
       ${mate && inspect && html`<p class="small muted">${randomize && canRandomize && seedMode === 'shared'
         ? t('new.pairSameWorld', 'With the same world for everyone, everyone needs {game} – your partners can’t play {mate}.', { game: gameTitle(game), mate: gameTitle(mate) })
         : html`<span class="chip ok">${t('new.pairChip', 'Both editions')}</span> ${randomize && canRandomize

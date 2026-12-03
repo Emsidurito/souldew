@@ -14,7 +14,7 @@ import { storageReport, cleanStorage, CLEANABLE } from './lib/storage.mjs';
 import { writeFileAtomic, httpError, safeFileName, safeJoin, realInside, logLine, readRange } from './lib/fsutil.mjs';
 import { detectJava, uprStatus, installUpr, runBridge, inspectRom, javaDiagnostics, missingToolNow } from './lib/toolchain.mjs';
 import { preparePatchedRom, KNOWN_PATCHES } from './lib/roms.mjs';
-import { ROM_EXTENSIONS, PATCH_EXTENSIONS, isCtrExt, matchCatalog } from '../shared/romid.mjs';
+import { ROM_EXTENSIONS, PATCH_EXTENSIONS, isCtrExt, matchCatalog, dsGeneration } from '../shared/romid.mjs';
 import { ALL_SLOTS, slotsOf, runMode } from '../shared/slots.mjs';
 import { scanLibrary, catalog, loadFile, importFiles, removeStaleParts, uploadTarget, resolveId, discoverRoms, approvedFolder, placeUploadedZip, unpackLibraryZip, MAX_CTR_BYTES, setRomHack, removeCtrUpdate } from './lib/library.mjs';
 import { freeBytes } from './lib/zip.mjs';
@@ -37,7 +37,7 @@ import { CtrSessions, ctrTools, saveStamp, ctrInventory, redactHome, ctrEncrypte
 import { prepareUpdate, updateStamp } from './lib/ctrupdate.mjs';
 import { pickUpdate } from '../shared/ctr/update.mjs';
 import { pickRenderer, validRenderer, gpuKey, remember, validScale, scaleFor } from './lib/ctrrenderer.mjs';
-import { NativeSessions, nativeTools, NATIVE_CORES, linkTool, MAX_SAVE, MAX_STATE, GB_LOOKS, gbModel, nativeCoreId, ENGINE_SYSTEMS } from './lib/native.mjs';
+import { NativeSessions, nativeTools, NATIVE_CORES, linkTool, MAX_SAVE, MAX_STATE, GB_LOOKS, gbModel, nativeCoreId, ENGINE_SYSTEMS, hardCapSeatPatch } from './lib/native.mjs';
 import { LINK_SYSTEMS, MAX_LINK_SEATS, sameLinkSystem, linkUnavailable } from '../shared/link.mjs';
 import { cleanFavourites } from '../shared/favourites.mjs';
 import { cleanHandheld, cleanLaunchLook, cleanLaunchPace, cleanClearTint } from '../shared/handheld.mjs';
@@ -839,6 +839,13 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     return { ok: tl.ok, cores: Object.fromEntries(Object.entries(tl.cores || {}).map(([k, v]) => [k, !!v])), ids: Object.fromEntries(Object.keys(NATIVE_CORES).map((k) => [k, nativeCoreId(k, gbModel(k, look))])),
       engine: !!linkTool() };
   };
+  // for "Save diagnostics" (ticket #84): is the fast player switched on, which of its parts are there – yes/no only, no paths
+  const nativeDiagTools = () => {
+    const tl = nativeTools();
+    const cfg = loadConfig();
+    return { setting: cfg.nativeCore !== false, souldewEngine: cfg.nativeEngine === true, ok: !!tl.ok, ...(tl.missing ? { missing: tl.missing } : {}),
+      cores: Object.fromEntries(Object.keys(NATIVE_CORES).map((k) => [k, !!tl.cores?.[k]])), engine: !!linkTool() };
+  };
   // Azahar (3DS): polled once someone plays a 3DS game – the play view asks for its status, a launch starts it too
   let azahar = null;
   const azaharBridge = () => {
@@ -1392,7 +1399,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     }
     // (missingTool: the game may be fine – Java or the randomizer is what's missing, the UI says so instead of "this
     // game can't be randomized"; the generation picks the trial run's values)
-    info = await inspectRom(patched.path, { gen: matchCatalog({ crc: patched.crc, ...patched.header }, catalog())?.game?.generation || null });
+    info = await inspectRom(patched.path, { gen: matchCatalog({ crc: patched.crc, ...patched.header }, catalog())?.game?.generation || (patched.system === 'nds' ? dsGeneration(patched.header?.code) : null) || null });
     // another shiny rate: Gen 3–5 originals whose shiny check is where it should be (server/lib/shiny.mjs)
     const shiny = shinySupport(patched.path, { original: isOriginalRom(patched, patchId) });
     return { patched: { crc: patched.crc, baseCrc: patched.baseCrc, size: patched.size, header: patched.header, patchName: patched.patchName, system: patched.system }, info, shiny, log };
@@ -1910,7 +1917,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // "Save diagnostics" (ticket #56): the SHA-1 of the game file a session plays (?rom=<the play view's ROM address>) – a
   // modified or bad dump shows up next to the known one. Not for 3DS games (GBs; their own hashes are in the file report).
   route('GET', /^\/api\/diagnostics\/romhash$/, async (req, m, url) => romSha1(url.searchParams.get('rom')));
-  route('GET', /^\/api\/diagnostics\/players$/, () => JSON.parse(redactHome(JSON.stringify({ ctr: { tools: ctrToolsNow(), inventory: ctrInventory(), ...ctr.diagnostics() }, native: native.diagnostics() }))));
+  route('GET', /^\/api\/diagnostics\/players$/, () => JSON.parse(redactHome(JSON.stringify({ ctr: { tools: ctrToolsNow(), inventory: ctrInventory(), ...ctr.diagnostics() }, native: { tools: nativeDiagTools(), ...native.diagnostics() } }))));
   route('POST', /^\/api\/ctr\/start$/, async (req) => {
     const { rom, key, scale } = await readBody(req);
     const tools = ctrToolsNow();
@@ -1972,7 +1979,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // ---- DS / GBA / GB in the fast native player (server/lib/native.mjs) -------------------------------------------
   route('GET', /^\/api\/native\/status$/, () => ({ tools: nativeStatus(), session: native.status() }));
   route('POST', /^\/api\/native\/start$/, async (req) => {
-    const { rom, key, system, save, saveUrl, state, model: asked, clock } = await readBody(req);
+    const { rom, key, system, save, saveUrl, state, model: asked, clock, levelCap } = await readBody(req);
     if (typeof key !== 'string' || !key || key.length > 600) throw httpError(400, 'Invalid save key', 'badKey');
     if (!Object.hasOwn(NATIVE_CORES, system)) throw httpError(400, 'The fast player doesn’t play this system', 'nativeSystem');
     const b64ok = (v, maxBytes) => typeof v === 'string' && v.length <= Math.ceil(maxBytes / 3) * 4 && /^[A-Za-z0-9+/]*={0,2}$/.test(v);
@@ -1986,9 +1993,17 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     // a Game Boy game's console: Settings › "Game Boy look" – or the one a state to go on from was made on
     const model = system === 'gb' && (asked === 'dmg' || asked === 'cgb') ? asked : gbModel(system, loadConfig().gbLook);
     const id = await native.startNative({ rom: nativeRomPath(rom), key, system, tools, save: save ? Buffer.from(save, 'base64') : null, saveFile: saveTargetFromUrl(saveUrl),
-      state: state ? Buffer.from(state, 'base64') : null, model, engine, clock: clockMinutes(clock) });
+      state: state ? Buffer.from(state, 'base64') : null, model, engine, clock: clockMinutes(clock), levelCap: levelCap === true });
     // (clock: the game clock setting the page started the game with – shared/clock.mjs, minutes; 0 = the computer's time)
-    return { id, core: nativeCoreId(system, model), model, engine: !!engine, clock: clockMinutes(clock) };
+    // (levelCap: the run's hard level cap is on – the game started with EXP held until the page sends the cap)
+    const hc = native.current?.id === id ? native.current.hardcap : null;
+    return { id, core: nativeCoreId(system, model), model, engine: !!engine, clock: clockMinutes(clock), hardcap: hc ? (hc.sites ? { ok: true, cap: hc.cap ?? null } : { ok: false, why: hc.why }) : null };
+  });
+  // the hard level cap of the running game (a run's rule, shared/live/hardcap.mjs): { id, cap: 1–100 | null }
+  route('POST', /^\/api\/native\/levelcap$/, async (req) => {
+    const { id, cap } = await readBody(req);
+    if (typeof id !== 'string' || (cap !== null && !Number.isInteger(cap))) throw httpError(400, 'Invalid level cap', 'badRequest');
+    return native.levelCap(id, cap);
   });
   // the engine's link session is over: its game goes on alone in the same process (no state travels, no new player)
   route('POST', /^\/api\/native\/unlink$/, async (req) => {
@@ -2141,7 +2156,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       // a Game Boy seat's console, as its player announced it (every peer gets the same list – gbModel's values)
       // (the seat's own announcement first: in a Blue ↔ Yellow session the peers' own games differ, the list must not)
       const model = system === 'gb' || system === 'gbc' ? (s.model === 'cgb' || s.model === 'dmg' ? s.model : system === 'gbc' ? 'cgb' : 'dmg') : null;
-      return { rom: r.path, save, state: st, model };
+      // the seat's hard level cap (shared/live/hardcap.mjs) as its player announced it – the same on every peer
+      const cap = Number.isInteger(s.cap) && s.cap >= 1 && s.cap <= 100 ? s.cap : null;
+      return { rom: r.path, save, state: st, model, cap };
     });
     let stateBytes = null;
     if (typeof state === 'string' && state) {
@@ -2159,7 +2176,10 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       saveFile: savePath ? { path: savePath, runId: manifest.id } : null,
     });
     Object.assign(native.current, { preLink, preLinkFor: savePath || null });
-    return { id, system, local: localIndex, seats: seats.length };
+    // the cap this computer's seat is held at in the session (its page shows it; null: none – or its ROM can't hold one)
+    const mine = out[localIndex];
+    const levelCap = system === 'gba' && mine.cap !== null && hardCapSeatPatch(mine.rom, mine.cap) ? mine.cap : null;
+    return { id, system, local: localIndex, seats: seats.length, levelCap };
   });
   // A session that fell out of step: the run's save goes back to what it was before the session (both players do it,
   // so nobody keeps a Pokémon the other didn't lose); the session's last save stays next to it as a backup.
@@ -2466,6 +2486,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         const bundled = join(WEB_DIR, 'assets', 'covers', `${cover[1]}.png`);
         if (existsSync(bundled)) return serveFile(res, bundled, { 'Cache-Control': 'public, max-age=86400' });
         const g = (catalog().games || []).find((x) => x.id === cover[1]);
+        // (a language release without a box art of its own – Korean Black 2: its main game's)
+        const base = !g?.cover && g?.variantOf ? join(WEB_DIR, 'assets', 'covers', `${g.variantOf}.png`) : null;
+        if (base && existsSync(base)) return serveFile(res, base, { 'Cache-Control': 'public, max-age=86400' });
         if (!g?.cover) return send(res, 404, 'no cover');
         return serveCached(res, join(CACHE_DIR, 'covers', `${cover[1]}.png`), g.cover);
       }

@@ -7,6 +7,7 @@
 
 import { PROGRESSION } from './routes.mjs';
 import { slotsOf, runMode } from './slots.mjs';
+import { systemGeneration } from './romid.mjs';
 
 export const OVERLAY_FEED = 30; // newest log entries in a snapshot (alerts only need the latest ones)
 export const WIDGETS = ['team', 'card', 'counters', 'where', 'alerts', 'stats', 'popup'];
@@ -15,9 +16,9 @@ export const TEST_SPECIES = [25, 133, 197, 241];
 const GEN = { gb: 1, sgb: 1, gbc: 2, gba: 3, nds: 4 };
 const KEEP = ['player:', 'live:', 'party:', 'enc:', 'pair:', 'where:'];
 
-/** The run's generation: its game's system, else the base ROM's file extension (older manifests), else 4. */
+/** The run's generation: its game's system (a DS game's by its game code), else the base ROM's file extension (older manifests), else 4. */
 export function runGen(manifest) {
-  if (GEN[manifest?.game?.system]) return GEN[manifest.game.system];
+  if (GEN[manifest?.game?.system]) return systemGeneration(manifest.game.system, manifest.game.code);
   const ext = String(manifest?.base?.name || '').toLowerCase().match(/\.(gbc|gba|gb|sgb|nds)$/)?.[1];
   return GEN[ext] || 4;
 }

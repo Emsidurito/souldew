@@ -18,6 +18,7 @@
 // Garbage in RAM (a hack with another layout) gives null, never throws.
 
 import { shiftEntry } from './romwram.mjs';
+import { baseCodeOf } from '../hackprofiles.mjs';
 import { gen5MusicInfo } from '../music5.mjs';
 
 const hex = (v) => (typeof v === 'string' ? parseInt(v, 16) : Number(v));
@@ -366,7 +367,7 @@ const BW_READ = 0x32; // the header and the zone id after it
 
 /** 'bw' | 'b2w2' when the ROM's data lets the place be read (Black/White: with its zone headers), else null. */
 const gen5Family = (rom) => {
-  const c = String(rom?.code || '').slice(0, 3).toUpperCase();
+  const c = baseCodeOf(rom?.code).slice(0, 3);
   const fam = rom?.family || (c === 'IRB' || c === 'IRA' ? 'bw' : c === 'IRE' || c === 'IRD' ? 'b2w2' : null);
   return (fam === 'bw' && rom.zoneHeaders) || fam === 'b2w2' ? fam : null;
 };
@@ -676,6 +677,20 @@ function readCtr(_m, read, _maps, entry, ctx) {
   const b = read(hex(entry.zoneAddr), 2);
   if (!ok(b, 2)) return null;
   const zone = u16le(b, 0);
+  // 0 there: the game hasn't set it (seen in Omega Ruby 1.0 continued from a save edited into another zone, whose map
+  // never finished loading: the word before it, a pointer, 0 as well – the save data's zone set), not a place: zone 0 is one of the table's placeholders that all name Littleroot Town (the town
+  // itself is zone 6), which the sign showed in Seafloor Cavern and the Cave of Origin. Where the save data's own zone
+  // is known (`zoneSave`, Omega Ruby/Alpha Sapphire 1.0: the Situation block – checked live to follow every map change
+  // the zone above follows, and what the Continue screen names), that one; else no place rather than a wrong one (other
+  // games: as before – their zone 0 isn't known to be a placeholder).
+  // (the update the team was found at says which save address; another update's – ORAS 1.4, not checked – has none)
+  if (zone === 0 && entry.partyAddrs?.some((a) => a.zoneSave)) {
+    const at = entry.partyAddrs[ctx.state?.g67]?.zoneSave;
+    const s = at ? read(hex(at), 2) : null;
+    const z = ok(s, 2) ? u16le(s, 0) : 0;
+    const sid = z ? places[z] : null;
+    return Number.isInteger(sid) && sid > 0 ? { id: sid, map: z, saved: true } : null;
+  }
   const id = places[zone];
   return Number.isInteger(id) && id > 0 ? { id, map: zone } : null;
 }
@@ -724,11 +739,30 @@ export function readLocation(maps, entry, read, ctx = {}) {
   }
 }
 
+/**
+ * Where the song number is: `musicAddr`, or at the end of a pointer chain `musicPtr` ([static pointer, offset …, offset
+ * of the number] – Black/White, Black 2/White 2 keep their sound data in the heap, a static pointer leads there), or null.
+ */
+function songAddr(m, read) {
+  if (m.musicAddr) return hex(m.musicAddr);
+  if (!Array.isArray(m.musicPtr) || m.musicPtr.length < 2) return null;
+  let a = hex(m.musicPtr[0]);
+  for (let i = 1; i < m.musicPtr.length; i++) {
+    const b = read(a, 4);
+    if (!ok(b, 4)) return null;
+    const p = u32le(b, 0);
+    if (p < 0x02000000 || p >= 0x02400000) return null; // (not set up yet: the title screen, a game still booting)
+    a = p + hex(m.musicPtr[i]);
+  }
+  return a;
+}
+
 /** The song number the game keeps in RAM ('m<id>'), or null: no address, nothing reads, no music, out of range. */
 function readSong(m, read) {
-  if (!m.musicAddr) return null;
+  const at = songAddr(m, read);
+  if (at === null) return null;
   const n = m.musicSize === 2 ? 2 : 1;
-  const b = read(hex(m.musicAddr), n);
+  const b = read(at, n);
   if (!ok(b, n)) return null;
   const v = n === 2 ? u16le(b, 0) : b[0];
   if (!v || v === (n === 2 ? 0xffff : 0xff)) return null;

@@ -29,7 +29,7 @@
 {"@context":"https://schema.org","@graph":[
  {"@type":"SoftwareApplication","name":"souldew","applicationCategory":"GameApplication","operatingSystem":"macOS, Windows, Linux","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"license":"https://www.gnu.org/licenses/gpl-3.0.html","url":"https://souldew.app/de/","downloadUrl":"https://github.com/souldewapp/souldew/releases/latest","codeRepository":"https://github.com/souldewapp/souldew","description":"Pokémon-SoulLinks für 2–4 Spieler und Solo-Nuzlockes: Emulator vom Game Boy bis zum 3DS, Live-Tracking aus dem Spielspeicher, Randomizer, Echtzeit-Sync und OBS-Overlays in einer App."},
  {"@type":"FAQPage","mainEntity":[
-  {"@type":"Question","name":"Ist souldew kostenlos?","acceptedAnswer":{"@type":"Answer","text":"Ja – kostenlos und Open Source unter der GNU GPL v3.0 oder neuer. Keine Werbung, keine In-App-Käufe."}},
+  {"@type":"Question","name":"Ist souldew kostenlos?","acceptedAnswer":{"@type":"Answer","text":"Ja – kostenlos und Open Source unter der GNU GPL v3.0 oder neuer. Keine Werbung. souldew+ ist ein freiwilliges Abo für Looks und Profil-Extras – Spielen, SoulLinks und alle Emulatoren bleiben kostenlos."}},
   {"@type":"Question","name":"Sind bei souldew Spiele dabei?","acceptedAnswer":{"@type":"Answer","text":"Nein. Du spielst deine eigenen, legal erworbenen ROMs. souldew erkennt sie an Header und Prüfsumme, auch in ZIP-Dateien, und wenn es deinen Computer durchsucht, liest es nur Dateinamen und Header."}},
   {"@type":"Question","name":"Brauche ich einen Server oder ein Konto?","acceptedAnswer":{"@type":"Answer","text":"Nein. Die Apps finden sich über öffentliche Relays und verbinden sich dann direkt. Blockiert ein Router das, laufen die Daten stattdessen über ein verschlüsseltes öffentliches Relay – ganz ohne Portfreigabe."}},
   {"@type":"Question","name":"Brauchen meine Freunde dieselbe ROM?","acceptedAnswer":{"@type":"Answer","text":"Alle nutzen ihre eigene Kopie desselben Spiels – auch eine andere Sprachversion funktioniert. Bei Randomizer-Runs baut souldew für alle Spieler das identische Spiel und vergleicht die Prüfsummen."}},
@@ -62,6 +62,7 @@
         <div class="nav-dl-pop">
           <p class="nav-dl-head" data-dl-version>Kostenlos · Open Source (GPL-3.0)</p>
           <a class="nav-dl-item" href="https://github.com/souldewapp/souldew/releases/latest" data-dl="mac"><span class="dl-os">macOS <small class="dl-fmt">.dmg</small></span><span class="dl-kind">Apple silicon (M1+)</span><span class="dl-size" data-dl-size="mac"></span></a>
+          <a class="nav-dl-item" href="https://github.com/souldewapp/souldew/releases/latest" data-dl="macx64"><span class="dl-os">macOS <small class="dl-fmt">.dmg</small></span><span class="dl-kind">Intel</span><span class="dl-size" data-dl-size="macx64"></span></a>
           <a class="nav-dl-item" href="https://github.com/souldewapp/souldew/releases/latest" data-dl="win"><span class="dl-os">Windows <small class="dl-fmt">.exe</small></span><span class="dl-kind">10 &amp; 11 · x64</span><span class="dl-size" data-dl-size="win"></span></a>
           <a class="nav-dl-item" href="https://github.com/souldewapp/souldew/releases/latest" data-dl="linux"><span class="dl-os">Linux <small class="dl-fmt">AppImage</small></span><span class="dl-kind">x86_64 · Steam Deck</span><span class="dl-size" data-dl-size="linux"></span></a>
           <a class="nav-dl-item" href="https://github.com/souldewapp/souldew/releases/latest" data-dl="deb"><span class="dl-os">Linux <small class="dl-fmt">.deb</small></span><span class="dl-kind">Debian, Ubuntu, Mint</span><span class="dl-size" data-dl-size="deb"></span></a>
@@ -310,13 +311,14 @@
     <div class="platforms">
       <article class="platform" data-platform="mac">
         <h3>macOS</h3>
-        <p class="req">Apple silicon (M1 oder neuer)</p>
+        <p class="req">Apple silicon (M1 oder neuer) oder Intel</p>
         <a class="btn btn-play" href="https://github.com/souldewapp/souldew/releases/latest" data-dl="mac"><svg class="ic" aria-hidden="true"><use href="../assets/img/icons.svg#i-download"/></svg><span data-dl-label>Für macOS laden</span></a>
         <p class="dl-meta" data-dl-meta="mac">.dmg von GitHub Releases</p>
         <ol>
           <li>Öffne die .dmg und zieh souldew in „Programme“.</li>
           <li>Starte es wie jede andere App – souldew ist von Apple signiert und notarisiert.</li>
         </ol>
+        <p class="dl-alt">Intel-Mac: <a class="tlink" href="https://github.com/souldewapp/souldew/releases/latest" data-dl="macx64">Intel-Version (.dmg)</a></p>
       </article>
       <article class="platform" data-platform="win">
         <h3>Windows</h3>
@@ -357,7 +359,7 @@
       </div>
     </div>
     <div class="faq">
-      <details><summary>Ist souldew kostenlos?</summary><p>Ja – kostenlos und Open Source unter der GNU GPL v3.0 oder neuer. Keine Werbung, keine In-App-Käufe.</p></details>
+      <details><summary>Ist souldew kostenlos?</summary><p>Ja – kostenlos und Open Source unter der GNU GPL v3.0 oder neuer. Keine Werbung. souldew+ ist ein freiwilliges Abo für Looks und Profil-Extras – Spielen, SoulLinks und alle Emulatoren bleiben kostenlos.</p></details>
       <details><summary>Sind bei souldew Spiele dabei?</summary><p>Nein. Du spielst deine eigenen, legal erworbenen ROMs. souldew erkennt sie an Header und Prüfsumme, auch in ZIP-Dateien, und wenn es deinen Computer durchsucht, liest es nur Dateinamen und Header.</p></details>
       <details><summary>Brauche ich einen Server oder ein Konto?</summary><p>Nein. Die Apps finden sich über öffentliche Relays und verbinden sich dann direkt. Blockiert ein Router das, laufen die Daten stattdessen über ein verschlüsseltes öffentliches Relay – ganz ohne Portfreigabe.</p></details>
       <details><summary>Brauchen meine Freunde dieselbe ROM?</summary><p>Alle nutzen ihre eigene Kopie desselben Spiels – auch eine andere Sprachversion funktioniert. Bei Randomizer-Runs baut souldew für alle Spieler das identische Spiel und vergleicht die Prüfsummen.</p></details>
@@ -380,6 +382,7 @@
         <a href="https://www.instagram.com/wearesouldew">Instagram</a>
         <a href="https://github.com/souldewapp/souldew/releases">Releases</a>
         <a href="https://github.com/souldewapp/souldew/issues/new/choose">Bug melden</a>
+        <a href="support.html">Hilfe</a>
         <a href="https://buymeacoffee.com/souldew">Spendier mir einen Kaffee</a>
         <a href="../impressum.html" lang="de">Impressum</a>
         <a href="../datenschutz.html" lang="de">Datenschutz</a>

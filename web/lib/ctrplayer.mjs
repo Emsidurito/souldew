@@ -631,8 +631,9 @@ function onEvent(p) {
 function showError(text, code = null) {
   const w = document.getElementById('wait');
   if (w) w.textContent = text;
-  // (detail: the host's last log lines – the graphics card, the driver – for "Save diagnostics")
-  post({ type: 'emu-error', message: text, code, detail: st.log.slice(-12).join('\n') });
+  // (detail: the host's last log lines – the graphics card, the driver – for "Save diagnostics"; renderer: the one it
+  // ran with – 'software' when Vulkan didn't work on this graphics card, the play view then says so)
+  post({ type: 'emu-error', message: text, code, detail: st.log.slice(-12).join('\n'), renderer: st.renderer || null });
 }
 
 // ---- the stream from the host ------------------------------------------------------------------------------------

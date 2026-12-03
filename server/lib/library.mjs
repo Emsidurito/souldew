@@ -275,7 +275,8 @@ function describeRom(info, cat) {
   // of a hack – the run gets the hack, not only the base game it shares its header with. A hack that names itself in
   // the header (Pokémon Quetzal: "PKM QUETZAL" with Emerald's code) is that hack in every version.
   const hack = (info.crc ? (cat.hacks || []).find((h) => (h.romCrc32 || []).includes(info.crc)) : null) || matchHackHeader(info, cat);
-  return { ...info, gameId: m?.game?.id || null, exact: !!m?.exact, hackId: hack?.id || null };
+  // a hack with a game code of its own (Boundless Black 2's IMWE) matches no base game by its header: it is its base game
+  return { ...info, gameId: m?.game?.id || (hack && !m ? hack.baseGameId || null : null), exact: !!m?.exact, hackId: hack?.id || null };
 }
 
 /** Scan all library folders. Fast after the first run thanks to the index cache. */

@@ -44,7 +44,8 @@ function helper() {
     // what the play view does (web/views/play.mjs): a GBA ROM's own species table – for an expanded engine also its own
     // item names and move numbers (server/lib/romloc.mjs ownTables3)
     // (and the ROM's types and badge flags: the battle's current types, Gen 3 badges)
-    const T = (entry?.gen === 3 && species ? T0.withSpecies(species, romloc) : T0).withRom(romloc);
+    // (and a DS hack with a game code of its own: its Pokémon past 649 by its own names – shared/hackprofiles.mjs)
+    const T = ((entry?.gen === 3 || entry?.hack) && species ? T0.withSpecies(species, romloc) : T0).withRom(romloc);
     // the app's own run logic (web/lib/run.mjs): every team read goes into a solo Nuzlocke document like the play view's
     // snapshots do – a new catch is filed under its area, named like the place sign names it
     let run = null;

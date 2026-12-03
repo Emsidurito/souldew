@@ -5,7 +5,7 @@
   "release": true,
   "upstream": "souldewapp/souldew",
   "repo": "Emsidurito/souldew",
-  "base": "v3.0.2",
+  "base": "v3.0.3",
   "appPaths": [
     "electron",
     "server",

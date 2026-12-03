@@ -8,7 +8,7 @@ import { play } from '../lib/sound.mjs';
 import {
   progression, pairState, setEncounter, markDead, revive, markExtraDead, party, live, counts, checks, feedList, feed, feedText, causeText, msg, areaName, joinNames,
   players as getPlayers, rules as getRules, levelCap, dupeOf, resumeRun, slotsOf, encounter, openAreas, runStats, isNuzlocke, logRulesChange,
-  stampLivesChange, allowedRulesPatch, hostSlotOf, canEditRules, lives as getLives, livesFor, lastWildAt, genOfRun, shinyNote, beforeBalls, linkCandidates,
+  stampLivesChange, allowedRulesPatch, hostSlotOf, canEditRules, lives as getLives, livesFor, lastWildAt, genOfRun, shinyNote, beforeBalls, linkCandidates, moveEncounter,
   liveFresh,
 } from '../lib/run.mjs';
 import { writeHostRules } from '../lib/hostrules.mjs';
@@ -531,11 +531,11 @@ function Inbox() {
       return html`<div class="inbox-item">
         <${Sprite} id=${it.mon.species} shiny=${it.mon.shiny} gen=${runData.gen} />
         <div><b>${it.mon.nickname || speciesName(it.mon.species)}</b> <span class="small muted">${t('common.lv', 'Lv')} ${it.mon.level || it.mon.metLevel || '?'}${it.mon.shiny ? ` · ${t('common.shiny', 'shiny')}` : ''}</span>
-          <div class="small muted">${it.where ? t('inbox.caughtAt', 'Caught at {where}', { where: it.where }) : t('inbox.noLocation', 'This game doesn’t record where it was caught')}${it.reason === 'occupied' ? ` – ${t('inbox.occupied', 'you already have an encounter there')}` : ''}${it.reason === 'egg' ? ` – ${t('inbox.egg', 'hatched from an egg: pick the area it counts for')}` : ''}${it.reason === 'special' ? ` – ${t('inbox.special', 'a trade or gift, not a route encounter: pick the area it counts for')}` : ''}${it.reason === 'dupe' ? ` – ${it.dupeMissed ? t('inbox.dupeMissed', 'dupes clause: this evolution line already got away once ({area})', { area: areaName(doc, manifest, it.dupeArea) }) : t('inbox.dupe', 'dupes clause: this evolution line is already caught ({area})', { area: areaName(doc, manifest, it.dupeArea) })}` : ''}</div></div>
+          <div class="small muted">${it.where ? t('inbox.caughtAt', 'Caught at {where}', { where: it.where }) : t('inbox.noLocation', 'This game doesn’t record where it was caught')}${it.reason === 'occupied' ? ` – ${t('inbox.occupied', 'you already have an encounter there')}` : ''}${it.reason === 'egg' ? ` – ${t('inbox.egg', 'hatched from an egg: pick the area it counts for')}` : ''}${it.reason === 'special' ? ` – ${t('inbox.special', 'a trade or gift, not a route encounter: pick the area it counts for')}` : ''}${it.reason === 'handEntry' ? ` – ${t('inbox.handEntry', 'the {name} you entered for {area}? “Assign” links it', { name: speciesName(it.mon.species), area: areaName(doc, manifest, it.guess) })}` : ''}${it.reason === 'removed' ? ` – ${t('inbox.removed', 'taken off its encounter by hand: assign it to an area, or ignore it')}` : ''}${it.reason === 'dupe' ? ` – ${it.dupeMissed ? t('inbox.dupeMissed', 'dupes clause: this evolution line already got away once ({area})', { area: areaName(doc, manifest, it.dupeArea) }) : t('inbox.dupe', 'dupes clause: this evolution line is already caught ({area})', { area: areaName(doc, manifest, it.dupeArea) })}` : ''}</div></div>
         <div class="row" style="gap:6px">
           <select value=${sel} onChange=${(e) => setAssign({ ...assign, [it.mon.key]: e.target.value })} aria-label=${t('inbox.chooseArea', 'Choose area')}>
             <option value="">${t('inbox.chooseArea', 'Choose area')} …</option>
-            ${areas.map((a) => html`<option value=${a.key} disabled=${!!doc.get(`enc:${a.key}:${me}`)}>${a.name}</option>`)}
+            ${areas.map((a) => html`<option value=${a.key} disabled=${!!doc.get(`enc:${a.key}:${me}`) && !(it.reason === 'handEntry' && a.key === it.guess)}>${a.name}</option>`)}
           </select>
           <button class="btn small" disabled=${!sel} onClick=${() => { setEncounter(doc, manifest, sel, me, { outcome: 'caught', species: it.mon.species, nickname: it.mon.nickname, level: it.mon.level || it.mon.metLevel, metLevel: it.mon.metLevel ?? null, shiny: it.mon.shiny, key: it.mon.key, ...(it.mon.form ? { form: it.mon.form } : {}) }); dropItem(it.mon.key); }}>${t('inbox.assign', 'Assign')}</button>
           <button class="btn small ghost" onClick=${() => { doc.set(`${keep ? 'extra' : 'ign'}:${me}:${it.mon.key}`, { species: it.mon.species, nickname: it.mon.nickname || null, level: it.mon.level || null, shiny: !!it.mon.shiny, ...(keep ? { reason: keep } : {}), at: Date.now() }); dropItem(it.mon.key); }}>
@@ -610,7 +610,7 @@ function RoutesTab() {
           if (onlyOpen || q) return null;
           const beaten = !!bosses[item.key];
           return html`<div class=${`boss ${beaten ? 'beaten' : ''} ${cap.boss?.key === item.key ? 'next' : ''}`}>
-            <strong>${item.name}</strong><span>${t('routes.cap', 'Level cap {n}', { n: item.cap })}</span><span class="spacer"></span>
+            <strong>${item.name}</strong>${item.cap != null && html`<span>${t('routes.cap', 'Level cap {n}', { n: item.cap })}</span>`}<span class="spacer"></span>
             <button class="btn small ghost" onClick=${() => { doc.set(`boss:${item.key}`, beaten ? null : { at: Date.now(), by: me }); if (!beaten) feed(doc, { type: 'boss', slot: me, msg: msg('feed.boss', '{boss} defeated!', { boss: { area: item.key } }), text: t('feed.boss', '{boss} defeated!', { boss: item.name }) }); }}>
               ${beaten ? t('routes.beaten', 'defeated') : t('routes.markBeaten', 'mark as defeated')}</button>
           </div>`;
@@ -689,16 +689,21 @@ function EncounterModal({ area, slot, onClose }) {
   const dupe = species ? dupeOf(doc, manifest, runData, species, slot, area) : null;
   // "Caught" by hand: the Pokémon of that species waiting in "From your game" (or untracked in the team) can be linked,
   // so live tracking follows it (level, HP, its death) – one of them is picked by itself, several are offered
-  const cands = outcome === 'caught' && !existing?.key ? linkCandidates(doc, slot, species, slot === me ? inbox?.inbox : []) : [];
-  const [linkKey, setLinkKey] = useState(undefined); // undefined: not chosen yet – the only candidate is linked
-  const linked = cands.find((c) => c.key === (linkKey === undefined && cands.length === 1 ? cands[0].key : linkKey)) || null;
+  // (its evolution line too; and a team member filed under another area – picking it moves it here, #91)
+  const cands = outcome === 'caught' && !existing?.key ? linkCandidates(doc, slot, species, slot === me ? inbox?.inbox : [], { rd: runData, manifest, area }) : [];
+  const [linkKey, setLinkKey] = useState(undefined); // undefined: not chosen yet – the only candidate is linked (not one to move)
+  const only = cands.length === 1 && !cands[0].from ? cands[0].key : null;
+  const linked = cands.find((c) => c.key === (linkKey === undefined ? only : linkKey)) || null;
   const save = () => {
     const caught = outcome === 'caught';
     const key = (caught && (existing?.key || linked?.key)) || null;
-    setEncounter(doc, manifest, area, slot, {
-      outcome, species, nickname: caught ? nickname.trim() || (linked?.nickname ?? '') : '', level: caught ? Number(level) || linked?.level || null : null,
+    // (linked: the game's Pokémon as it is now – a Pidgey entered for the Pidgeotto it has become isn't an evolution)
+    const data = {
+      outcome, species: caught && linked ? linked.species : species, nickname: caught ? nickname.trim() || (linked?.nickname ?? '') : '', level: caught ? Number(level) || linked?.level || null : null,
       shiny: caught && (shiny || !!linked?.shiny), key, ...(caught && linked?.form ? { form: linked.form } : {}),
-    }, { by: me });
+    };
+    if (caught && linked?.from) moveEncounter(doc, manifest, linked.from, area, slot, data, { by: me });
+    else setEncounter(doc, manifest, area, slot, data, { by: me, rd: runData });
     if (linked && slot === me) setInbox?.({ ...inbox, inbox: (inbox?.inbox || []).filter((it) => it.mon.key !== linked.key) });
     onClose();
   };
@@ -735,7 +740,8 @@ function EncounterModal({ area, slot, onClose }) {
       ${cands.length > 0 && html`<div class="stack-s" role="group" aria-label=${t('enc.linkTitle', 'In your game')}>
         <b class="small">${t('enc.linkTitle', 'In your game')}</b>
         ${cands.map((c) => html`<label class="check"><input type="radio" name="enc-link" checked=${linked?.key === c.key} onChange=${() => setLinkKey(c.key)} />
-          <span>${t('enc.linkMon', '{name} (Lv. {lv}) – live tracking follows it', { name: c.nickname || speciesName(c.species), lv: c.level ?? '?' })}</span></label>`)}
+          <span>${c.from ? t('enc.linkMove', '{name} (Lv. {lv}) – now under {area}, moves here', { name: c.nickname || speciesName(c.species), lv: c.level ?? '?', area: areaName(doc, manifest, c.from) })
+            : t('enc.linkMon', '{name} (Lv. {lv}) – live tracking follows it', { name: c.nickname || speciesName(c.species), lv: c.level ?? '?' })}</span></label>`)}
         <label class="check"><input type="radio" name="enc-link" checked=${!linked} onChange=${() => setLinkKey(null)} /><span>${t('enc.linkNone', 'Don’t link – not in my game')}</span></label>
       </div>`}
       <div class="grid-3">
@@ -801,7 +807,8 @@ function killerText(k) {
   return `${speciesName(k.species)}${k.level ? ` ${t('common.lv', 'Lv')}\u00a0${k.level}` : ''}${kind ? ` (${kind})` : ''}`; // (no break inside "Lv 19")
 }
 
-function GravesTab() {
+/** The graveyard. readOnly: the overview window's (web/overview.mjs) – no save-file action, no sharing, a quiet empty line. */
+export function GravesTab({ readOnly = false }) {
   const { doc, manifest, runData, toast, me } = useApp();
   const slots = slotsOf(manifest);
   const solo = isNuzlocke(manifest);
@@ -809,8 +816,9 @@ function GravesTab() {
   const [busy, setBusy] = useState(false);
   const l = live(doc, me);
   const deadInTeam = (l?.party || []).filter((m) => m.area && pairState(doc, m.area, slots).state === 'dead');
+  if (readOnly && dead.length === 0) return html`<p class="small muted">${t('graves.empty', 'Nobody here yet')}</p>`;
   return html`<div class="stack-l">
-    ${deadInTeam.length > 0 && manifest.watch?.watching && manifest.watch.graveyard !== false && html`<section class="panel stack">
+    ${!readOnly && deadInTeam.length > 0 && manifest.watch?.watching && manifest.watch.graveyard !== false && html`<section class="panel stack">
       <h3>${t('graves.cleanTitle', 'Dead Pokémon are still in your team')}</h3>
       <p class="small muted">${t('graves.cleanText', 'Close the game first (save in-game). Then the app moves them into PC box 18 in your save file – with a backup.')}</p>
       <div><button class="btn danger" disabled=${busy} onClick=${async () => {
@@ -840,7 +848,7 @@ function GravesTab() {
           ${p.killer?.species && html`<span class="grave-killer tiny"><${Sprite} id=${p.killer.species} size=${24} gen=${runData.gen} />${killerText(p.killer)}</span>`}
           ${cause && !p.killer?.species && html`<span class="tiny faint">${cause}</span>`}
           ${p.diedAt && html`<time class="tiny faint">${ago(p.diedAt)}</time>`}
-          <${ShareButton} event=${deathEvent(doc, manifest, a.key)} small />
+          ${!readOnly && html`<${ShareButton} event=${deathEvent(doc, manifest, a.key)} small />`}
         </div>`;
       })}</div>`}
   </div>`;

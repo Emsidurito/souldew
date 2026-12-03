@@ -35,12 +35,23 @@ test('Black 2: the song on top of the BGM stack – the field, a wild battle, a 
   assert.equal(gen5MusicInfo(B2, () => null), null);
 });
 
-test("souldew's music reading gets it for Black 2 (no maps.json entry) and the tracker keys the mixer by it, battles too", () => {
-  assert.equal(maps.games.black2_us, undefined, '(were it in maps.json, its own song address would be used)');
+test("souldew 3.0.3 reads Black 2's song itself (maps.json musicPtr) – the mod's reader then stands aside; without that entry the mod's reader does it, battles too", () => {
+  // souldew's own: [0x021410F4] → +0x2C → +8 (maps.json black2_us) – the mod's BGM stack isn't read then
+  const e = maps.games.black2_us;
+  assert.deepEqual(e?.musicPtr, ['0x021410F4', '0x2C', '0x8']);
+  const chain = (song) => (a, n) => {
+    const w = (v) => Uint8Array.from([v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24]).slice(0, n);
+    if (a === 0x021410f4) return w(0x02200000);
+    if (a === 0x02200000 + 0x2c) return w(0x02210000);
+    if (a === 0x02210000 + 8) return w(song);
+    return stack(0, 1179)(a, n); // (the mod's stack says another song: not used)
+  };
+  assert.equal(readMusicInfo(maps, B2, chain(1262))?.song, 'm1262', 'souldew’s reading: Hugh’s battle');
+  // an older souldew (no black2_us in maps.json): the mod's reading, through the same readMusicInfo
+  const old = { ...maps, games: { ...maps.games } };
+  delete old.games.black2_us;
   const songs = new MusicKeyTracker({ settle: 20 });
-  assert.equal(songs.next(readMusicInfo(maps, B2, stack(0, 1179)), false), 'm1179');
-  assert.equal(songs.next(readMusicInfo(maps, B2, stack(1, 1179, 1128)), true), 'm1128', 'a battle: its own song');
-  assert.equal(songs.next(readMusicInfo(maps, B2, stack(0, 1179)), false), 'm1179', 'and back');
-  // the other games as before (a game without an address gets nothing here)
-  assert.equal(readMusicInfo(maps, { id: 'black_us', gen: 5, platform: 'nds' }, stack(0, 1104)), null);
+  assert.equal(songs.next(readMusicInfo(old, B2, stack(0, 1179)), false), 'm1179');
+  assert.equal(songs.next(readMusicInfo(old, B2, stack(1, 1179, 1128)), true), 'm1128', 'a battle: its own song');
+  assert.equal(songs.next(readMusicInfo(old, B2, stack(0, 1179)), false), 'm1179', 'and back');
 });

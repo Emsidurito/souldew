@@ -2942,7 +2942,8 @@
      "version": "1.0",
      "addr": "0x08CF727C",
      "badges": "0x08C6DDD4",
-     "bag": "0x08C6AC80"
+     "bag": "0x08C6AC80",
+     "zoneSave": "0x08C6A7B2"
     }
    ],
    "source": "Citra-Tracker v2 (kcblack42) and Pokemon Stream Tool (Readek): party at the 1.0 address, XY 1.5 / ORAS 1.4 (and SM/USUM) also PokeReader (zaksabeast, reader_core/src/gen6|gen7/reader.rs); slots 0x1E4 apart, the PK6/PK7 party stats at +0x158",
@@ -2992,6 +2993,8 @@
     "blocks": 24,
     "inBattle": "0x341C8CCD",
     "isTrainer": "0x341C8CAC",
+    "partyTable": "0x30000484",
+    "partyTableSource": "Multi-PokemonFramework (semaj14): Battle::offset – the battle's six pointers to the player's battlers in its own order (the one out first). Not checked live: used only once its first member changes within a battle (#90)",
     "source": "Pokemon Stream Tool (Readek): Battle Pokemon.mjs / Read Battle Type.mjs (the base, in battle); the opponents follow the player's 12 battlers (Ultra Sun checked live). isTrainer: the battle type byte 0x21 before the in-battle flag, as found in Ultra Sun – Sun 1.0 has the same structure there (the type byte, a pointer at +4, the same block at +0x28; in-battle at +0x21) – checked live in Sun 1.0 (US cartridge): Hau's Popplio L5 type 1, a wild Pikipek L3 on Route 1 type 0, in-battle 1 in both; Kukui's demo battle leaves in-battle 0. The Stream Tool's 0x3421BD74 is unverified"
    },
    "zoneAddr": "0x34183CC6",
@@ -3034,6 +3037,8 @@
     "blocks": 24,
     "inBattle": "0x33FC1F65",
     "isTrainer": "0x33FC1F44",
+    "partyTable": "0x30000484",
+    "partyTableSource": "Multi-PokemonFramework (semaj14): Battle::offset – the battle's six pointers to the player's battlers in its own order (the one out first). Not checked live: used only once its first member changes within a battle (#90)",
     "source": "Pokemon Stream Tool (Readek): Battle Pokemon.mjs (the base, in battle). Checked live in Ultra Sun 1.0 (US cartridge): a wild Yungoos L3 at battler 12 (the opponents follow the player's 12), Hau's Popplio L5; isTrainer found by souldew – 1 from the trainer's cutscene on, 0 for a wild battle, also right after a trainer battle (the Stream Tool's 0x340178B9 reads 1 in wild battles too)"
    },
    "zoneAddr": "0x33F6D74A",

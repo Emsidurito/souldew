@@ -260,3 +260,23 @@ test('a fixed renderer (not auto) never steps down: the crash reaches the page a
     assert.match(ctr.current.args.join(' '), /--renderer vulkan/);
   });
 });
+
+// #97, #98 (Windows, NVIDIA): Vulkan failed, "auto" stepped down to Software – too slow to play, and Azahar's Software
+// renderer crashed there after a few seconds to minutes. The page names the renderer when it stops, the play view then
+// says plainly that Vulkan doesn't work on this card and leads to the Azahar app (OpenGL); the diagnostics keep it.
+test('Software renderer: the stop, the step down and the slowdown name it and lead to the Azahar app', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = (f) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
+  const player = src('lib/ctrplayer.mjs');
+  assert.match(player, /post\(\{ type: 'emu-error', message: text, code, detail: [^}]*renderer: st\.renderer \|\| null \}\)/);
+  const play = src('views/play.mjs');
+  assert.match(play, /diag\('perf', \{ type: 'ctrFailed', [^}]*renderer \}\)/, 'the stop: its renderer in the diagnostics');
+  assert.match(play, /fail\.renderer === 'software'\s*\? t\('ctr\.failedSoftwareHint'/, 'the stop on Software: Vulkan named, Azahar offered');
+  assert.match(play, /settingsLink\(soft \? 'emulator-for' : 'ctr-renderer'\)/, 'the step down to Software: to the emulator choice');
+  assert.match(play, /diag\('perf', \{ type: 'slow', [^}]*renderer/, 'the slowdown: its renderer in the diagnostics');
+  const dock = src('views/playdock.mjs');
+  assert.match(dock, /azahar: 'emulator-for'/);
+  assert.match(dock, /soft \? t\('play\.slowWhySoftware'/);
+  const { slowTips } = await import('../web/lib/slowdown.mjs');
+  assert.deepEqual(slowTips({ system: '3ds', backends: ['auto', 'd3d11'] }), ['azahar', 'power']);
+});

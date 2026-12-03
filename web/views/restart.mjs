@@ -148,7 +148,7 @@ export function RestartModal({ r, rules, onClose }) {
  * ({ id, name, by, pack }). Joining imports the pack and opens the usual join page (own ROM, slot preselected).
  */
 export function RestartOffer({ offer, onClose }) {
-  const { navigate, setRunId, setMe, reloadStatus, doc, manifest, closeSession, me } = useApp();
+  const { navigate, setRunId, setMe, reloadStatus, doc, manifest, closeSession, me, route } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   if (!offer) return null;
@@ -156,11 +156,15 @@ export function RestartOffer({ offer, onClose }) {
   // The running game belongs to the old run – close it first (asks when progress isn't saved in-game).
   const join = () => closeSession(doJoin);
   const doJoin = async () => {
+    // first, before anything waits: off the play page – the game just closed there would start again at once (the page
+    // starts the run's game), and that new game then blocked the switch to the new run with "Your game is still
+    // running" (#69)
+    if (route?.route === 'play') navigate('soullink', manifest?.id ? { run: manifest.id } : {});
     setBusy(true);
     setError(null);
     try {
-      const m = await api.post('/api/runs/import', { pack: offer.pack });
-      await reloadStatus();
+      const m = await within(api.post('/api/runs/import', { pack: offer.pack }), JOIN_WAIT_MS);
+      await within(reloadStatus(), JOIN_WAIT_MS);
       setRunId(m.id);
       // a new attempt keeps every player's slot – ours is the one we had in the old run (offer.slot: that run
       // wasn't the open one – the run list's "New attempt")
@@ -168,7 +172,8 @@ export function RestartOffer({ offer, onClose }) {
       onClose();
       navigate('soullink', { join: '' });
     } catch (e) {
-      setError(e.message);
+      // (never stuck: a reply that doesn't come ends the wait too – the buttons work again, the player can retry)
+      setError(e.code === 'timeout' ? t('restart.offerSlow', 'souldew didn’t answer in time. Try again – your old run is unchanged.') : e.message);
       setBusy(false);
     }
   };
@@ -180,6 +185,18 @@ export function RestartOffer({ offer, onClose }) {
       : t('restart.offerText', 'Same game, same rules, same randomizer settings – new seeds. Your app builds the new game from your own copy, like the first time.')}</p>
     ${error && html`<div class="warning error" role="alert">${error}</div>`}
   <//>`;
+}
+
+/** The longest joining a new attempt waits for this computer's server (importing the invite is quick). */
+export const JOIN_WAIT_MS = 30000;
+
+/** `p`, or an error with code 'timeout' after `ms`. */
+function within(p, ms) {
+  let timer = null;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 
 /** The run ran out of lives (the lives rule): the last shared life, or one player's own last one. */

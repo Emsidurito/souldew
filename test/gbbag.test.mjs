@@ -114,6 +114,20 @@ test('Gen 1: the retail bag stays where it was – with the team\'s trainer ID, 
   assert.equal(full.writes, 0);
 });
 
+// #94's game: the English Yellow (USA/Europe – one ROM for both) keeps its bag one byte lower than Red/Blue (pokeyellow
+// wNumBagItems 0xD31C, wPlayerMoney 0xD346). A late-game bag as in the report (Saffron City): TMs, HMs, a nearly full bag.
+test('Gen 1 (#94): the English Yellow\'s bag – a late-game bag with TMs and HMs, Rare Candies onto their stack', () => {
+  const m = memory();
+  team1(m, YELLOW);
+  const items = [[0x04, 7], [0x10, 3], [0x14, 12], [0x28, 4], [0x11, 2], [0xc4, 1], [0xc5, 1], [0xc8, 1], [0xcd, 1], [0xd3, 1], [0x31, 1], [0x29, 5]];
+  bag1(m, 0xd31c, items, { money: [0x04, 0x56, 0x78] });
+  assert.deepEqual(addItem(YELLOW, m, {}, RARE_CANDY[1], 10), { ok: true, before: 4, after: 14, added: 10 });
+  assert.deepEqual([...m.read(0xd31c + 1 + 3 * 2, 2)], [0x28, 14]);
+  // nothing at Red's address (one byte up) was touched, the money is where pokeyellow keeps it
+  assert.equal(m.writes, 1);
+  assert.deepEqual([...m.read(0xd346, 3)], [0x04, 0x56, 0x78]);
+});
+
 /** A Gen 2 bag at `s`: money and TM/HM pocket before it, `cap` item slots, key items, ball pocket. */
 function bag2(m, s, items, { cap = 20, keys = [0x07], balls = [[0x05, 4]], money = 5000, tms = 2 } = {}) {
   m.poke(s - 0x44, [(money >> 16) & 0xff, (money >> 8) & 0xff, money & 0xff]);

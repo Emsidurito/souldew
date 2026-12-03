@@ -96,6 +96,87 @@ and the hardened runtime – the JIT's executable memory (MAP_JIT) then needs `c
 `-ffile-prefix-map` from both build scripts (`scripts/buildpaths.mjs`), so no binary carries the build machine's paths
 (the home folder holds the account name); `--check` refuses a part that does.
 
+### Hard level cap
+
+The run rule "Hard cap: no EXP at the cap" (`shared/rules.mjs` `hardCap`, only with the level caps on, never in Play
+together) holds a Pokémon at the cap inside the game itself. Writing the EXP back after a frame can't be airtight – the
+game adds the EXP and levels up in the same frame (the "grew to" message, a new move, an evolution have already started),
+so souldew changes the game's own level-100 checks in the fast player's copy of the ROM (never the file, the save or a
+save state; `shared/live/hardcap.mjs`):
+
+- `Cmd_getexp` state 2 – `level == 100` → no EXP and no "gained EXP" message for that Pokémon (EXP Share holders, the
+  Lucky Egg, trainer bonuses all go through it);
+- `Cmd_getexp` state 3 – the EXP left after a level-up isn't given past the cap (several levels at once stop there);
+- `ItemUseCB_RareCandy` – "It won't have any effect." at the cap; the candy stays in the bag.
+
+Each is `cmp r0, #100` right after `GetMonData(mon, MON_DATA_LEVEL)`: the patch puts the cap into the compare and turns
+"equal" into "at least" (`beq` → `bcs`, `bne` → `bcc`), so a Pokémon already above the cap (the rule switched on late)
+is held where it is, never lowered. The sites are found in the ROM (the battle script command table's entry 0x23 and
+`gItems[68]`'s field-use function) – the same way in every language and revision of Ruby, Sapphire, Emerald, FireRed and
+LeafGreen. Still, only a run built from a dump the hold is *proven* on gets the rule (`HARDCAP_PROVEN`, by CRC: the
+hostile test below passed and its control run levelled) – without a patch or hack on top (`hardCapRomWhy`; the
+randomizer and the shiny-rate patch leave the battle and item code alone, so a randomized proven dump holds too). Any
+other retail dump says 'version' until it has been through the same test; a ROM hack ('rom') can find the same checks
+and still give levels another way (EXP Candies, its own cap code).
+
+The patch goes in through the host's `--patch ADDR:HEX` (at start, before the first frame) and `CMD_PATCH` (16) while it
+runs – `server/lib/native.mjs` builds both, the page can't send a PATCH (`checkNativeCommands`), only
+`POST /api/native/levelcap { id, cap }`. The cap follows the badges read live (`romCapFor`, the cap the run strip shows):
+the play view sends it every 400 ms when it changes (`web/views/play.mjs`). Whenever the game's memory jumps (start,
+save state loaded, reset) it is held at level 1 first – nobody gains EXP – until the badges of that moment are read again
+(`nativeplayer.mjs` capEpoch / capSettled), so a state from before a badge never runs with a later cap. What a player's
+game holds goes into the doc (`hardcap:<slot>`): the team cards show "At cap – EXP held", the run strip the reason when
+the game can't hold it.
+
+Not held (the rule shows the reason in the run strip): Gen 1/2 and DS games ('system'), the 3DS player and the browser
+player ('browser'), the souldew engine (beta) playing alone ('souldewEngine'), ROM hacks and unknown dumps ('rom'),
+retail dumps not proven yet ('version'),
+German Ruby/Sapphire (souldew can't read their badges: 'noBadges'), a game without caps ('noCaps'). The Day Care is
+outside the rule: a Pokémon left there gains EXP per step and levels when it is taken back (no level check of these) –
+the level-cap warning (Strict: a rule break) still sees it. External emulators (Azahar, a player's own emulator) can't be
+patched.
+
+Link sessions: each seat's page announces the cap its game holds (`save` message `cap`; a seat whose game isn't running
+here boots from its save held at level 1) and every peer's link host writes the same bytes into that seat's console
+(`linkhost --patch list|-` per seat, `backend_mgba.c` apply_patch – a list that isn't formed fails the seat, so no two
+peers run different games). The cap stays as the session began until it ends. A seat with a cap only links when every
+seat's build says `hardcap1` (an older link host would let that game level past it – other consoles); else the link
+stops with "update souldew".
+
+```sh
+node --test test/hardcap.test.mjs test/linkhost.test.mjs     # the finder, the bytes, args/commands, the rule, linkhost --patch
+node scripts/hardcap-e2e.mjs --rom <game.gba> --battle <wild-battle.state> [--free <overworld.state>] --out <dir> [--control --cap 15]
+node scripts/hardcap-link-e2e.mjs --rom <game.gba> --state <wild-battle.state> --out <dir>   # two linked consoles, one held
+```
+
+`hardcap-e2e` drives the real app (scripts/app-drive.mjs, the cheat rules on): for each scenario it loads the state, writes
+the team (the lead at the cap with EXP 5 short of the next level; one below the cap with a Lucky Egg; an EXP Share holder
+at the cap behind a lower lead), sets the opponent to level 255 with 1 HP and plays the battle out frame by frame (A two
+frames in twelve), reading the team after every frame and the battle texts ("gained", "grew to", "is evolving") every
+second frame; `--free` also uses a Rare Candy from the bag. `--control` runs the same with the rule off – it must level,
+or the test proved nothing. `--switch-on` starts the run without the rule and switches it on in the play view's Rules
+panel once the game runs (a game that held nothing is armed: frozen at 1 until its cap is read – `setLevelCap` – then
+held at it). Never commit ROMs, saves or states.
+
+Proven so far (`HARDCAP_PROVEN`; rule on: held on every frame – level, EXP and species unchanged, no "gained" / "grew to"
+/ "is evolving" text, the candy still in the bag and "It won't have any effect." on screen; `--control`: each one levels
+past the cap, evolves, the candy is used; link: seat 0 held, seat 1 levels in the same run):
+
+| Dump (CRC) | atCap | capMinus1 (Lucky Egg) | share (EXP Share) | rareCandy | link | control leaks |
+|---|---|---|---|---|---|---|
+| Emerald (USA, Europe) `1F1C08FB` | 15 → 15 | 14 → 15 | holder 15 → 15, lead 11 → 14 | 15, 3 left | held at 5 | 15 → 19, 19, 17; candy → 16 |
+| Ruby (USA) `F0815EE7` | 15 → 15 | 14 → 15 | holder 15 → 15, lead 11 → 14 | 15, 3 left | held at 5 | 15 → 18, 19, 17; candy → 16 |
+| Sapphire (USA) `554DEDC4` | 15 → 15 | 14 → 15 | holder 15 → 15, lead 11 → 14 | 15, 3 left | held at 5 | 15 → 18, 19, 17; candy → 16 |
+
+`--switch-on` (Ruby, Sapphire): the game lets go while the rule is off, is armed when the host switches it on and holds
+all three battle scenarios at 15.
+
+FireRed and LeafGreen (US and German) and the German Ruby, Sapphire and Emerald have the same three sites (the finder
+finds them), but aren't proven yet: no battle state for the test (the rom-matrix plan for FireRed (USA) doesn't get out
+of the player's house in the fast player). To add a dump: a wild-battle state (`scripts/rom-matrix.mjs --live --native
+--states`, a plan cut off after its "battle" check), the e2e with and without `--control`, `--free` with an overworld
+state (`--make-free`), the link e2e – then its CRC into `HARDCAP_PROVEN`.
+
 ## Nintendo 3DS
 
 3DS games play in souldew's own player through a small native host (`native/ctr-host/ctrhost.c`) that runs Azahar's

@@ -47,14 +47,15 @@ function memory() {
 
 const TID = 31337;
 const SID = 4242;
-function pk5({ pid, species = 495, level = 9, hp = 25, maxHp = 30, status = 0, item = 0, form = 0 }) {
+function pk5({ pid, species = 495, level = 9, hp = 25, maxHp = 30, status = 0, item = 0, form = 0, ability = 0, tid = TID }) {
   const mon = new Uint8Array(220);
   const dv = new DataView(mon.buffer);
   dv.setUint32(0, pid, true);
   dv.setUint16(0x08, species, true);
   dv.setUint16(0x0a, item, true);
+  mon[0x15] = ability;
   mon[0x40] = form << 3;
-  dv.setUint16(0x0c, TID, true);
+  dv.setUint16(0x0c, tid, true);
   dv.setUint16(0x0e, SID, true);
   dv.setUint32(0x88, status, true);
   mon[0x8c] = level;
@@ -185,6 +186,42 @@ test('White: the battle flag ends Juniper\'s catching demo and every battle at o
   // the game's other languages (memory unchecked) only trust the flag once it showed both values (scanOnly)
   const de = findEntry(TABLE, { platform: 'nds', code: 'IRAD' });
   assert.equal(de.scanOnly, true);
+});
+
+test('Black 2: Bianca\'s catching demo is no battle of the player\'s – also with a copy of the player\'s party in the heap (seen in Boundless Black 2)', () => {
+  // measured in Boundless Black 2 (IMWE, Black 2's memory): during the demo on Route 19 the heap holds Bianca's Lillipup
+  // (Lv. 5), the wild Purrloin (Lv. 2) – and an untouched copy of the player's party, which kept the demo from being
+  // recognised: the panel showed Bianca's Lillipup as a trainer's Pokémon
+  const e = findEntry(TABLE, { platform: 'nds', code: 'IREO' });
+  const me = pk5({ pid: 0x5881eef1, species: 498, level: 6, hp: 25, maxHp: 25 });
+  const m = black2({ mons: [me] });
+  const lillipup = pk5({ pid: 0x4beb0e08, species: 506, level: 5, hp: 19, maxHp: 20, tid: 1111 });
+  const purrloin = pk5({ pid: 0x8f6b1b6d, species: 509, level: 2, hp: 14, maxHp: 14 });
+  m.write(0x02300000, [6, 0, 0, 0, 1, 0, 0, 0, ...lillipup]);
+  m.write(0x02300400, [6, 0, 0, 0, 1, 0, 0, 0, ...purrloin]);
+  m.write(0x02310000, [6, 0, 0, 0, 1, 0, 0, 0, ...me]); // the player's party, copied but not in the battle
+  const poll = (flag, state, n = 6) => {
+    m.write(0x021b5138, [flag & 0xff, flag >> 8]);
+    let fight = null;
+    for (let i = 0; i < n; i++) fight = readLiveBattle(e, m.read, T, state, readLiveParty(e, m.read, T, state).party);
+    return fight;
+  };
+  const st = {};
+  assert.equal(poll(0x2800, st), null, 'overworld');
+  const seen = poll(0x2100, st);
+  assert.equal(seen.tutorial, true, 'the demo');
+  assert.equal(seen.enemy.species, 509, 'its wild Purrloin, not Bianca\'s Lillipup');
+  assert.equal(playerBattle(seen), null);
+  assert.equal(poll(0x2800, st), null, 'after the demo');
+  // the player's own battle next: their copy takes a hit, a new wild Purrloin (Lv. 2) – the demo's leftovers stay
+  // where they were (stale): a battle of the player's, not the demo again
+  m.write(0x02310000, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x5881eef1, species: 498, level: 6, hp: 19, maxHp: 25 })]);
+  m.write(0x02320000, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x1234abcd, species: 509, level: 2, hp: 12, maxHp: 14 })]);
+  const real = poll(0x2100, st);
+  assert.equal(real.tutorial, undefined, 'a battle of the player\'s');
+  assert.equal(real.enemy.species, 509);
+  assert.equal(real.enemy.level, 2);
+  assert.notEqual(playerBattle(real), null);
 });
 
 test('Gen 5 level caps: the gym aces of Black/White and Black 2/White 2, then the Elite Four (#13)', () => {
@@ -460,4 +497,120 @@ test('Black: Rotom\'s forms – the form is read, and the battle panel gets the 
   assert.equal(spriteUrl(479, { gen: 5, form: 2 }), '/sprites/gen5/10009.png');
   assert.equal(spriteUrl(479, { gen: 5 }), '/sprites/gen5/479.png');
   assert.equal(spriteUrl(646, { gen: 5, form: 2, shiny: true }), '/sprites/gen5shiny/10022.png', 'Black Kyurem');
+});
+
+test('Illusion (#83): an opponent with Illusion shows as the Pokémon it disguises itself as until a hit breaks it – its real self is recorded', () => {
+  const e = findEntry(TABLE, { platform: 'nds', code: 'IREO' });
+  const tepig = { pid: 0x7e9170aa, species: 498, level: 30, hp: 80, maxHp: 80 };
+  const OT = 777; // the trainer's own ID
+  const foes = [
+    { pid: 0x7e000011, species: 509, level: 28, hp: 50, maxHp: 50, tid: OT }, // Purrloin
+    { pid: 0x7e000012, species: 510, level: 30, hp: 70, maxHp: 70, tid: OT }, // Liepard
+    { pid: 0x7e000013, species: 571, level: 30, hp: 75, maxHp: 75, tid: OT, ability: 149 }, // Zoroark with Illusion
+  ];
+  const m = black2({ mons: [pk5(tepig)] });
+  const MINE = 0x02257d6c;
+  const FOE = 0x0225882c;
+  m.write(MINE, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5(tepig)]);
+  m.write(FOE, [6, 0, 0, 0, 3, 0, 0, 0, ...foes.flatMap((f) => [...pk5(f)])]);
+  const S = [0x0225b1f0, 0x0225b414, 0x0225b638];
+  const structs = (hps) => foes.forEach((f, i) => battleStruct(m, S[i], { pp: FOE + 8 + i * 220, ...f, hp: hps[i] }));
+  battleStruct(m, 0x0225b85c, { pp: MINE + 8, ...tepig });
+  structs([50, 70, 75]);
+  const order = (at, idx) => m.write(at, idx.flatMap((i) => { const v = S[i] - 0x0c; return [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24]; }));
+  order(0x02256000, [0, 1, 2]);
+  order(0x02256100, [0, 1, 2]);
+  m.write(0x021b5138, [0x00, 0x21]); // in battle
+  const state = {};
+  const realNow = Date.now;
+  let t = realNow();
+  const poll = (n = 1) => {
+    let fight = null;
+    try {
+      for (let i = 0; i < n; i++) {
+        t += 2500;
+        Date.now = () => t;
+        fight = readLiveBattle(e, m.read, T, state, readLiveParty(e, m.read, T, state).party);
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    return fight;
+  };
+  let f = poll(6);
+  assert.equal(f.enemy.species, 509, 'the lead, no disguise');
+  assert.equal(f.enemy.real, undefined);
+  // Purrloin is down, the trainer sends Zoroark: it comes out as the last of the side that can still fight – Liepard
+  structs([0, 70, 75]);
+  order(0x02256100, [2, 1, 0]);
+  f = poll();
+  assert.equal(f.kind, 'trainer');
+  assert.equal(f.enemy.species, 510, 'the panel shows what the game shows: Liepard');
+  assert.deepEqual(f.enemy.real, { species: 571 }, 'its real self only for the record');
+  assert.equal(f.enemy.moves, undefined, 'and not its moves – they would give it away');
+  assert.deepEqual([f.enemy.level, f.enemy.hp, f.enemy.maxHp], [30, 75, 75], 'level and HP bar are its own (as in the game)');
+  // a poll later, still unhurt: still Liepard
+  assert.equal(poll().enemy.species, 510);
+  // a hit breaks the disguise: Zoroark from now on, also back at full HP (a heal) – until it comes out again
+  structs([0, 70, 40]);
+  f = poll();
+  assert.equal(f.enemy.species, 571);
+  assert.equal(f.enemy.real, undefined);
+  assert.ok(Array.isArray(f.enemy.moves));
+  structs([0, 70, 75]);
+  assert.equal(poll().enemy.species, 571, 'a broken disguise stays broken while it stays out');
+  // the record of a death against it names Zoroark, not the disguise
+  const B2 = { id: 'b2i', mode: 'nuzlocke', players: { p1: { name: 'Lou' } }, game: { id: 'pokemon-black-2', code: 'IREO', system: 'nds' } };
+  const d = new RunDoc('t');
+  d._persistSoon = () => {};
+  d.set('enc:starter:p1', { outcome: 'caught', species: 498, key: 'a', level: 30 });
+  const disguised = { kind: 'trainer', enemy: { species: 510, level: 30, hp: 75, maxHp: 75, real: { species: 571 } } };
+  R.applySnapshot(d, B2, 5, 'p1', { source: 'live', party: [{ key: 'a', species: 498, level: 30, hp: 30, maxHp: 80, metLocation: 0 }] }, { battle: disguised });
+  const snap = R.applySnapshot(d, B2, 5, 'p1', { source: 'live', party: [{ key: 'a', species: 498, level: 30, hp: 0, maxHp: 80, metLocation: 0 }] }, { battle: disguised });
+  assert.deepEqual(snap.deaths, ['starter']);
+  assert.equal(d.get('pair:starter').killer.species, 571);
+});
+
+test('Illusion (#83): no disguise when nobody else of its side can fight, and none for a wild Pokémon', () => {
+  const e = findEntry(TABLE, { platform: 'nds', code: 'IREO' });
+  const tepig = { pid: 0x7e9170aa, species: 498, level: 30, hp: 80, maxHp: 80 };
+  const zorua = { pid: 0x7e000021, species: 570, level: 25, hp: 50, maxHp: 50, ability: 149 };
+  const run = (foes, hps, ord) => {
+    const m = black2({ mons: [pk5(tepig)] });
+    const MINE = 0x02257d6c;
+    const FOE = 0x0225882c;
+    m.write(MINE, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5(tepig)]);
+    m.write(FOE, [6, 0, 0, 0, foes.length, 0, 0, 0, ...foes.flatMap((f) => [...pk5(f)])]);
+    const S = [0x0225b1f0, 0x0225b414, 0x0225b638];
+    foes.forEach((f, i) => battleStruct(m, S[i], { pp: FOE + 8 + i * 220, ...f, hp: hps[i] }));
+    battleStruct(m, 0x0225b85c, { pp: MINE + 8, ...tepig });
+    if (ord) {
+      const order = (at, idx) => m.write(at, idx.flatMap((i) => { const v = S[i] - 0x0c; return [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24]; }));
+      order(0x02256000, foes.map((_, i) => i));
+      order(0x02256100, ord);
+    }
+    m.write(0x021b5138, [0x00, 0x21]);
+    const state = {};
+    const realNow = Date.now;
+    let t = realNow();
+    let fight = null;
+    try {
+      for (let i = 0; i < 7; i++) {
+        t += 2500;
+        Date.now = () => t;
+        fight = readLiveBattle(e, m.read, T, state, readLiveParty(e, m.read, T, state).party);
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    return fight;
+  };
+  // the trainer's last Pokémon standing: nothing to look like
+  const f = run([{ pid: 0x7e000022, species: 509, level: 24, hp: 40, maxHp: 40, tid: 777 }, { ...zorua, tid: 777 }], [0, 50], [1, 0]);
+  assert.equal(f.enemy.species, 570);
+  assert.equal(f.enemy.real, undefined);
+  // a wild Zorua: one Pokémon, no side to copy
+  const w = run([zorua], [50], null);
+  assert.equal(w.kind, 'wild');
+  assert.equal(w.enemy.species, 570);
 });

@@ -55,10 +55,13 @@ html.platform-linux .frame.rail-folded.app-native .rail-open ~ .main .session.fu
 /* at the bottom: the sections side by side, as tall as the dock (each scrolls on its own); the row scrolls sideways */
 .dock.bottom { flex-direction: row; align-items: stretch; overflow-x: auto; overflow-y: hidden; }
 .dock.bottom .dock-sec { height: 100%; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; }
+/* what's in a section keeps its own height and the section scrolls (#99): a part that clips its overflow (the battle
+   helper, a card) would otherwise shrink to the 196 px and cut off what doesn't fit, with nothing to scroll */
+.dock.bottom .dock-sec:not(.partners) > * { flex-shrink: 0; }
 .dock.bottom .dock-sec.place { width: 260px; gap: 8px; }
 .dock.bottom .dock-sec.battle { width: 300px; }
-.dock.bottom .dock-sec.team { flex: 1 1 0; min-width: 300px; overflow: hidden; }
-.dock.bottom .dock-sec.team .dock-screen { flex: 1; min-height: 0; padding: 8px 10px 6px; }
+.dock.bottom .dock-sec.team { flex: 1 1 0; min-width: 300px; }
+.dock.bottom .dock-sec.team .dock-screen { flex: 1 0 auto; padding: 8px 10px 6px; }
 .dock.bottom .dock-sec.partners { overflow: hidden; flex: 0 1 auto; min-width: 0; }
 .dock.bottom .dock-head { min-height: 28px; }
 .dock.bottom .dock-title { flex-direction: row; align-items: baseline; gap: 8px; }
@@ -97,6 +100,8 @@ html.platform-linux .frame.rail-folded.app-native .rail-open ~ .main .session.fu
 .live-status { display: flex; flex-direction: column; gap: 4px; min-width: 0; position: relative; z-index: 1; }
 .live-me { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .live-me .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-me .live-resync { flex: none; width: 28px; height: 28px; min-width: 28px; min-height: 0; padding: 0; display: grid; place-items: center; color: var(--ink-3); }
+.live-me .live-resync:hover, .live-me .live-resync:focus-visible { color: var(--ink); }
 .live-others { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
 .live-who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
 .live-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14ch; }
@@ -181,6 +186,8 @@ html.platform-win32 .app-native .rail-hint { left: 6px; }
 .gmon-top { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
 .gmon-name { font-family: var(--font-pixel); font-size: 11.5px; font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .gmon-lv { flex: none; margin-left: auto; font-size: 10.5px; color: var(--ink-2); }
+/* the hard level cap holds this Pokémon (the tooltip says so) */
+.gt-cell.held .gmon-lv { text-decoration: underline dotted; text-underline-offset: 2px; }
 .gmon-sub { font-size: 10.5px; color: var(--ink-3); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gmon .hp { height: 4px; margin-top: 0; }
 .gtag { flex: none; margin-left: auto; padding: 0 6px; border-radius: 999px; font-size: 10px; line-height: 15px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }

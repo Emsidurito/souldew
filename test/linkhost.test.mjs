@@ -154,6 +154,27 @@ test('link host: SEATSTATE hands the local seat\'s console over (the fast player
   A.send(6);
 });
 
+// The hard level cap (shared/live/hardcap.mjs): each seat's --patch writes its bytes into that console's copy of the
+// ROM – the file stays as it is, a seat without one runs the game's own bytes, and a list that isn't formed fails the
+// seat (peers that wrote it would run another game than one that didn't).
+test('link host, GBA: a seat\'s hard level cap patch goes into its copy of the ROM only', { skip }, () => {
+  const run = (...patch) => spawnSync(host, ['--rom', rom('gba'), ...patch.slice(0, 2), '--rom', rom('gba'), ...patch.slice(2), '--rtc', '1763200000000', '--bench', '120'], { encoding: 'utf8' });
+  const hash = (r) => (assert.equal(r.status, 0, r.stderr), r.stderr.match(/hash ([0-9a-f]{16})/)[1]);
+  const before = readFileSync(rom('gba'));
+  const plain = hash(run());
+  assert.equal(hash(run('--patch', '-', '--patch', '-')), plain, 'no seat held: the game as it is');
+  // (add r1, r1, #1 → #2 in the counting loop: the patched console counts another way)
+  const held = run('--patch', '0x80000c8:02', '--patch', '-');
+  assert.notEqual(hash(held), plain);
+  assert.match(held.stderr, /seat 0: hard level cap – 1 patch/);
+  assert.deepEqual(readFileSync(rom('gba')), before, 'the ROM file is untouched');
+  for (const bad of ['0x70000c8:02', '0x80000c8:', '0x80000c8:0201020304050607ff', 'x']) {
+    const r = run('--patch', bad, '--patch', '-');
+    assert.notEqual(r.status, 0, bad);
+    assert.match(r.stderr, /hard level cap's bytes can't be written/, bad);
+  }
+});
+
 test('link host: NEED answers with the seat\'s buttons it knows', { skip }, async () => {
   const A = startHost(host, ['--rom', rom('gb'), '--rom', rom('gb'), '--net', '--delay', '4', '--local', '0', '--rtc', '1763200000000']);
   await A.loaded;

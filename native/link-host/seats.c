@@ -19,7 +19,7 @@ static struct seat_game games[LINK_MAX_SEATS];
 static struct sram_watch sram_w[LINK_MAX_SEATS];
 
 void seat_game_free(struct seat_game *g) {
-  free(g->rom), free(g->save), free(g->state);
+  free(g->rom), free(g->save), free(g->state), free(g->patch);
   memset(g, 0, sizeof *g);
 }
 
@@ -52,13 +52,16 @@ bool seats_open(const struct link_backend *backend, int n, const struct seat_gam
     next[s] = (struct seat_game){from[s].rom ? strdup(from[s].rom) : NULL, dup_bytes(from[s].save, from[s].save_len), from[s].save ? from[s].save_len : 0,
                                  dup_bytes(from[s].state, from[s].state_len), from[s].state ? from[s].state_len : 0, ""};
     memcpy(next[s].model, from[s].model, sizeof next[s].model);
+    next[s].patch = from[s].patch ? strdup(from[s].patch) : NULL;
   }
   seats_close();
   B = backend;
   struct link_seat_config cfg[LINK_MAX_SEATS];
   for (int s = 0; s < n; s++) {
     games[s] = next[s];
-    cfg[s] = (struct link_seat_config){games[s].rom, games[s].save, games[s].save_len, games[s].state, games[s].state_len, games[s].model[0] ? games[s].model : NULL};
+    // (the hard cap's bytes only in a link session: alone, the souldew engine doesn't hold one – the page says so)
+    cfg[s] = (struct link_seat_config){games[s].rom, games[s].save, games[s].save_len, games[s].state, games[s].state_len, games[s].model[0] ? games[s].model : NULL,
+                                       solo ? NULL : games[s].patch};
   }
   seats_n = n;
   seats_solo = solo;

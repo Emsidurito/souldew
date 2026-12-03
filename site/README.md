@@ -20,9 +20,10 @@ Names on the page are neutral (Sam, Tim, Lena, Kim, Robin, Noor, Finn, Lou) – 
 |---|---|
 | `index.html`, `de/index.html` | Home (2.8 site + the 3.0 band). Change both when content changes. |
 | `3/index.html`, `de/3/index.html` | The 3.0 page. The German one is the English one with the texts swapped – change both. |
-| `privacy.html` | Privacy policy in English (website + app, incl. account, souldew+, thank-you wall). `REVIEW(owner)` comments need the owner's check. |
+| `privacy.html` | Privacy policy in English (website + desktop app, incl. account, souldew+, thank-you wall; section 4: the iPhone app). `REVIEW(owner)` comments need the owner's check. |
+| `support.html`, `de/support.html` | Support for the iPhone app and the desktop app (Discord, tickets, bug reports, FAQ). The App Store's Support URL. Change both. |
 | `code-signing.html`, `de/code-signing.html` | The code signing policy SignPath Foundation asks for (Windows builds only). |
-| `impressum.html`, `datenschutz.html` | Legal notice and privacy policy (German, binding). |
+| `impressum.html`, `datenschutz.html` | Legal notice and privacy policy (German, binding; section 8: the iPhone app). |
 | `assets/img/30/hero2/` | The two hero handhelds (`l|r-1400|720.webp`), rendered from the app's scene with the trailer's light rig; also used by the home band. |
 | `assets/img/30/unfold/{1400,760}/` | The 3D launch (DS, Golden Wheat) as 53 frames, transparent – the scrub uses 2…52. |
 | `assets/img/30/hh/` | The skin carousel: a picture of every skin (no stickers, `-1400/-760/-thumb`) and each sticker cut out (difference-matted), positioned in % in the HTML. |
@@ -65,7 +66,7 @@ the sticker layers are separated by difference matting against two skins. The UI
   button in the nav (a `<details>`, so it opens without JavaScript too). The download section keeps its three
   platform panels in the same order.
 - `site.js` asks `https://api.github.com/repos/souldewapp/souldew/releases/latest` (cached for 30 minutes in
-  `sessionStorage`) and picks the assets by name: `souldew-<v>-arm64.dmg`, `souldew-<v>-win-x64-setup.exe`,
+  `sessionStorage`) and picks the assets by name: `souldew-<v>-arm64.dmg`, `souldew-<v>-x64.dmg` (Intel Mac), `souldew-<v>-win-x64-setup.exe`,
   `souldew-<v>-linux-x86_64.AppImage` and `souldew-<v>-linux-amd64.deb`. Tiles, menu and panels then link straight
   to the files and show their size; the version goes next to "Free · open source". A file a release lacks keeps
   its link to the releases page.

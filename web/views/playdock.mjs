@@ -131,7 +131,7 @@ export function Dock({ side, folded, onFold, head, sections, who = [], dockRef, 
  * so four names never squeeze the status to one word per line); `extra` at its end (the Shared World switch). A link
  * session's bar has a dock section of its own (views/linkplay.mjs LinkBar inline).
  */
-export function LiveStatus({ status, phase, names, me, others, extra = null }) {
+export function LiveStatus({ status, phase, names, me, others, extra = null, onResync = null }) {
   const { onlineSlots, doc } = useApp();
   const text = status === 'live' ? (names ? t('play.liveOn', 'Live tracking') : t('board.liveNow', 'live'))
     : status === 'unsupported' ? t('play.liveUnsupported', 'No live data for this game')
@@ -139,7 +139,9 @@ export function LiveStatus({ status, phase, names, me, others, extra = null }) {
         : status === 'romdata' ? t('play.liveRomDataShort', 'Still reading the game file …') : t('play.liveSearching', 'Looking for your team …');
   return html`<div class="live-status" data-hook="link-status">
     <div class="live-me"><${Led} on=${status === 'live'} color="green" blink=${status === 'searching' && phase === 'running'} />
-      <b class="px">${names ? names[me]?.name : t('play.liveOn', 'Live tracking')}</b><span class="tiny faint grow">${text}</span></div>
+      <b class="px">${names ? names[me]?.name : t('play.liveOn', 'Live tracking')}</b><span class="tiny faint grow">${text}</span>
+      ${onResync && html`<button class="btn icon ghost live-resync" title=${t('play.resyncHint', 'Re-sync from game – reads your team and PC again and matches them with the run, keeping what you entered by hand')}
+        aria-label=${t('play.resync', 'Re-sync from game')} onClick=${onResync}><${Icon} name="sync" size=${14} /></button>`}</div>
     ${names && others.length > 0 && html`<div class="live-others">${others.map((s) => {
       const on = !!onlineSlots?.has(s);
       const seen = doc ? live(doc, s) : null;
@@ -271,9 +273,12 @@ export function SlowChip({ slow, isDs, native, onClose }) {
       : t('play.slowExternal', 'Play with the melonDS app: it runs DS games at full speed on much weaker computers. Settings › Games installs it with one click – your run syncs on every in-game save.'),
     graphics: t('play.slowGraphics', 'Try another graphics backend in Settings › About › Troubleshooting (now: {backend}) – on some PCs the emulator only runs smoothly with one of them.', { backend }),
     power: t('play.slowPower', 'On a laptop: plug it in and choose the best-performance power mode. Close other programs that keep the computer busy.'),
+    azahar: t('play.slowAzahar', 'Play 3DS games with the Azahar app (Settings › Games): it plays the same games with live tracking. If Vulkan doesn’t work there either, choose OpenGL in Azahar’s graphics settings.'),
   };
   // "Open Settings" opens the setting of the first tip that has one
-  const place = { native: 'native', external: melon?.installed ? 'emulator-for' : 'install', graphics: 'gpu' }[slow.tips.find((k) => ['native', 'external', 'graphics'].includes(k))];
+  const place = { native: 'native', external: melon?.installed ? 'emulator-for' : 'install', graphics: 'gpu', azahar: 'emulator-for' }[slow.tips.find((k) => ['native', 'external', 'graphics', 'azahar'].includes(k))];
+  // a 3DS game on the Software renderer: Vulkan didn't work with this graphics card – that is why, not the computer
+  const soft = slow.renderer === 'software';
   const pct = Math.round((slow.reached || 0) * 100);
   return html`<div class="slow-chip-wrap" ref=${wrap}>
     <div class="slow-chip" role="status">
@@ -284,7 +289,7 @@ export function SlowChip({ slow, isDs, native, onClose }) {
     </div>
     ${open && html`<div class="note slow-note slow-pop" role="dialog" aria-label=${t('play.slowTitle', 'This computer runs the game at only about {pct} % of its speed', { pct })}>
       <b>${t('play.slowTitle', 'This computer runs the game at only about {pct} % of its speed', { pct })}</b>
-      <span class="small">${native ? t('play.slowWhyNative', 'That’s why it stutters and the sound crackles. The game already runs in the fast player – here your computer is the limit, not a setting.') : isDs ? t('play.slowWhyDs', 'That’s why it stutters and the sound crackles. The built-in emulator runs the whole DS on one processor core and can’t go faster here – your computer is the limit, not a setting.')
+      <span class="small">${soft ? t('play.slowWhySoftware', 'Vulkan doesn’t work with this graphics card or its driver, so souldew’s 3DS player draws the game without it, on the processor alone – that is too slow on most computers.') : native ? t('play.slowWhyNative', 'That’s why it stutters and the sound crackles. The game already runs in the fast player – here your computer is the limit, not a setting.') : isDs ? t('play.slowWhyDs', 'That’s why it stutters and the sound crackles. The built-in emulator runs the whole DS on one processor core and can’t go faster here – your computer is the limit, not a setting.')
         : t('play.slowWhy', 'That’s why it stutters and the sound crackles. The built-in emulator runs the console on one processor core and can’t go faster here.')}</span>
       <ul class="small slow-tips">${slow.tips.map((k) => html`<li key=${k}>${tip[k]}</li>`)}</ul>
       <div class="row">${place && html`<button class="btn small" onClick=${() => navigate('settings', settingsLink(place))}><${Icon} name="gear" size=${14} />${t('play.slowSettings', 'Open Settings')}</button>`}
