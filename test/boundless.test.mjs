@@ -24,6 +24,7 @@ import { raidSupport } from '../shared/live/raidhp.mjs';
 import { shinyFamily } from '../shared/shiny.mjs';
 import { romData } from '../server/lib/romloc.mjs';
 import { dsCaps } from '../shared/live/romcaps.mjs';
+import { romFeatures } from '../shared/live/features.mjs';
 import { listNdsFiles, ndsFile, parseNarc } from '../shared/nds.mjs';
 import { gen5Messages } from '../shared/live/romloc.mjs';
 import { ndsRom, narc, gen5Text } from './fixtures/nds.mjs';
@@ -282,6 +283,7 @@ test('real ROM: Boundless Black 2 – recognised, its 1,025 Pokémon, items and 
     const aces = leaderAces(bytes);
     r.caps.leaders.forEach((n, i) => assert.ok(aces[n] && r.caps.caps[i] - aces[n] >= 0 && r.caps.caps[i] - aces[n] <= 1, `${n}: ace ${aces[n]}, cap ${r.caps.caps[i]}`));
     assert.equal(aces.Iris, r.caps.final.cap, 'the champion');
+    assert.equal(romFeatures(r, TABLE).caps, 'yes', 'the caps are shown – its badges are read like Black 2’s');
   }
 });
 
@@ -291,6 +293,17 @@ test('Boundless Black 2: its own level caps (the hack\'s, built into the game) �
   assert.deepEqual(r.leaders, ['Cheren', 'Roxie', 'Burgh', 'Elesa', 'Clay', 'Skyla', 'Drayden', 'Marlon']);
   assert.deepEqual(r.final, { name: 'Champion', cap: 74 });
   assert.equal(dsCaps(ndsRom({ code: 'IREO' })).caps, undefined, 'Black 2 itself: from its trainers, as before');
+});
+
+test('Boundless Black 2: "souldew reads" names its level caps – its badges come from Black 2\'s save blocks, not an expanded GBA engine\'s flags', () => {
+  // its species are mapped by name (engine 'expanded'), but the badges are read as in Black 2 (seen live: 0 before
+  // Cheren, the cap 15) – the "badge flags" rule is a GBA expanded engine's
+  const rom = { header: { system: 'nds', code: 'IMWE', title: 'POKEMON B2' }, species: { gen: 5, engine: 'expanded', map: [0, 1, 2] }, data: { names: ['x'] }, items: { names: ['', 'Master Ball'] }, types: { species: { 1: ['grass'] }, chart: {}, own: 0 }, caps: dsCaps(boundless()) };
+  assert.equal(rom.caps.badgeFlags, null);
+  const f = romFeatures(rom, TABLE);
+  assert.deepEqual([f.party, f.items, f.location, f.battle, f.catch, f.caps], ['yes', 'yes', 'yes', 'yes', 'yes', 'yes']);
+  // a GBA expanded engine still needs its badge flags
+  assert.equal(romFeatures({ ...rom, header: { system: 'gba', code: 'BPEE', title: 'POKEMON EMER' }, data: { names: ['x'], maps3: {} } }, TABLE).caps, 'no');
 });
 
 // each leader's weakest team in the ROM's trainer files (Gen 5: trainer file +1 class, +3 party size; party member 8
