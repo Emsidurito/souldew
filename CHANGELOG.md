@@ -109,7 +109,9 @@
   GBA or Game Boy game, souldew quietly switched to the browser emulator – the game ran, but fast-forward was much
   slower and nothing said why. Now a short note says so (the next start tries the fast player again), with “Save
   diagnostics” right there, and the diagnostics name the reason. If the fast player couldn't even be reached, the game
-  used to stay black; now it starts in the browser emulator as well.
+  used to stay black; now it starts in the browser emulator as well. And when the fast player isn't tried at all –
+  switched off in Settings, or its files missing from the install (an antivirus can remove them) – “Save diagnostics”
+  says that first too.
 - **When the randomizer switch is greyed out, souldew says why (#78).** “This game can't be randomized” stood for
   several different things. Now the new-run assistant tells them apart: if checking the game took too long or ran out
   of memory (a busy or slower computer), it says so and offers “Check again”; if the randomizer can't read your copy of

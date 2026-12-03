@@ -571,6 +571,24 @@ test('the real host: the game clock moves a clock cartridge forward, back again,
   }
 });
 
+test('fast player (#84): diagnostics say why it was never tried – switched off, its program or a core missing', async () => {
+  const { fastPlayerNotes } = await import('../web/lib/diag.mjs');
+  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  const all = { gb: true, gba: true, nds: true };
+  assert.deepEqual(fastPlayerNotes(null), []);
+  assert.deepEqual(fastPlayerNotes({ setting: true, ok: true, cores: all, engine: true }), []);
+  assert.match(fastPlayerNotes({ setting: false, ok: true, cores: all, engine: true })[0], /switched off.*Fast player for DS, GBA and Game Boy/);
+  const host = fastPlayerNotes({ setting: true, ok: false, missing: 'host', cores: { gb: false, gba: false, nds: false }, engine: true });
+  assert.equal(host.length, 1);
+  assert.match(host[0], /program is missing.*link sessions are fast.*antivirus/);
+  assert.match(fastPlayerNotes({ setting: true, ok: true, cores: { ...all, nds: false }, engine: true })[0], /emulator for nds is missing/);
+  // the server gives yes/no only (no paths), the file's notes take it up front
+  const app = read('server/app.mjs');
+  assert.match(app, /native: \{ tools: nativeDiagTools\(\), \.\.\.native\.diagnostics\(\) \}/);
+  assert.match(app, /setting: cfg\.nativeCore !== false/);
+  assert.match(read('web/lib/ui.mjs'), /notes\.push\(\.\.\.fastPlayerNotes\(players\?\.native\?\.tools\)\)/);
+});
+
 test('fast player (#84): on by default where it is installed; a start that fails is said once and kept for diagnostics', () => {
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   const play = read('web/views/play.mjs');

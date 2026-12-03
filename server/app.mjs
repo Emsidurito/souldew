@@ -839,6 +839,13 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     return { ok: tl.ok, cores: Object.fromEntries(Object.entries(tl.cores || {}).map(([k, v]) => [k, !!v])), ids: Object.fromEntries(Object.keys(NATIVE_CORES).map((k) => [k, nativeCoreId(k, gbModel(k, look))])),
       engine: !!linkTool() };
   };
+  // for "Save diagnostics" (ticket #84): is the fast player switched on, which of its parts are there – yes/no only, no paths
+  const nativeDiagTools = () => {
+    const tl = nativeTools();
+    const cfg = loadConfig();
+    return { setting: cfg.nativeCore !== false, souldewEngine: cfg.nativeEngine === true, ok: !!tl.ok, ...(tl.missing ? { missing: tl.missing } : {}),
+      cores: Object.fromEntries(Object.keys(NATIVE_CORES).map((k) => [k, !!tl.cores?.[k]])), engine: !!linkTool() };
+  };
   // Azahar (3DS): polled once someone plays a 3DS game – the play view asks for its status, a launch starts it too
   let azahar = null;
   const azaharBridge = () => {
@@ -1910,7 +1917,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // "Save diagnostics" (ticket #56): the SHA-1 of the game file a session plays (?rom=<the play view's ROM address>) – a
   // modified or bad dump shows up next to the known one. Not for 3DS games (GBs; their own hashes are in the file report).
   route('GET', /^\/api\/diagnostics\/romhash$/, async (req, m, url) => romSha1(url.searchParams.get('rom')));
-  route('GET', /^\/api\/diagnostics\/players$/, () => JSON.parse(redactHome(JSON.stringify({ ctr: { tools: ctrToolsNow(), inventory: ctrInventory(), ...ctr.diagnostics() }, native: native.diagnostics() }))));
+  route('GET', /^\/api\/diagnostics\/players$/, () => JSON.parse(redactHome(JSON.stringify({ ctr: { tools: ctrToolsNow(), inventory: ctrInventory(), ...ctr.diagnostics() }, native: { tools: nativeDiagTools(), ...native.diagnostics() } }))));
   route('POST', /^\/api\/ctr\/start$/, async (req) => {
     const { rom, key, scale } = await readBody(req);
     const tools = ctrToolsNow();
