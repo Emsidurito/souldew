@@ -131,7 +131,7 @@ export function Dock({ side, folded, onFold, head, sections, who = [], dockRef, 
  * so four names never squeeze the status to one word per line); `extra` at its end (the Shared World switch). A link
  * session's bar has a dock section of its own (views/linkplay.mjs LinkBar inline).
  */
-export function LiveStatus({ status, phase, names, me, others, extra = null }) {
+export function LiveStatus({ status, phase, names, me, others, extra = null, onResync = null }) {
   const { onlineSlots, doc } = useApp();
   const text = status === 'live' ? (names ? t('play.liveOn', 'Live tracking') : t('board.liveNow', 'live'))
     : status === 'unsupported' ? t('play.liveUnsupported', 'No live data for this game')
@@ -139,7 +139,9 @@ export function LiveStatus({ status, phase, names, me, others, extra = null }) {
         : status === 'romdata' ? t('play.liveRomDataShort', 'Still reading the game file …') : t('play.liveSearching', 'Looking for your team …');
   return html`<div class="live-status" data-hook="link-status">
     <div class="live-me"><${Led} on=${status === 'live'} color="green" blink=${status === 'searching' && phase === 'running'} />
-      <b class="px">${names ? names[me]?.name : t('play.liveOn', 'Live tracking')}</b><span class="tiny faint grow">${text}</span></div>
+      <b class="px">${names ? names[me]?.name : t('play.liveOn', 'Live tracking')}</b><span class="tiny faint grow">${text}</span>
+      ${onResync && html`<button class="btn icon ghost live-resync" title=${t('play.resyncHint', 'Re-sync from game – reads your team and PC again and matches them with the run, keeping what you entered by hand')}
+        aria-label=${t('play.resync', 'Re-sync from game')} onClick=${onResync}><${Icon} name="sync" size=${14} /></button>`}</div>
     ${names && others.length > 0 && html`<div class="live-others">${others.map((s) => {
       const on = !!onlineSlots?.has(s);
       const seen = doc ? live(doc, s) : null;
