@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+- **Cheats: “Your bag wasn't found” says why, and finds the bag in more Game Boy Advance games (#94).** In Emerald
+  and FireRed/LeafGreen, a version that keeps its save data in another place than the one souldew knows is now looked
+  for in the game's memory – and only used when that place is certain, so nothing is ever written to the wrong spot.
+  When the bag still can't be found, the details line of the message now names what didn't fit (as it already does for
+  the Game Boy games since 3.0.2, which search for the bag themselves, Yellow included).
 - **Sun/Moon and Ultra Sun/Ultra Moon: the battle helper follows your switches (#90).** In these games souldew only
   guessed who was out from HP changes, so a Pokémon sent in without taking a hit was missed and the helper showed the
   wrong one. Now souldew also reads the battle's own order of your Pokémon, which puts the one out first. Because we
