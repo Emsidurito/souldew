@@ -16,7 +16,7 @@
 // the game on the emulators' own APIs, speaks retrohost's protocol (the same page, the same save-state format), and a
 // trade or battle links the running game in place: the server hands the session to the same process (CMD_LINK, every
 // seat from the agreed states), and back (CMD_SOLO) when it ends. retrohost stays the fallback while the engine is beta.
-import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { createHash, randomBytes } from 'node:crypto';
@@ -26,6 +26,7 @@ import { CtrSessions, MSG, splitMessages, PLATFORM_DIR, command } from './ctr.mj
 import { LINK_SYSTEMS, MAX_LINK_SEATS, LINK_CMD, LINK_MSG } from '../../shared/link.mjs';
 import { sha1OfFile } from './linkroms.mjs';
 import { clockMinutes, clockParts } from '../../shared/clock.mjs';
+import { gen3HardCapSites, hardCapPatch, validCap, HARDCAP_FREEZE, GBA_ROM_BASE } from '../../shared/live/hardcap.mjs';
 
 const EXE = process.platform === 'win32' ? 'retrohost.exe' : 'retrohost';
 const LINK_EXE = process.platform === 'win32' ? 'linkhost.exe' : 'linkhost';
@@ -221,7 +222,7 @@ function e2eLink(env = process.env) {
   return { script: env.SLS_LINK_TEST_SCRIPT || null, rtc: Number(env.SLS_LINK_TEST_RTC) || null };
 }
 
-export function linkArgs({ system, roms, saves, local, delay, rtc, state = null, states = [], models = [], env = process.env }) {
+export function linkArgs({ system, roms, saves, local, delay, rtc, state = null, states = [], models = [], patches = [], env = process.env }) {
   const c = NATIVE_CORES[system];
   if (!c || !LINK_SYSTEMS.includes(system)) throw httpError(400, 'Linking isn’t available for this system yet', 'linkSystem');
   if (!Array.isArray(roms) || roms.length < 2 || roms.length > MAX_LINK_SEATS) throw httpError(400, 'Invalid seats', 'linkSeats');
@@ -233,6 +234,8 @@ export function linkArgs({ system, roms, saves, local, delay, rtc, state = null,
     // (each seat as its player's console, as that player announced it – never this computer's game: Blue (gb) and Yellow
     // (gbc) link too, and every peer must form the same consoles; a GBC game's player always announces 'cgb')
     if (system === 'gb' || system === 'gbc') args.push('--model', models[i] === 'dmg' ? 'dmg' : 'cgb');
+    // (the hard level cap of the seat's player, as that player announced it – only when some seat holds one)
+    if (patches.some(Boolean)) args.push('--patch', patches[i] || '-');
   });
   const e2e = e2eLink(env);
   const clock = e2e.rtc || Math.round(Number(rtc) || Date.now());
@@ -323,6 +326,57 @@ export function checkNativeCommands(body) {
   return body;
 }
 
+// ---- the hard level cap (shared/live/hardcap.mjs) ------------------------------------------------------------------
+// retrohost only: the game's own level checks in the core's copy of the ROM. The page never names bytes or addresses –
+// it asks for a cap (or none), the server knows the sites of the game that runs.
+/** The command that writes ROM bytes (native/common/protocol.h CMD_PATCH). */
+export const NCMD_PATCH = 16;
+const hardCapCache = new Map(); // `${path}|${size}|${mtime}` → { sites } | { why }
+/** The hard cap's sites in the GBA game at `rom` (a path) – { sites } or { why } – read once per file. */
+export function hardCapFor(rom) {
+  let key;
+  try {
+    const st = statSync(rom);
+    key = `${rom}|${st.size}|${st.mtimeMs}`;
+  } catch {
+    return { why: 'unreadable' };
+  }
+  if (!hardCapCache.has(key)) {
+    let r;
+    try {
+      r = gen3HardCapSites(new Uint8Array(readFileSync(rom)));
+    } catch {
+      r = { why: 'unreadable' };
+    }
+    if (hardCapCache.size > 8) hardCapCache.clear();
+    hardCapCache.set(key, r);
+  }
+  return hardCapCache.get(key);
+}
+/** The host's --patch arguments for `cap` at these sites ([] when there's nothing to write). */
+export function hardCapArgs(sites, cap) {
+  const p = hardCapPatch(sites, cap) || [];
+  return p.flatMap(({ off, bytes }) => ['--patch', `0x${(GBA_ROM_BASE + off).toString(16)}:${bytes.map((b) => b.toString(16).padStart(2, '0')).join('')}`]);
+}
+/** A link seat's hard cap: the link host's --patch list ("ADDR:HEX,…") for the GBA game at `rom` held at `cap`, or null. */
+export function hardCapSeatPatch(rom, cap) {
+  if (!validCap(cap)) return null;
+  const r = hardCapFor(rom);
+  const a = r.sites ? hardCapArgs(r.sites, cap) : [];
+  return a.length ? a.filter((w) => w !== '--patch').join(',') : null;
+}
+/** PATCH commands for `cap` (null: the game's own bytes back). */
+export function hardCapCommands(sites, cap) {
+  const p = hardCapPatch(sites, cap);
+  if (!p) return null;
+  return Buffer.concat(p.map(({ off, bytes }) => {
+    const b = Buffer.alloc(4 + bytes.length);
+    b.writeUInt32LE(GBA_ROM_BASE + off, 0);
+    Buffer.from(bytes).copy(b, 4);
+    return command(NCMD_PATCH, b);
+  }));
+}
+
 /** A link session's files in its folder (the seats' saves and states, a rejoin's session state) – known names only. */
 function clearLinkFiles(dir) {
   for (let i = 0; i < MAX_LINK_SEATS; i++) for (const f of [`seat${i}.sav`, `seat${i}.state`]) rmSync(join(dir, f), { force: true });
@@ -385,7 +439,7 @@ export class NativeSessions extends CtrSessions {
    * with the system's libretro core). Coming back from a link session the engine already runs (`state` given, the same
    * game): the game goes on alone in that process (CMD_SOLO) – no new player; then a promise of the id.
    */
-  startNative({ rom, key, system, tools, save = null, saveFile = null, state = null, model = null, engine = null, clock = 0 }) {
+  startNative({ rom, key, system, tools, save = null, saveFile = null, state = null, model = null, engine = null, clock = 0, levelCap = false }) {
     // (clock: the game clock setting, shared/clock.mjs – minutes on top of the computer's time)
     if (engine && state?.length && this.engineLinked(rom)) return this.soloInPlace({ key, system, save, saveFile, state, model, clock });
     const core = engine ? engine : tools.cores?.[system];
@@ -400,10 +454,42 @@ export class NativeSessions extends CtrSessions {
     const mac = system === 'nds' ? dsMac() : null;
     const min = clockMinutes(clock);
     const args = engine ? engineArgs({ system, rom, sram, state: stateFile, model, mac, clock: min }) : hostArgs({ system, core, rom, saveDir, systemDir, sram, state: stateFile, model, mac, clock: min });
+    // the hard level cap (a run's rule): the game starts with nobody gaining EXP until the page knows the cap – from its
+    // first frame, a save state's included (HARDCAP_FREEZE)
+    const hardcap = levelCap ? this.hardCapOf({ rom, system, engine: !!engine }) : null;
+    if (hardcap?.sites) {
+      args.push(...hardCapArgs(hardcap.sites, HARDCAP_FREEZE));
+      hardcap.cap = HARDCAP_FREEZE;
+    }
     const id = this.launch(engine || tools.host, args, saveDir);
-    Object.assign(this.current, { saveFile, rom, engine: !!engine, system, model, key, clock: min });
+    Object.assign(this.current, { saveFile, rom, engine: !!engine, system, model, key, clock: min, hardcap });
     if (min) this.current.log.push(`[souldew] game clock: computer time ${clockText(min)}\n`); // (diagnostics: the session's log)
     return id;
+  }
+
+  /** Can this game hold a hard cap: { sites } – or { why } ('engine', 'system', 'engine' for another battle engine …). */
+  hardCapOf({ rom, system, engine }) {
+    if (engine) return { why: 'souldewEngine' };
+    if (system !== 'gba') return { why: 'system' };
+    const r = hardCapFor(rom);
+    return r.sites ? { sites: r.sites } : { why: r.why };
+  }
+
+  /**
+   * The hard level cap of the running game `id`: `cap` (1–100) – no EXP and no Rare Candy at or above it – or null (the
+   * game's own checks back). → { ok: true, cap } or { ok: false, why }. Written between two frames (PATCH).
+   */
+  levelCap(id, cap) {
+    const s = this.get(id);
+    if (s.exit) throw httpError(409, 'The game has stopped', 'nativeEnded');
+    if (cap !== null && !validCap(cap)) throw httpError(400, 'Invalid level cap', 'badRequest');
+    if (s.link) return { ok: false, why: 'link' };
+    if (!s.hardcap) s.hardcap = this.hardCapOf({ rom: s.rom, system: s.system, engine: s.engine });
+    if (!s.hardcap.sites) return { ok: false, why: s.hardcap.why };
+    if (s.hardcap.cap === (cap ?? null)) return { ok: true, cap };
+    s.child.stdin.write(hardCapCommands(s.hardcap.sites, cap));
+    s.hardcap.cap = cap ?? null;
+    return { ok: true, cap };
   }
 
   /** The battery save and the state to start from, as files in `dir` (none: the old ones go). */
@@ -523,7 +609,10 @@ export class NativeSessions extends CtrSessions {
       writeFileSync(stateFile, bytes);
     }
     const models = seats.map((s) => s.model || null);
-    const args = linkArgs({ system, roms: seats.map((s) => s.rom), saves, local, delay, rtc, state: stateFile, states: stateFile ? [] : states, models });
+    // seats[i].cap: the hard level cap its player's game held when the session began (null: none) – every peer writes the
+    // same bytes into that seat's console, whatever its own rules say (shared/live/hardcap.mjs)
+    const patches = system === 'gba' ? seats.map((s) => hardCapSeatPatch(s.rom, s.cap ?? null)) : [];
+    const args = linkArgs({ system, roms: seats.map((s) => s.rom), saves, local, delay, rtc, state: stateFile, states: stateFile ? [] : states, models, patches });
     if (inPlace) {
       // the partners join the running game: the engine forms every seat from these files and says so (or refuses: the
       // game then goes on alone as it was)

@@ -15,6 +15,7 @@ struct seat_game {
   uint8_t *state;     // a state in the fast player's format to go on from, or NULL (the game boots)
   size_t state_len;
   char model[4];      // Game Boy family: "dmg" or "cgb" ("" = the backend's default)
+  char *patch;        // GBA: the hard level cap's ROM bytes (link_seat_config.patch) or NULL
 };
 void seat_game_free(struct seat_game *g);
 

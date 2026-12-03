@@ -37,7 +37,7 @@ import { CtrSessions, ctrTools, saveStamp, ctrInventory, redactHome, ctrEncrypte
 import { prepareUpdate, updateStamp } from './lib/ctrupdate.mjs';
 import { pickUpdate } from '../shared/ctr/update.mjs';
 import { pickRenderer, validRenderer, gpuKey, remember, validScale, scaleFor } from './lib/ctrrenderer.mjs';
-import { NativeSessions, nativeTools, NATIVE_CORES, linkTool, MAX_SAVE, MAX_STATE, GB_LOOKS, gbModel, nativeCoreId, ENGINE_SYSTEMS } from './lib/native.mjs';
+import { NativeSessions, nativeTools, NATIVE_CORES, linkTool, MAX_SAVE, MAX_STATE, GB_LOOKS, gbModel, nativeCoreId, ENGINE_SYSTEMS, hardCapSeatPatch } from './lib/native.mjs';
 import { LINK_SYSTEMS, MAX_LINK_SEATS, sameLinkSystem, linkUnavailable } from '../shared/link.mjs';
 import { cleanFavourites } from '../shared/favourites.mjs';
 import { cleanHandheld, cleanLaunchLook, cleanLaunchPace, cleanClearTint } from '../shared/handheld.mjs';
@@ -1972,7 +1972,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // ---- DS / GBA / GB in the fast native player (server/lib/native.mjs) -------------------------------------------
   route('GET', /^\/api\/native\/status$/, () => ({ tools: nativeStatus(), session: native.status() }));
   route('POST', /^\/api\/native\/start$/, async (req) => {
-    const { rom, key, system, save, saveUrl, state, model: asked, clock } = await readBody(req);
+    const { rom, key, system, save, saveUrl, state, model: asked, clock, levelCap } = await readBody(req);
     if (typeof key !== 'string' || !key || key.length > 600) throw httpError(400, 'Invalid save key', 'badKey');
     if (!Object.hasOwn(NATIVE_CORES, system)) throw httpError(400, 'The fast player doesn’t play this system', 'nativeSystem');
     const b64ok = (v, maxBytes) => typeof v === 'string' && v.length <= Math.ceil(maxBytes / 3) * 4 && /^[A-Za-z0-9+/]*={0,2}$/.test(v);
@@ -1986,9 +1986,17 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     // a Game Boy game's console: Settings › "Game Boy look" – or the one a state to go on from was made on
     const model = system === 'gb' && (asked === 'dmg' || asked === 'cgb') ? asked : gbModel(system, loadConfig().gbLook);
     const id = await native.startNative({ rom: nativeRomPath(rom), key, system, tools, save: save ? Buffer.from(save, 'base64') : null, saveFile: saveTargetFromUrl(saveUrl),
-      state: state ? Buffer.from(state, 'base64') : null, model, engine, clock: clockMinutes(clock) });
+      state: state ? Buffer.from(state, 'base64') : null, model, engine, clock: clockMinutes(clock), levelCap: levelCap === true });
     // (clock: the game clock setting the page started the game with – shared/clock.mjs, minutes; 0 = the computer's time)
-    return { id, core: nativeCoreId(system, model), model, engine: !!engine, clock: clockMinutes(clock) };
+    // (levelCap: the run's hard level cap is on – the game started with EXP held until the page sends the cap)
+    const hc = native.current?.id === id ? native.current.hardcap : null;
+    return { id, core: nativeCoreId(system, model), model, engine: !!engine, clock: clockMinutes(clock), hardcap: hc ? (hc.sites ? { ok: true, cap: hc.cap ?? null } : { ok: false, why: hc.why }) : null };
+  });
+  // the hard level cap of the running game (a run's rule, shared/live/hardcap.mjs): { id, cap: 1–100 | null }
+  route('POST', /^\/api\/native\/levelcap$/, async (req) => {
+    const { id, cap } = await readBody(req);
+    if (typeof id !== 'string' || (cap !== null && !Number.isInteger(cap))) throw httpError(400, 'Invalid level cap', 'badRequest');
+    return native.levelCap(id, cap);
   });
   // the engine's link session is over: its game goes on alone in the same process (no state travels, no new player)
   route('POST', /^\/api\/native\/unlink$/, async (req) => {
@@ -2141,7 +2149,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       // a Game Boy seat's console, as its player announced it (every peer gets the same list – gbModel's values)
       // (the seat's own announcement first: in a Blue ↔ Yellow session the peers' own games differ, the list must not)
       const model = system === 'gb' || system === 'gbc' ? (s.model === 'cgb' || s.model === 'dmg' ? s.model : system === 'gbc' ? 'cgb' : 'dmg') : null;
-      return { rom: r.path, save, state: st, model };
+      // the seat's hard level cap (shared/live/hardcap.mjs) as its player announced it – the same on every peer
+      const cap = Number.isInteger(s.cap) && s.cap >= 1 && s.cap <= 100 ? s.cap : null;
+      return { rom: r.path, save, state: st, model, cap };
     });
     let stateBytes = null;
     if (typeof state === 'string' && state) {
@@ -2159,7 +2169,10 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
       saveFile: savePath ? { path: savePath, runId: manifest.id } : null,
     });
     Object.assign(native.current, { preLink, preLinkFor: savePath || null });
-    return { id, system, local: localIndex, seats: seats.length };
+    // the cap this computer's seat is held at in the session (its page shows it; null: none – or its ROM can't hold one)
+    const mine = out[localIndex];
+    const levelCap = system === 'gba' && mine.cap !== null && hardCapSeatPatch(mine.rom, mine.cap) ? mine.cap : null;
+    return { id, system, local: localIndex, seats: seats.length, levelCap };
   });
   // A session that fell out of step: the run's save goes back to what it was before the session (both players do it,
   // so nobody keeps a Pokémon the other didn't lose); the session's last save stays next to it as a backup.

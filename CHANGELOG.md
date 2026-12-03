@@ -49,6 +49,23 @@
   trades and battles and raids are off for it. Randomizing: the new-run assistant now says by name that souldew's
   randomizer can't randomize a hack it doesn't know (Boundless Black 2, Unbound, Radical Red …) – the Nuzlocke or a
   regular SoulLink still works.
+- **New host rule: a hard level cap that really holds.** With the level caps on, the host can now also switch on
+  “Hard cap: no EXP at the cap” in the run assistant (off by default). A Pokémon at the cap then gains no EXP at all –
+  no “gained EXP” message, no level-up, no new move, no evolution, not even for a moment – and Rare Candies have no
+  effect, until the next badge raises the cap. EXP Share and Lucky Egg stop at the cap too, and a Pokémon that is
+  already above the cap stays where it is. souldew does this inside the game itself, so it holds frame by frame. For
+  now it works in the English Ruby, Sapphire and Emerald in the fast player (randomized runs too, also while linked for
+  trades and battles) – the versions where it has been tested against every way to gain a level. In other games and
+  versions, ROM hacks, the browser player or external emulators the run strip says that the hard cap isn't held there
+  and why. Team cards show a calm “At cap – EXP held”. (The Day Care is not covered: a Pokémon left there can still
+  grow past the cap – the level-cap warning still sees it.)
+- **The game panel in a window of its own.** In the desktop app a new button at the top of the panel next to the game
+  (“Open in a window”) opens the run overview in its own window: where you are and the level cap, the battle helper,
+  your team or linked groups, the graveyard and the rules. Drag it to a second screen – souldew remembers where you put
+  it and how big it was (unless that screen isn't connected any more). It updates live as you play: catches, deaths,
+  battles, the level cap. While it's open the panel next to the game folds away so the game gets the room; close the
+  window and the panel comes back as it was. The window closes by itself when you close the game, and it only shows
+  the run – it never changes anything.
 - **Joining a partner's new attempt no longer leaves souldew stuck (#69).** When you pressed “Join” while your game
   was open, souldew closed the game and started it again right away – then “Your game is still running” and the old
   “Run failed” notice piled up on top of each other, the new run never opened, and nothing seemed to react. Now the

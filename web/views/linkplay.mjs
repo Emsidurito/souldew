@@ -42,6 +42,7 @@ export const reasonText = (code, name) => ({
   linkRejoinGone: t('linkplay.rejoinGone', 'Nobody answered – the others have left the link.'),
   linkUpdatePair: t('linkplay.updatePair', '{name} needs to update souldew – in this run not everyone plays the same release or edition, and then trades and battles need the newest souldew on every computer.', { name }),
   linkOlder: t('linkplay.older', '{name} has an older souldew – DS trades and battles need the newest souldew on every computer. Update souldew on both computers and try again.', { name }),
+  linkHardCapOlder: t('linkplay.hardCapOlder', '{name} has an older souldew – with the hard level cap on, trades and battles need the newest souldew on every computer. Update souldew on both computers and try again.', { name }),
   linkStalled: t('linkplay.stalled', 'The link stood still for a minute – the games stopped hearing each other, so the link was stopped. Your game goes on from where it was.'),
   linkStuck: t('linkplay.stuck', 'One of the linked games stopped running, so the link was stopped. Your game goes on from where it was. If it happens again, please send “Save diagnostics” (in the sound menu) from both computers.'),
   linkRejoinBusy: t('linkplay.rejoinBusy', 'The others’ games are in the middle of a wireless exchange right now, so you can’t rejoin – the link has ended.'),

@@ -15,6 +15,9 @@
 .rs-warn { margin: 0; font-size: 12px; line-height: 1.35; padding: 5px 8px; border-radius: var(--r-s); }
 .rs-warn.near { background: color-mix(in srgb, var(--warn) 11%, transparent); color: var(--warn-ink); }
 .rs-warn.over { background: color-mix(in srgb, var(--cir) 13%, transparent); color: var(--bad-ink); }
+.rs-warn.held { background: color-mix(in srgb, var(--ink-3) 10%, transparent); color: var(--ink-2); }
+/* the hard level cap is on, but this game can't hold it (views/session-info.mjs hardCapWhy) */
+.rs-hard { margin: 0; line-height: 1.35; }
 .rs-types { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; font-size: 12px; }
 .rs-k { color: var(--ink-3); margin-right: 2px; }
 
@@ -424,6 +427,9 @@ label.check input:disabled + span { color: var(--ink-2); }
 .tl-bar .hp { flex: 1; min-width: 0; height: 5px; margin-top: 0; }
 .tl-bar .pp-st { font-size: 9.5px; padding: 1px 4px; }
 .tl-sub { font-size: 10.5px; color: var(--ink-3); }
+/* the hard level cap holds this Pokémon (views/session-info.mjs heldCap): a quiet line, no colour of its own */
+.held-cap { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm.held .gm-lv { text-decoration: underline dotted; text-underline-offset: 2px; }
 .team-list.compact .tl-row .sprite img { width: 26px; height: 26px; }
 
 /* Death alert for groups: everybody's fallen mon, underlined in their player colour */

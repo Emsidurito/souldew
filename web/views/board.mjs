@@ -807,7 +807,8 @@ function killerText(k) {
   return `${speciesName(k.species)}${k.level ? ` ${t('common.lv', 'Lv')}\u00a0${k.level}` : ''}${kind ? ` (${kind})` : ''}`; // (no break inside "Lv 19")
 }
 
-function GravesTab() {
+/** The graveyard. readOnly: the overview window's (web/overview.mjs) – no save-file action, no sharing, a quiet empty line. */
+export function GravesTab({ readOnly = false }) {
   const { doc, manifest, runData, toast, me } = useApp();
   const slots = slotsOf(manifest);
   const solo = isNuzlocke(manifest);
@@ -815,8 +816,9 @@ function GravesTab() {
   const [busy, setBusy] = useState(false);
   const l = live(doc, me);
   const deadInTeam = (l?.party || []).filter((m) => m.area && pairState(doc, m.area, slots).state === 'dead');
+  if (readOnly && dead.length === 0) return html`<p class="small muted">${t('graves.empty', 'Nobody here yet')}</p>`;
   return html`<div class="stack-l">
-    ${deadInTeam.length > 0 && manifest.watch?.watching && manifest.watch.graveyard !== false && html`<section class="panel stack">
+    ${!readOnly && deadInTeam.length > 0 && manifest.watch?.watching && manifest.watch.graveyard !== false && html`<section class="panel stack">
       <h3>${t('graves.cleanTitle', 'Dead Pokémon are still in your team')}</h3>
       <p class="small muted">${t('graves.cleanText', 'Close the game first (save in-game). Then the app moves them into PC box 18 in your save file – with a backup.')}</p>
       <div><button class="btn danger" disabled=${busy} onClick=${async () => {
@@ -846,7 +848,7 @@ function GravesTab() {
           ${p.killer?.species && html`<span class="grave-killer tiny"><${Sprite} id=${p.killer.species} size=${24} gen=${runData.gen} />${killerText(p.killer)}</span>`}
           ${cause && !p.killer?.species && html`<span class="tiny faint">${cause}</span>`}
           ${p.diedAt && html`<time class="tiny faint">${ago(p.diedAt)}</time>`}
-          <${ShareButton} event=${deathEvent(doc, manifest, a.key)} small />
+          ${!readOnly && html`<${ShareButton} event=${deathEvent(doc, manifest, a.key)} small />`}
         </div>`;
       })}</div>`}
   </div>`;

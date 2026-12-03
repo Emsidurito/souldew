@@ -47,6 +47,12 @@ struct link_seat_config {
   const uint8_t *state;    // the player's running game as the fast player's core saves it (export_state's format), or NULL
   size_t state_len;
   const char *model;       // Game Boy family: "dmg" (the original Game Boy) or "cgb" (Game Boy Color, the default); NULL
+  /**
+   * GBA: bytes for the cartridge ROM's copy in memory, "ADDR:HEX[,ADDR:HEX…]" (bus addresses) or NULL – the hard level
+   * cap of that seat's player (shared/live/hardcap.mjs). Written after the game loaded, before it runs: every peer gets
+   * the same list for each seat (the seat's player announced its cap), so the consoles stay the same everywhere.
+   */
+  const char *patch;
 };
 
 /** How a set of seats starts (open). */

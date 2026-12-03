@@ -35,6 +35,13 @@ contextBridge.exposeInMainWorld('sls', {
     apply: (kind) => ipcRenderer.invoke('data-folder-apply', kind === 'adopt' ? 'adopt' : 'move'),
     removeOld: () => ipcRenderer.invoke('data-folder-remove-old'),
   },
+  // The run overview in a window of its own (the dock's "Open in a window"): open it (or bring it forward), close it,
+  // is it open? The window says 'overview' (true / false) when it opens and closes.
+  overview: {
+    open: () => ipcRenderer.invoke('overview-open'),
+    close: () => ipcRenderer.invoke('overview-close'),
+    state: () => ipcRenderer.invoke('overview-state'),
+  },
   update: {
     state: () => ipcRenderer.invoke('update-state'),
     check: () => ipcRenderer.invoke('update-check'),
@@ -44,7 +51,7 @@ contextBridge.exposeInMainWorld('sls', {
     showDownload: () => ipcRenderer.invoke('update-show'),
   },
   on: (channel, fn) => {
-    if (!['navigate', 'emu', 'menu', 'update', 'fullscreen', 'ui-scale', 'quitting'].includes(channel)) return () => {};
+    if (!['navigate', 'emu', 'menu', 'update', 'overview', 'fullscreen', 'ui-scale', 'quitting'].includes(channel)) return () => {};
     const listener = (e, ...args) => fn(...args);
     ipcRenderer.on(channel, listener);
     return () => ipcRenderer.removeListener(channel, listener);

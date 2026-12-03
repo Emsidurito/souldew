@@ -14,6 +14,8 @@ import { detectLayout, resolveHotkeys, accelerator } from './lib/controls.mjs';
 import { applySnapshot, applyTogether, isTogether, runSection, runStateId, togetherGames, announceGame, snapshotFromSave, players as getPlayers, areaName, feedText, othersOf, slotsOf, runMode, checks, loadLocationTables, genOfRun, wipedSlot, failRun, logLinkTrade, logLinkBattle, rules as getRules, lives as getLives, livesFor, settleLives, revealHeld, startRules, HELD_PREFIX } from './lib/run.mjs';
 import { attachRps } from './lib/worldrps.mjs';
 import { inviteBlock, BLOCK_CODE } from '/shared/playtogether.mjs';
+import { hardCapOn } from '/shared/rules.mjs';
+import { hardCapRomWhy } from '/shared/live/hardcap.mjs';
 import { RpsCards } from './views/rps.mjs';
 import { attachRaid, detachRaid, raidFor, raidRules } from './lib/raid.mjs';
 import { RaidCards } from './views/raid.mjs';
@@ -947,6 +949,7 @@ function App() {
     const lp = new LinkSessions({
       sync: link, runId: manifest.id, me, emu: nativeEmu, ownGame,
       rules: () => getRules(doc, manifest),
+      hardCap: () => !isTogether(manifest) && hardCapOn(getRules(doc, manifest)) && !hardCapRomWhy(manifest), // (the hard level cap: our seat is held)
       // Play together: every player has a game of their own – which of them can link (shared/playtogether.mjs)
       block: (slots, kind) => {
         if (!isTogether(manifest)) return null;
@@ -968,7 +971,7 @@ function App() {
         lp.partyFirst = lp.partyLast = null; // the teams the link session shows first and last (the trade's log entry)
         const out = manifest.outputs?.[me];
         if (!out) return;
-        const link = { id: st.id, seats: st.seats, kind: st.kind, delay: st.delay, model: st.models?.[me] || null };
+        const link = { id: st.id, seats: st.seats, kind: st.kind, delay: st.delay, model: st.models?.[me] || null, levelCap: st.levelCap || null };
         const cur = sessionRef.current;
         if (st.seamless && cur?.target?.runId === manifest.id) { // the running game went into the session: same player, same picture
           cur.target.link = link; // (the play view's save writer reads target.link as it goes)
