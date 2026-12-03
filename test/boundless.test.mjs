@@ -21,6 +21,9 @@ import { cheatSupported, giftSupported, readBalls } from '../shared/live/cheats.
 import { raidSupport } from '../shared/live/raidhp.mjs';
 import { shinyFamily } from '../shared/shiny.mjs';
 import { romData } from '../server/lib/romloc.mjs';
+import { dsCaps } from '../shared/live/romcaps.mjs';
+import { listNdsFiles, ndsFile, parseNarc } from '../shared/nds.mjs';
+import { gen5Messages } from '../shared/live/romloc.mjs';
 import { ndsRom, narc, gen5Text } from './fixtures/nds.mjs';
 
 const json = (f) => JSON.parse(readFileSync(new URL(`../shared/data/${f}`, import.meta.url), 'utf8'));
@@ -272,5 +275,40 @@ test('real ROM: Boundless Black 2 – recognised, its 1,025 Pokémon, items and 
     assert.ok(r.items?.names?.length > 1000, `${f}: its item names`);
     assert.ok(r.data?.names?.length > 100, `${f}: its places`);
     assert.ok(Object.keys(r.types?.species || {}).length >= 1000, `${f}: the Pokémon’s types`);
+    // the documented caps against the game's leaders: each at its leader's ace or one above (Cheren 14 → 15)
+    assert.deepEqual(r.caps?.caps, [15, 21, 28, 34, 38, 45, 53, 58], f);
+    const aces = leaderAces(bytes);
+    r.caps.leaders.forEach((n, i) => assert.ok(aces[n] && r.caps.caps[i] - aces[n] >= 0 && r.caps.caps[i] - aces[n] <= 1, `${n}: ace ${aces[n]}, cap ${r.caps.caps[i]}`));
+    assert.equal(aces.Iris, r.caps.final.cap, 'the champion');
   }
 });
+
+test('Boundless Black 2: its own level caps (the hack\'s, built into the game) – not read from its trainers', () => {
+  const r = dsCaps(boundless());
+  assert.deepEqual(r.caps, [15, 21, 28, 34, 38, 45, 53, 58]);
+  assert.deepEqual(r.leaders, ['Cheren', 'Roxie', 'Burgh', 'Elesa', 'Clay', 'Skyla', 'Drayden', 'Marlon']);
+  assert.deepEqual(r.final, { name: 'Champion', cap: 74 });
+  assert.equal(dsCaps(ndsRom({ code: 'IREO' })).caps, undefined, 'Black 2 itself: from its trainers, as before');
+});
+
+// each leader's weakest team in the ROM's trainer files (Gen 5: trainer file +1 class, +3 party size; party member 8
+// bytes + 2 with items + 8 with moves, the level at +2), by the trainer names text (a string per trainer)
+function leaderAces(rom) {
+  const files = listNdsFiles(rom);
+  const data = parseNarc(ndsFile(rom, 'a/0/9/1', files));
+  const parties = parseNarc(ndsFile(rom, 'a/0/9/2', files));
+  const texts = parseNarc(ndsFile(rom, 'a/0/0/2', files)).map((m) => { try { return gen5Messages(m); } catch { return []; } });
+  const names = texts.find((s) => s.length === data.length && s.includes('Cheren') && s.includes('Iris'));
+  const aces = {};
+  for (let i = 1; i < data.length; i++) {
+    const d = data[i];
+    const p = parties[i];
+    if (!d || !p || !d[3]) continue;
+    const size = 8 + (d[0] & 2 ? 2 : 0) + (d[0] & 1 ? 8 : 0);
+    let ace = 0;
+    for (let k = 0; k < d[3]; k++) ace = Math.max(ace, p[k * size + 2] || 0);
+    const n = names[i];
+    if (ace && (!aces[n] || ace < aces[n])) aces[n] = ace;
+  }
+  return aces;
+}
