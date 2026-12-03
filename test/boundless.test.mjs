@@ -3,7 +3,9 @@
 // for it switched off. NOT YET CHECKED WITH THE REAL GAME: the synthetic tests below build what the hack's public
 // documentation describes; the last test runs on a real patched ROM when there is one:
 //   SOULDEW_TEST_ROMS=/folder/with/roms node --test test/boundless.test.mjs
-// (any .nds in the folder whose header says IMWE – "Boundless Black 2 v1.0.8.nds"; never commit ROMs). Without it,
+// (any .nds in the folder whose header says IMWE – "Boundless Black 2 v1.0.8.nds": boundless-black-2-v1.0.8.xdelta from the
+// download/ folder of github.com/magickappy/boundless-black-2 – not a release – on Black 2 (USA, Europe) D4427FD1, the
+// result's SHA-256 dccaf33c…; never commit ROMs). Without it,
 // that test is skipped – docs/TESTED_GAMES.md › "Boundless Black 2" says what it checks and what else to look at.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

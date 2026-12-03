@@ -123,7 +123,7 @@ for an unknown Gen 4 game and read nothing. It now has a hack profile ([shared/h
 | Off | cheats, gifts and the Poké Ball count (renumbered items), link trades and battles, Play together, raids; souldew's randomizer (the New-run assistant says so by the hack's name) | – |
 
 **What the owner needs to do to check it.** Patch Black 2 (USA, Europe), CRC32 `D4427FD1`, with the hack's own patch
-`boundless-black-2-v1.0.8.xdelta` from its GitHub release (the result: `Boundless Black 2 v1.0.8.nds`, game code
+`boundless-black-2-v1.0.8.xdelta` from the `download/` folder of the hack's repository, github.com/magickappy/boundless-black-2 – not a GitHub release (the result: `Boundless Black 2 v1.0.8.nds`, game code
 `IMWE`), put the patched `.nds` into a folder outside the repository (never commit it) and run
 
 ```sh
