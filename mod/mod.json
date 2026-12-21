@@ -1,11 +1,12 @@
 {
   "id": "gen5",
   "name": "Shared World for Black 2",
-  "modVersion": 10,
+  "modVersion": 11,
   "release": true,
   "upstream": "souldewapp/souldew",
   "repo": "Emsidurito/souldew",
   "base": "v3.0.3",
+  "pin": "v3.0.3",
   "appPaths": [
     "electron",
     "server",

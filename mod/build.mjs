@@ -73,7 +73,9 @@ function emit(obj) {
 // ---- plan ----------------------------------------------------------------------------------------------------------
 async function plan(a) {
   const m = mod();
-  const latest = await api(`https://api.github.com/repos/${m.upstream}/releases/latest`);
+  // (mod.json › pin: build on that release of souldew instead of its newest – a mod whose files souldew changed since
+  // the mod's base would not merge on the newest one, and the players stay on the souldew they have)
+  const latest = await api(m.pin ? `https://api.github.com/repos/${m.upstream}/releases/tags/${m.pin}` : `https://api.github.com/repos/${m.upstream}/releases/latest`);
   if (!latest?.tag_name) throw new Error(`No release found for ${m.upstream}`);
   const upstream = String(latest.tag_name).replace(/^v/, '');
   const addresses = await fetch(`https://raw.githubusercontent.com/${m.upstream}/${latest.tag_name}/shared/data/addresses.json`).then((r) => (r.ok ? r.json() : null));

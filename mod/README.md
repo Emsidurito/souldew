@@ -29,6 +29,12 @@ velocidad normal al acelerar – y en turbo también suenan los sonidos del jueg
 En el exterior os veis aunque estéis en zonas distintas (una ciudad y la ruta de al lado); en un edificio, solo dentro
 del mismo.
 
+**Boundless Black 2** (el hack de magickappy, código `IMWE`; también la traducción al español v1.1.0) **desde el mod 11**:
+os veis igual que en Negro 2 – en una SoulLink normal (el perfil del hack apaga «Jugar juntos», los intercambios y
+combates link, las incursiones y los trucos, no esto), con el mismo interruptor. Sin Pokémon que os siguen (sus 1.025
+Pokémon no son los iconos de Negro 2). Johto y las demás zonas nuevas del hack también, si los tres tenéis los mismos
+mapas: una ROM randomizada por separado vale (solo cambia los Pokémon), una con mapas cambiados no.
+
 **El primer Pokémon del equipo os sigue** (el primero que puede combatir), a ti y a tus compañeros, una casilla por
 detrás. Se quita con «Show my Pokémon following me» (solo en tu pantalla: los demás lo siguen viendo).
 

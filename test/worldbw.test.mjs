@@ -71,6 +71,29 @@ test('Black 2 US has a table, its own family number; White 2 and every other gam
   assert.ok(![...Object.values(FAMILIES), ...Object.values(DS_FAMILIES)].includes(BW_FAM));
 });
 
+test("Boundless Black 2 (IMWE): Black 2's addresses (its ARM9 and field overlay keep them), the same family – a hack, no followers", () => {
+  const b = bwWorldTable('IMWE');
+  const t = bwWorldTable('IREO');
+  assert.equal(b.id, 'boundless_black2');
+  assert.equal(b.hack, true);
+  assert.equal(t.hack, false, 'Black 2 itself is no hack: its followers stay');
+  for (const k of ['gen', 'family', 'fam', 'gameSystem', 'glb', 'fieldMenu', 'foot', 'toward']) assert.deepEqual(b[k], t[k], k);
+  assert.deepEqual(b.rom, t.rom);
+  assert.equal(t.gameSystem, 0x021410f4);
+  assert.equal(t.fieldMenu, 0x0215a875);
+  assert.equal(bwWorldTable('imwe')?.id, 'boundless_black2', 'by its code in any case');
+});
+
+test("the Gen 5 overlay takes a hack's entry only through its own row in GAMES; another language still gets none", async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../web/lib/worldbw.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const t = entry && rom && \(!entry\.scanOnly \|\| entry\.hack\) \? bwWorldTable\(code\) : null;/);
+  assert.match(src, /if \(t\.hack\) \{\s*\n\s*gfx\.followers = null;\s*\n\s*gfx\.icons = null;/);
+  assert.match(src, /ownFollower: !t\.hack,/);
+  // (another language: findEntry's entry is scanOnly without `hack`, and its code isn't in GAMES either)
+  assert.equal(bwWorldTable('IREJ'), null);
+  assert.equal(bwWorldTable('IRES'), null);
+});
+
 test('the pointers and a reading from the recorded room: the player on tile 14/3 of zone 428, standing on its centre', () => {
   const { t, read } = roomRam();
   const ptr = bwPointers(t, read);
@@ -361,4 +384,16 @@ test('the follower: a party icon from the game’s own files – its palette fro
   bad[0] = bad[0].slice(0, 8);
   assert.equal(bwMonIcon(bad, 498), null);
   assert.equal(bwMonIcon([], 498), null);
+});
+
+test("Boundless Black 2's ROM gets Black 2's entry marked as the hack (shared/live/parse.mjs findEntry) – a Gen 5 one, so startDs hands it to the mod", async () => {
+  const { readFileSync } = await import('node:fs');
+  const { findEntry } = await import('../shared/live/parse.mjs');
+  const addresses = JSON.parse(readFileSync(new URL('../shared/data/addresses.json', import.meta.url), 'utf8'));
+  const e = findEntry(addresses, { platform: 'nds', code: 'IMWE' });
+  assert.equal(e.gen, 5);
+  assert.equal(e.scanOnly, true);
+  assert.equal(e.hack, 'boundless-black-2');
+  const j = findEntry(addresses, { platform: 'nds', code: 'IREJ' });
+  assert.ok(!j || !j.hack, 'another language is no hack: still no overlay');
 });

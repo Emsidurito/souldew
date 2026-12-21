@@ -62,6 +62,20 @@ const GAMES = {
   // top one) – measured: 0x0215A875 while it is open; a scene of the story runs others (Hugh's: 0x021537E1), the Bag
   // screen 0x0215B50D (the field closed, the menu's event its return event)
   IREO: { id: 'black2_us', gameSystem: 0x021410f4, glb: 0x02143a0c, fieldMenu: 0x0215a875 },
+  // Boundless Black 2 (magickappy's hack of Black 2 US – game code IMWE, shared/hackprofiles.mjs; checked on the Spanish
+  // v1.1.0 the players run, 21 Dec 2026, against Black 2 US CRC32 D4427FD1): its ARM9 keeps Black 2's code at the same
+  // places and only adds its own after it – the three literals of g_GameSystem (0x0201669C, 0x0201686C, 0x020168E4) and
+  // the three of NNS_G3dGlb (0x02065734, 0x020657AC, 0x02065894) where Black 2 has them, the hack's new code loading
+  // g_GameSystem from the same address 17 more times; the field overlay (11) byte for byte Black 2's, overlay 12 still
+  // starting the field menu's event with 0x0215A875 (its literal at 0x0215A838); the player's sprites (a/0/4/7, a/0/4/8)
+  // the same sheets; Black 2's 615 zones the same map keys, Johto's after them (1,268 in all). `hack`: no followers –
+  // its 1,025 Pokémon aren't Black 2's party icons (web/lib/worldbw.mjs startBw)
+  // Then run (souldew's fast player, melonDS DS, 21 Dec 2026): g_GameSystem → 0x02280A80 from the intro on and after
+  // loading the save, the chain (player → field, core → field) whole, m_Status 3, the hero's model 231, WPos tile·16 + 8
+  // (the hero's room, zone 428, tile 14/3; Aspertia City, zone 427, tile 47/762 at height 16), NNS_G3dGlb's first word
+  // 0x17101610, the X menu's event 0x0215A875, the story's scenes Hugh's 0x021537E1, the battle flag 0x2800 on the field;
+  // a partner drawn on the picture beside the hero in the room and outside, with the X menu open and at 4×
+  IMWE: { id: 'boundless_black2', gameSystem: 0x021410f4, glb: 0x02143a0c, fieldMenu: 0x0215a875, hack: true },
 };
 
 /** The offsets (swan's structs, each checked in the running game). */
@@ -108,7 +122,7 @@ export function bwWorldTable(code) {
   const g = GAMES[String(code || '').toUpperCase()];
   if (!g) return null;
   return {
-    gen: 5, id: g.id, family: BW_FAMILY, fam: BW_FAM, gameSystem: g.gameSystem, glb: g.glb, fieldMenu: g.fieldMenu, foot: BW_FOOT, toward: 8, followers: null, screen: DS_SCREEN,
+    gen: 5, id: g.id, hack: !!g.hack, family: BW_FAMILY, fam: BW_FAM, gameSystem: g.gameSystem, glb: g.glb, fieldMenu: g.fieldMenu, foot: BW_FOOT, toward: 8, followers: null, screen: DS_SCREEN,
     inBattle: null, // (addresses.json's battle flag, set by the overlay: bwInMenuScreen)
     rom: { sprites: 'a/0/4/8', spriteConfig: 'a/0/4/7', zones: 'a/0/1/2', matrices: 'a/0/0/9', icons: 'a/0/0/7' },
   };

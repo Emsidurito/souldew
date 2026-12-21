@@ -39,8 +39,9 @@ const dsMonIcon = (files, _pals, species) => bwMonIcon(files, species);
  */
 export async function startBw(host, cfg, { entry, rom, code }) {
   if (!host.watch) return none({ why: 'no per-picture bytes (browser player)' });
-  // (another language shares the save layout, not the RAM: no overlay rather than a wrong one)
-  const t = entry && !entry.scanOnly && rom ? bwWorldTable(code) : null;
+  // (another language shares the save layout, not the RAM: no overlay rather than a wrong one – a hack with a game code
+  // of its own (Boundless Black 2's IMWE) only when its code is in shared/worldbw.mjs GAMES, checked there)
+  const t = entry && rom && (!entry.scanOnly || entry.hack) ? bwWorldTable(code) : null;
   if (!t) return none({ code });
   const gfx = await loadGraphics(rom, t).catch((e) => (console.warn('shared world (Gen 5) sprites', e), null));
   if (!gfx?.avatars?.walk?.[0] || !gfx.zoneKeys) return none({ code, why: 'sprites' });
@@ -49,6 +50,13 @@ export async function startBw(host, cfg, { entry, rom, code }) {
   const ib = entry.inBattle;
   const hexN = (v) => (typeof v === 'string' ? parseInt(v, 16) : Number(v));
   if (ib?.addr && Array.isArray(ib.inBattleValues)) t.inBattle = { addr: hexN(ib.addr), values: ib.inBattleValues.map(hexN) };
+  // a hack (Boundless Black 2): the partners only – its Pokémon (1,025) aren't Black 2's party icons, so no followers
+  if (t.hack) {
+    gfx.followers = null;
+    gfx.icons = null;
+    gfx.hgss = { state: 'off' };
+    return supervise(host, t, gfx);
+  }
   // HeartGold/SoulSilver's walking Pokémon (#1–493), when this computer's library has either game – a moment after the
   // start (Black 2's own ROM was just read); until then, and for every other Pokémon, the party icons
   gfx.hgss = { state: 'waiting' };
@@ -187,7 +195,8 @@ function supervise(host, t, gfx) {
   const call = (name, ...a) => inner?.[name]?.(...a);
   return {
     t,
-    ownFollower: true,
+    // (a hack without followers: no "Show my Pokémon following me" switch – web/lib/worldoverlay.mjs ownFollower)
+    ownFollower: !t.hack,
     setConfig(c) {
       cfg = { ...(cfg || {}), ...c };
       call('setConfig', c);
@@ -503,7 +512,7 @@ function worldBw(host, t, gfx, { onFail = () => {} } = {}) {
       list.push({ slot, s, here });
       followTrail(slot, s0, !!s0 && !s0.hidden && s0.fam === t.fam && s0.map === key);
     }
-    const ownOn = cfg.follow && cfg.lead && t.followers !== 'overworld' && me && !followerHidden(me) && bwDrawable(shown);
+    const ownOn = !t.hack && cfg.follow && cfg.lead && t.followers !== 'overworld' && me && !followerHidden(me) && bwDrawable(shown);
     const own = ownOn ? faced(ownFollower, ownFollower.update(`L${key}`, me.x, me.y, me.facing), me.facing) : null;
     if (!own) ownFollower.trail = [];
     shownAt.clear();
